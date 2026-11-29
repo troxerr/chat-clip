@@ -30,7 +30,7 @@ describe('routing', () => {
     expect(screen.getByRole('heading', { name: 'Browse recent clips' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
     await user.selectOptions(screen.getByLabelText('Streamer'), 'jynxzi')
-    expect(screen.getByRole('status')).toHaveTextContent('4 highlights')
+    expect(screen.getByRole('status')).toHaveTextContent('4 of 10 highlights')
     await user.type(screen.getByLabelText('Search clips'), 'zzz')
     expect(screen.getByText('No highlights match “zzz”.')).toBeInTheDocument()
   })
@@ -57,7 +57,7 @@ describe('routing', () => {
 
   it('restores filters from URL params on /clips', () => {
     renderAt('/clips?streamer=pixelmoth&game=Celeste&sort=views&q=cat')
-    expect(screen.getByRole('status')).toHaveTextContent('1 highlight')
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 10 highlights')
     expect(screen.getByLabelText('Streamer')).toHaveValue('pixelmoth')
     expect(screen.getByLabelText('Game')).toHaveValue('Celeste')
     expect(screen.getByLabelText('Sort by')).toHaveValue('views')
@@ -71,6 +71,23 @@ describe('routing', () => {
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
     expect(screen.getByLabelText('Search clips')).toHaveValue('')
+  })
+
+  it('clears filters with matching results and preserves the sort order', async () => {
+    const user = userEvent.setup()
+    renderAt('/clips?streamer=jynxzi&sort=views')
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
+    expect(screen.getByLabelText('Streamer')).toHaveValue('all')
+    expect(screen.getByLabelText('Sort by')).toHaveValue('views')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+  })
+
+  it('shows shared filter values even when they are missing from the current data', () => {
+    renderAt('/clips?streamer=unlisted&game=Unlisted&min=77')
+    expect(screen.getByLabelText('Streamer')).toHaveValue('unlisted')
+    expect(screen.getByLabelText('Game')).toHaveValue('Unlisted')
+    expect(screen.getByLabelText('Minimum score')).toHaveValue('77')
   })
 
   it('shows a Trending now section on Home', () => {

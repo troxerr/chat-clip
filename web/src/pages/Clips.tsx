@@ -25,7 +25,9 @@ export default function Clips() {
   const shown = useMemo(() => filterClips(clips, filters), [clips, filters])
   const update = (next: ClipFilters) => setParams(filtersToParams(next), { replace: true })
   const set = <K extends keyof ClipFilters>(k: K, v: ClipFilters[K]) => update({ ...filters, [k]: v })
-  const active = JSON.stringify(filters) !== JSON.stringify(defaultFilters)
+  const active = Boolean(filters.query.trim() || filters.streamer !== 'all' ||
+    filters.game !== 'all' || filters.range !== 'all' || filters.minScore > 0)
+  const clearFilters = () => update({ ...defaultFilters, sort: filters.sort })
 
   return (
     <section className="clip-discovery" aria-labelledby="clips-title">
@@ -44,6 +46,9 @@ export default function Clips() {
           <span>Streamer</span>
           <select value={filters.streamer} onChange={(e) => set('streamer', e.target.value)}>
             <option value="all">All streamers</option>
+            {filters.streamer !== 'all' && !streamers.includes(filters.streamer) && (
+              <option value={filters.streamer}>{filters.streamer}</option>
+            )}
             {streamers.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -55,6 +60,9 @@ export default function Clips() {
           <span>Game</span>
           <select value={filters.game} onChange={(e) => set('game', e.target.value)}>
             <option value="all">All games</option>
+            {filters.game !== 'all' && !games.includes(filters.game) && (
+              <option value={filters.game}>{filters.game}</option>
+            )}
             {games.map((g) => (
               <option key={g} value={g}>
                 {g}
@@ -71,6 +79,9 @@ export default function Clips() {
           <option value={0}>Any score</option>
           <option value={70}>70+</option>
           <option value={85}>85+</option>
+          {filters.minScore > 0 && filters.minScore !== 70 && filters.minScore !== 85 && (
+            <option value={filters.minScore}>{filters.minScore}+</option>
+          )}
         </select>
         </label>
         <label className="field">
@@ -88,10 +99,14 @@ export default function Clips() {
           <button key={range} type="button" className="btn btn-ghost" aria-pressed={filters.range === range}
             onClick={() => set('range', range)}>{label}</button>
         ))}
-        {active && <button type="button" className="linklike" onClick={() => update(defaultFilters)}>Clear filters</button>}
+        {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
       </div>
       <p className="meta clip-results" role="status" aria-live="polite">
-        {loading ? 'Loading highlights…' : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
+        {loading
+          ? 'Loading highlights…'
+          : active
+            ? `${shown.length} of ${clips.length} highlights`
+            : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
       </p>
       {loading ? (
         <SkeletonGrid />
