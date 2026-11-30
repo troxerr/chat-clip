@@ -18,7 +18,11 @@ export type AnalyticsEvent =
   | 'alerts_signup_submit'
   | 'discord_join_click'
 
-type Plausible = ((name: string, opts?: { props?: Record<string, string> }) => void) & { q?: unknown[] }
+type Plausible = ((name: string, opts?: { props?: Record<string, string> }) => void) & {
+  q?: unknown[]
+  o?: Record<string, unknown>
+  init?: (options?: Record<string, unknown>) => void
+}
 declare global {
   interface Window {
     plausible?: Plausible
@@ -42,6 +46,11 @@ export function initAnalytics(config: MonetizationConfig = monetization): boolea
     },
     {},
   ) as Plausible
+  // Plausible's per-site scripts (plausible.io/js/pa-….js) stay idle until init() runs; the legacy script.js ignores it.
+  window.plausible.init ??= (options) => {
+    window.plausible!.o = options ?? {}
+  }
+  window.plausible.init()
   return true
 }
 
