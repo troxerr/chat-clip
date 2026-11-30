@@ -44,6 +44,14 @@
   return status == errSecSuccess;
 }
 
++ (BOOL)existsForAccount:(NSString *)account service:(NSString *)service {
+  if ([self isDisabled] || !account.length || !service.length) return NO;
+  NSMutableDictionary *query = [[self queryForAccount:account service:service] mutableCopy];
+  query[(__bridge id)kSecReturnAttributes] = @YES;
+  query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+  return SecItemCopyMatching((__bridge CFDictionaryRef)query, NULL) == errSecSuccess;
+}
+
 + (void)deleteAccount:(NSString *)account service:(NSString *)service {
   if ([self isDisabled] || !account.length || !service.length) return;
   SecItemDelete((__bridge CFDictionaryRef)[self queryForAccount:account service:service]);

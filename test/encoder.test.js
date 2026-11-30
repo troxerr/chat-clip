@@ -90,3 +90,8 @@ test("an unsupported or 'auto' CLIPSPIKE_ENCODER is ignored", () => {
   assert.equal(resolveEncoder({ ffmpegPath: "ff-bad", platform: "win32", spawnImpl, env: { CLIPSPIKE_ENCODER: "not_an_encoder" } }), "h264_nvenc");
   assert.equal(resolveEncoder({ ffmpegPath: "ff-auto", platform: "win32", spawnImpl, env: { CLIPSPIKE_ENCODER: "auto" } }), "h264_nvenc");
 });
+
+test("macOS falls back to a software encoder when VideoToolbox cannot encode", () => {
+  const spawnImpl = (_path, args) => ({ status: args.includes("h264_videotoolbox") ? 1 : 0 });
+  assert.equal(resolveEncoder({ ffmpegPath: "ff-mac-sw", platform: "darwin", spawnImpl, env: {}, refresh: true }), "libx264");
+});
