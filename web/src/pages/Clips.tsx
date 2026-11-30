@@ -112,6 +112,7 @@ export default function Clips() {
         <SkeletonGrid />
       ) : shown.length ? (
         <>
+          <h2 className="sr-only">Clips</h2>
           <div className="grid">{shown.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
           <div className="browse-sponsor"><SponsorSlot placement="grid" /></div>
         </>

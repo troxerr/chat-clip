@@ -15,6 +15,7 @@ h1, h2, h3, .brand { font-family: var(--font-display); letter-spacing: -0.02em; 
 h1 { font-size: 2rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.25rem; margin: 2rem 0 1rem; }
 a { color: var(--accent-2); text-decoration: none; }
+.consent p a, .meta a { text-decoration: underline; }
 .layout { display: flex; height: 100%; }
 .sidebar { overflow-y: auto; width: 220px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: 1.5rem; }
 .brand { font-size: 1.5rem; font-weight: 800; }

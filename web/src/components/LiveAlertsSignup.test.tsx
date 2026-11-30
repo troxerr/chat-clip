@@ -21,7 +21,7 @@ describe('live alerts signup', () => {
 
   it('follow button toggles and persists', async () => {
     render(<FollowButton login="Foo_bar" />)
-    await userEvent.click(screen.getByRole('button', { name: /live alerts for foo_bar/i }))
+    await userEvent.click(screen.getByRole('button', { name: /follow foo_bar for live alerts/i }))
     expect(useFollowStore.getState().follows).toEqual(['foo_bar'])
     expect(JSON.parse(localStorage.getItem('clipspike.follows')!).state.follows).toEqual(['foo_bar'])
   })
