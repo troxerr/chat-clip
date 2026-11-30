@@ -3,6 +3,7 @@
 // Never logs credentials or tokens. Run from web/: `node scripts/fetch-twitch-data.mjs`.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { labelsByBroadcaster } from './channel-labels.mjs'
 
 // The shared default list (config/streamers.json) drives which streamers get live data.
 const config = JSON.parse(await readFile(new URL('../../config/streamers.json', import.meta.url), 'utf8'))
@@ -105,16 +106,12 @@ async function main() {
   const broadcasterIds = tracked.map((login) => known.get(login).id)
   const channels = broadcasterIds.length
     ? await helixMany('channels', 'broadcaster_id', broadcasterIds).catch((err) => {
-        console.warn(err.message)
+        console.warn(`Skipping channel labels: ${err.message}`)
         return []
       })
     : []
-  const enabledLabels = (channel) => {
-    const labels = channel?.content_classification_labels
-    if (!Array.isArray(labels)) return []
-    return labels.filter((label) => label?.is_enabled && label.id).map((label) => String(label.id))
-  }
-  const channelById = new Map(channels.map((ch) => [ch.broadcaster_id, ch]))
+  // Channel content-classification labels (channel-level) feed the site's mature-content filter.
+  const channelLabels = labelsByBroadcaster(channels)
   const liveByLogin = new Map(streams.filter((s) => s.type === 'live').map((s) => [s.user_login.toLowerCase(), s]))
   const status = {
     generatedAt,
@@ -124,7 +121,7 @@ async function main() {
         const entry = s
           ? { status: 'live', viewers: s.viewer_count, title: s.title, game: s.game_name }
           : { status: 'offline' }
-        const labels = enabledLabels(channelById.get(known.get(login).id))
+        const labels = channelLabels.get(known.get(login).id) ?? []
         if (labels.length) entry.matureLabels = labels
         return [login, entry]
       }),
@@ -153,6 +150,7 @@ async function main() {
       views: c.view_count,
       url: c.url,
       thumbnailUrl: c.thumbnail_url,
+      matureLabels: channelLabels.get(c.broadcaster_id) ?? [],
     })),
   }
 

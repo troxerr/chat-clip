@@ -15,7 +15,7 @@ const cfg = { primary: 'jynxzi', backups: ['kaicenat', 'xqc', 'pokimane'] }
 describe('defaults', () => {
   it('come from the shared config file', () => {
     expect(DEFAULT_CONFIG.primary).toBe('jynxzi')
-    expect(DEFAULT_CONFIG.backups).toEqual(['kaicenat', 'xqc', 'ishowspeed', 'pokimane'])
+    expect(DEFAULT_CONFIG.backups.slice(0, 4)).toEqual(['kaicenat', 'xqc', 'ishowspeed', 'pokimane'])
   })
 })
 

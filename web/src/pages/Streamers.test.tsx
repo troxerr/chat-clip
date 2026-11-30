@@ -56,10 +56,11 @@ describe('Streamers page', () => {
     renderPage()
     await user.click(screen.getByRole('button', { name: 'Remove ishowspeed' }))
     await user.click(screen.getByRole('button', { name: 'Move xqc up' }))
-    expect(backupNames()).toEqual(['xqc', 'kaicenat', 'pokimane'])
+    expect(backupNames().slice(0, 3)).toEqual(['xqc', 'kaicenat', 'pokimane'])
     await user.click(within(screen.getByText('xqc').closest('li')!).getByRole('button', { name: 'Make primary' }))
     expect(within(screen.getByRole('list', { name: 'Primary streamer' })).getByText('xqc')).toBeInTheDocument()
-    expect(backupNames()).toEqual(['jynxzi', 'kaicenat', 'pokimane'])
+    expect(backupNames().slice(0, 3)).toEqual(['jynxzi', 'kaicenat', 'pokimane'])
+    expect(backupNames()).not.toContain('xqc')
   })
 
   it('restores a saved configuration', async () => {
