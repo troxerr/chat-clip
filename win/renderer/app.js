@@ -242,11 +242,13 @@
   function buildSettings() {
     ui.licenseCard = el("div", { class: "card", id: "license-card" });
     ui.launch = el("input", { type: "checkbox", id: "launch", onchange: () => guarded(async () => { await hd.settings.set({ launchAtLogin: ui.launch.checked }); await refresh(); }) });
+    ui.notify = el("input", { type: "checkbox", id: "notify", onchange: () => guarded(async () => { await hd.settings.set({ notifications: ui.notify.checked }); await refresh(); }) });
     ui.layout = el("select", { id: "export-layout", onchange: () => guarded(async () => {
       try { await hd.settings.set({ exportLayout: ui.layout.value }); } finally { await refresh(); }
     }) },
       el("option", { value: "blur", text: "Full frame over blur" }),
       el("option", { value: "split", text: "Gameplay and facecam" }));
+    ui.cloudCard = el("div", { class: "card", id: "cloud-card" });
     ui.folder = el("dd");
     ui.about = el("dl", { class: "kv" });
     ui.updText = el("p", { id: "update-status", role: "status" });
@@ -260,8 +262,10 @@
     $("page-settings").replaceChildren(el("h1", { id: "h-settings", text: "Settings" }), ui.licenseCard,
       el("div", { class: "card" }, el("h2", { text: "General" }),
         el("label", { class: "check", for: "launch" }, ui.launch, el("span", { text: "Start ClipSpike when I sign in to Windows" })),
+        el("label", { class: "check", for: "notify" }, ui.notify, el("span", { text: "Show a Windows notification when a highlight is saved" })),
         el("dl", { class: "kv" }, el("dt", { text: "Clip folder" }), ui.folder),
         el("div", { class: "row", style: false }, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) }))),
+      ui.cloudCard,
       el("div", { class: "card" }, el("h2", { text: "Vertical export" }),
         el("label", { for: "export-layout", text: "Layout" }), ui.layout,
         el("p", { class: "help", text: "The gameplay and facecam preset uses your configured camera crop, or the lower-left corner by default. Layout changes apply to the next capture." })),
@@ -303,7 +307,40 @@
     ui.updBtn.textContent = status === "ready" ? "Restart to update" : status === "error" ? "Try again" : "Check for updates";
   }
 
+  // Where clips are saved: this PC, or a connected Dropbox / Google Drive. Changes apply to the next capture.
+  function renderCloud(cloud) {
+    const running = Boolean(snap && snap.capture && snap.capture.phase !== "idle");
+    const rows = [el("h2", { text: "Clip storage" }),
+      el("p", { class: "help", text: "Clips are always saved on this PC first. Connect Dropbox or Google Drive to upload them as well. Changes apply to the next capture." })];
+    for (const provider of ["dropbox", "googleDrive"]) {
+      const info = cloud[provider];
+      const connected = info.connected;
+      const status = !info.available ? "Not available in this build" : connected ? `Connected${info.account ? ` as ${info.account}` : ""}` : "Not connected";
+      rows.push(el("div", { class: "row" },
+        el("strong", { text: info.label }), el("span", { class: "muted", text: status }),
+        info.available && el("button", {
+          class: connected ? "btn danger" : "btn", type: "button", disabled: running, text: connected ? "Disconnect" : "Connect",
+          onclick: () => guarded(async () => {
+            if (connected) { if (!window.confirm(`Disconnect ${info.label}? Clips already uploaded stay there.`)) return; await hd.cloud.disconnect(provider); }
+            else { notify(`Finish signing in to ${info.label} in your browser…`); await hd.cloud.connect(provider); notify(""); }
+            await refresh();
+          })
+        })));
+    }
+    const choices = [["local", "This PC only"]];
+    if (cloud.dropbox.connected) choices.push(["dropbox", "Upload to Dropbox"]);
+    if (cloud.googleDrive.connected) choices.push(["googleDrive", "Upload to Google Drive"]);
+    if (choices.length > 1) {
+      const select = el("select", { id: "storage-mode", disabled: running, onchange: () => guarded(async () => { await hd.cloud.setMode(select.value); await refresh(); }) },
+        ...choices.map(([value, text]) => el("option", { value, text })));
+      select.value = cloud.mode;
+      rows.push(el("label", { for: "storage-mode", text: "Save clips to" }), select);
+    }
+    ui.cloudCard.replaceChildren(...rows.filter(Boolean));
+  }
+
   function updateSettings() {
+    if (window.hd.cloud) hd.cloud.state().then(renderCloud).catch(() => {});
     const lic = snap.license;
     const keyInput = el("input", { type: "text", id: "license-key", placeholder: "Paste your license key", autocomplete: "off", spellcheck: "false", "aria-label": "License key" });
     const badge = el("span", { class: `badge ${lic.mode === "expired" ? "expired" : lic.valid ? "ok" : "error"}`, text: { development: "Development build", trial: "Trial", licensed: "Licensed", "licensed-unverified": "Licensed", expired: "Expired" }[lic.mode] || lic.mode });
@@ -326,6 +363,7 @@
     if (lic.keyUnreadable && !licenseRetry) licenseRetry = setTimeout(() => { licenseRetry = null; refresh().catch(() => {}); }, 20000);
     ui.layout.value = snap.settings.exportLayout || "blur";
     ui.launch.checked = snap.settings.launchAtLogin;
+    ui.notify.checked = snap.settings.notifications !== false;
     ui.folder.textContent = snap.settings.outputFolder || "";
     const v = snap.versions || {};
     ui.about.replaceChildren(

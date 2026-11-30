@@ -95,3 +95,11 @@ test("macOS falls back to a software encoder when VideoToolbox cannot encode", (
   const spawnImpl = (_path, args) => ({ status: args.includes("h264_videotoolbox") ? 1 : 0 });
   assert.equal(resolveEncoder({ ffmpegPath: "ff-mac-sw", platform: "darwin", spawnImpl, env: {}, refresh: true }), "libx264");
 });
+
+test("resolveEncoderInfo reports when no encoder passed a test encode", () => {
+  const { resolveEncoderInfo } = require("../lib/encoder.js");
+  const none = resolveEncoderInfo({ ffmpegPath: "ff-none", platform: "win32", spawnImpl: () => ({ status: 1 }), env: {}, refresh: true });
+  assert.deepEqual(none, { codec: "h264_mf", probed: false, forced: false });
+  const ok = resolveEncoderInfo({ ffmpegPath: "ff-ok", platform: "win32", spawnImpl: (_p, a) => ({ status: a.includes("h264_amf") ? 0 : 1 }), env: {}, refresh: true });
+  assert.deepEqual(ok, { codec: "h264_amf", probed: true, forced: false });
+});

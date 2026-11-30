@@ -19,7 +19,7 @@ const { settingsFor } = require("./dist/config.js");
 const platform = require("./lib/platform.js");
 const { drainClips } = require("./lib/clip-drain.js");
 const health = require("./lib/recorder-health.js");
-const { resolveEncoder } = require("./lib/encoder.js");
+const { resolveEncoderInfo } = require("./lib/encoder.js");
 const { parseSource } = require("./lib/stream-source.js");
 const { relaySettings, connectKickChat } = require("./lib/kick-chat.js");
 const { findKickBrowser } = require("./lib/kick-browser.js");
@@ -283,7 +283,12 @@ function preflight() {
     }
   }
   // Pick the encoder now so the first export does not stall on the probe.
-  if (reframeConfig.encoder === "auto") reframeConfig.encoder = resolveEncoder();
+  if (reframeConfig.encoder === "auto") {
+    const info = resolveEncoderInfo();
+    reframeConfig.encoder = info.codec;
+    // The fallback is unproven: say so now instead of failing on the first clip.
+    if (!info.probed) emit("error", { message: `No video encoder passed a test encode. Trying ${info.codec}; clips may fail to export. Update your graphics driver or install the Media Feature Pack.` });
+  }
   return true;
 }
 
