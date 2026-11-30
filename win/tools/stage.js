@@ -32,6 +32,7 @@ require("node:child_process").execSync("npm install --omit=dev --ignore-scripts 
 copy("background.cjs"); copy("lib"); copy("dist");
 fs.mkdirSync(path.join(stage, "tools"), { recursive: true });
 copy("tools/license.js");
+copy("tools/oauth-bridge.js");
 for (const item of ["main", "renderer", "preload.js", "build-config.json"]) copy(`win/${item}`);
 copy("mac/icon-512.png", "icon.png");
 copy("site/media/sample-highlight.mp4");

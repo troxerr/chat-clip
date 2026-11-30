@@ -11,7 +11,7 @@ const feedback = require("../../lib/feedback.js");
 test("settings start empty, merge into the shared config, and keep unrelated sections", () => {
   let config = { reframe: { blur: 30 }, license: { instance: "i" } };
   const s = createSettings({ readConfig: () => JSON.parse(JSON.stringify(config)), writeConfig: (c) => { config = c; }, outputFolder: "C:\\Users\\a\\Videos\\ClipSpike", now: () => new Date("2026-11-18T10:00:00Z") });
-  assert.deepEqual(s.get(), { launchAtLogin: false, permissionAcknowledged: false, permissionAt: "", outputFolder: "C:\\Users\\a\\Videos\\ClipSpike" });
+  assert.deepEqual(s.get(), { launchAtLogin: false, notifications: true, permissionAcknowledged: false, permissionAt: "", outputFolder: "C:\\Users\\a\\Videos\\ClipSpike" });
   assert.equal(s.set({ launchAtLogin: true }).launchAtLogin, true);
   assert.equal(config.reframe.blur, 30);
   assert.equal(config.license.instance, "i");
@@ -96,4 +96,14 @@ test("ratings are recorded, shown, and cleared by pressing the same thumb again"
     assert.throws(() => clips.rate("zzz", "up"), /no longer in the library/);
     assert.equal(clips.list().find((c) => c.id === "b").rating, "");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("notifications default on and can be turned off without touching other settings", () => {
+  let config = {};
+  const s = createSettings({ readConfig: () => config, writeConfig: (c) => { config = c; }, outputFolder: "C:\\Clips" });
+  assert.equal(s.get().notifications, true);
+  assert.equal(s.set({ notifications: false }).notifications, false);
+  assert.equal(config.app.notifications, false);
+  assert.equal(s.set({ launchAtLogin: true }).notifications, false);
+  assert.equal(s.set({ notifications: "no" }).notifications, false);
 });
