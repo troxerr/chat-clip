@@ -21,7 +21,7 @@ export default function Privacy() {
       <h2>Twitch embeds and content</h2>
       <p>
         Clip thumbnails are loaded from Twitch&apos;s image servers as soon as a page is shown, so Twitch receives your IP address and
-        browser details at that point. When you press play, the clip is loaded from Twitch in an embedded player. Twitch then receives your IP address and
+        browser details at that point. Pressing play loads an embedded Twitch player. On a small set of featured watch pages, the player loads when the page opens, with autoplay off. Twitch receives your IP address and
         device information and may set cookies under its own <a href="https://www.twitch.tv/p/legal/privacy-notice/" target="_blank" rel="noopener noreferrer">Privacy Notice</a>.
         ClipSpike is not affiliated with or endorsed by Twitch. Clips belong to their creators.
       </p>
@@ -31,7 +31,7 @@ export default function Privacy() {
       </p>
       <ul>
         <li><strong>Google AdSense</strong> for display ads. Google and its partners may use cookies and similar technologies to serve and measure ads. See <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">how Google uses data</a>.</li>
-        <li><strong>Plausible Analytics</strong> (or a similar privacy-friendly tool) for aggregated, cookieless usage counts, including clicks on support, sponsor, affiliate and Pro links.</li>
+        <li><strong>Plausible Analytics</strong> (or a similar privacy-friendly tool) for aggregated, cookieless usage counts, including play and share clicks, download clicks, and clicks on support, sponsor, affiliate and Pro links.</li>
       </ul>
       <p>
         If you reject or don&apos;t choose, none of these load. You can change your choice any time with &quot;Cookie settings&quot; in the
@@ -54,10 +54,9 @@ export default function Privacy() {
         If a support link is shown, it leads to a third-party site (such as Ko-fi) that has its own privacy practices. Nothing is sent to it
         unless you click.
       </p>
-      <h2>Pro waitlist</h2>
+      <h2>macOS waitlist and live alerts</h2>
       <p>
-        If you join the waitlist, your email address is sent to our form provider (Formspree) or, if that fails, to our inbox by your own email app and used only to
-        notify you about ClipSpike Pro. Ask us to delete it at any time.
+        If you join the macOS waitlist or sign up for live alerts, your email address goes to our form provider (Formspree, when configured) or to our inbox through your email app. We use it for the updates you requested. Ask us to delete it at any time.
       </p>
       <h2>Your rights</h2>
       <p>Depending on where you live (GDPR, UK GDPR, CCPA/CPRA) you may request access, correction, deletion, or object to processing. Contact the operator above.</p>

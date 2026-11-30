@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import SponsorSlot from '../monetization/SponsorSlot'
 import ClipCard from '../components/ClipCard'
@@ -10,11 +10,10 @@ import {
   filtersToParams,
   type ClipFilters,
   type SortKey,
-  type TimeRange,
 } from '../lib/clips'
 import { useClipStore } from '../store/useClipStore'
 
-const AD_EVERY = 8
+const quickRanges = [['all', 'Any time'], ['today', 'Past 24 hours'], ['week', 'Past 7 days']] as const
 
 export default function Clips() {
   const clips = useClipStore((s) => s.clips)
@@ -26,49 +25,49 @@ export default function Clips() {
   const shown = useMemo(() => filterClips(clips, filters), [clips, filters])
   const update = (next: ClipFilters) => setParams(filtersToParams(next), { replace: true })
   const set = <K extends keyof ClipFilters>(k: K, v: ClipFilters[K]) => update({ ...filters, [k]: v })
-  const active = JSON.stringify(filters) !== JSON.stringify(defaultFilters)
+  const active = Boolean(filters.query.trim() || filters.streamer !== 'all' ||
+    filters.game !== 'all' || filters.range !== 'all' || filters.minScore > 0)
+  const clearFilters = () => update({ ...defaultFilters, sort: filters.sort })
 
   return (
-    <>
-      <h1>Highlights</h1>
-      <div className="toolbar" role="search" aria-label="Filter highlights">
+    <section className="clip-discovery" aria-labelledby="clips-title">
+      <h1 id="clips-title">Browse recent clips</h1>
+      <div className="toolbar clip-filters" role="search" aria-label="Filter highlights">
         <label className="field field-grow">
           <span>Search clips</span>
           <input
-          type="search"
-          placeholder="Search clips, streamers, games"
-          value={filters.query}
-          onChange={(e) => set('query', e.target.value)}
-        />
+            type="search"
+            placeholder="Search clips, streamers, games"
+            value={filters.query}
+            onChange={(e) => set('query', e.target.value)}
+          />
         </label>
         <label className="field">
           <span>Streamer</span>
-        <select value={filters.streamer} onChange={(e) => set('streamer', e.target.value)}>
-          <option value="all">All streamers</option>
-          {streamers.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        </label>
-        <label className="field">
-          <span>Game</span>
-          <select value={filters.game} onChange={(e) => set('game', e.target.value)}>
-            <option value="all">All games</option>
-            {games.map((g) => (
-              <option key={g} value={g}>
-                {g}
+          <select value={filters.streamer} onChange={(e) => set('streamer', e.target.value)}>
+            <option value="all">All streamers</option>
+            {filters.streamer !== 'all' && !streamers.includes(filters.streamer) && (
+              <option value={filters.streamer}>{filters.streamer}</option>
+            )}
+            {streamers.map((s) => (
+              <option key={s} value={s}>
+                {s}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span>Time range</span>
-          <select value={filters.range} onChange={(e) => set('range', e.target.value as TimeRange)}>
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="week">This week</option>
+          <span>Game</span>
+          <select value={filters.game} onChange={(e) => set('game', e.target.value)}>
+            <option value="all">All games</option>
+            {filters.game !== 'all' && !games.includes(filters.game) && (
+              <option value={filters.game}>{filters.game}</option>
+            )}
+            {games.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
           </select>
         </label>
         <label className="field">
@@ -80,6 +79,9 @@ export default function Clips() {
           <option value={0}>Any score</option>
           <option value={70}>70+</option>
           <option value={85}>85+</option>
+          {filters.minScore > 0 && filters.minScore !== 70 && filters.minScore !== 85 && (
+            <option value={filters.minScore}>{filters.minScore}+</option>
+          )}
         </select>
         </label>
         <label className="field">
@@ -92,22 +94,27 @@ export default function Clips() {
         </select>
         </label>
       </div>
-      <p className="meta" role="status" aria-live="polite">
-        {loading ? 'Loading highlights…' : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
+      <div className="quick-filters" role="group" aria-label="Time range">
+        {quickRanges.map(([range, label]) => (
+          <button key={range} type="button" className="btn btn-ghost" aria-pressed={filters.range === range}
+            onClick={() => set('range', range)}>{label}</button>
+        ))}
+        {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
+      </div>
+      <p className="meta clip-results" role="status" aria-live="polite">
+        {loading
+          ? 'Loading highlights…'
+          : active
+            ? `${shown.length} of ${clips.length} highlights`
+            : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
       </p>
       {loading ? (
         <SkeletonGrid />
       ) : shown.length ? (
-        <div className="grid">
-          {shown.map((c, i) => (
-            <Fragment key={c.id}>
-              <ClipCard clip={c} />
-              {(i + 1) % AD_EVERY === 0 && i + 1 < shown.length && (
-                <div className="grid-ad"><SponsorSlot placement="grid" /></div>
-              )}
-            </Fragment>
-          ))}
-        </div>
+        <>
+          <div className="grid">{shown.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
+          <div className="browse-sponsor"><SponsorSlot placement="grid" /></div>
+        </>
       ) : (
         <div className="empty">
           <p>
@@ -118,13 +125,8 @@ export default function Clips() {
                 : 'No highlights match your filters.'}
           </p>
           {clips.length > 0 && active && <p className="meta">Try a broader search or a wider time range.</p>}
-          {clips.length > 0 && active && (
-            <button type="button" className="btn btn-ghost" onClick={() => update(defaultFilters)}>
-              Clear filters
-            </button>
-          )}
         </div>
       )}
-    </>
+    </section>
   )
 }

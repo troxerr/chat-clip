@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Capture your Twitch stream — ClipSpike</title>
+  <meta name="description" content="Capture Twitch chat spikes as vertical MP4s on Windows. Save locally, to Dropbox, or to Google Drive.">
+  <link rel="icon" href="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700;125,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="home.css">
+  <link rel="canonical" href="https://clipspike.com/capture.html">
+  <script src="chat-demo.js" defer></script>
+  <script src="analytics.js" defer></script>
+</head>
+<body>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="wrap top">
+    <a class="brand" href="/" aria-label="ClipSpike home">
+      <img src="icon.png" alt="" width="26" height="26">
+      ClipSpike
+    </a>
+    <nav aria-label="Main">
+      <a href="#triggers">Triggers</a>
+      <a href="#pipeline">How it works</a>
+      <a href="#storage">Storage</a>
+      <a href="/app/clips/">Clips</a>
+      <a href="#pricing">Pricing</a>
+      <a class="btn small primary" href="/app/clips/">Browse clips</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="wrap hero">
+      <div class="hero-copy">
+        <span class="label">ClipSpike for Windows</span>
+        <h1>Capture the moments <span>chat reacts to.</span></h1>
+        <p class="lede">ClipSpike watches your Twitch chat and saves the 30 seconds around a reaction as a vertical MP4. Keep clips on your PC or send them to Dropbox or Google Drive.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="windows.html">Download Windows trial</a>
+          <a class="btn" href="#sample">Try a sample session</a>
+        </div>
+        <p class="fine">Windows 10 or 11 (64-bit) · 7-day trial · $39 one-time</p>
+        <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
+      </div>
+
+      <section class="desk chat-demo" aria-labelledby="demo-title" data-chat-demo>
+        <div class="desk-head"><h2 id="demo-title">Chat spike demo</h2><span class="label">Simulated Twitch chat</span></div>
+        <div class="meter">
+          <p class="label meter-cap">Unique chatters per 5 seconds</p>
+          <div class="plot" aria-hidden="true">
+            <div class="bars" data-bars></div>
+            <div class="thr"><b>Threshold · 24</b></div>
+          </div>
+          <div class="plot-foot" aria-hidden="true"><span>Earlier</span><span>Now</span></div>
+        </div>
+        <div class="demo-output">
+          <div class="demo-controls">
+            <div class="cta-row" hidden data-demo-controls>
+              <button class="btn small primary" type="button" data-trigger="spike" aria-disabled="false">Simulate chat spike</button>
+              <button class="btn small" type="button" data-trigger="raid" aria-disabled="false">Trigger raid</button>
+            </div>
+            <p data-demo-status role="status">A chat spike crosses 24 unique chatters. A raid can trigger a clip on its own.</p>
+            <div class="demo-window">
+              <span>−15 s</span><span>Trigger</span><span>+15 s</span>
+              <progress max="30" value="0" aria-label="30-second capture window"></progress>
+            </div>
+            <p class="fine">30-second window · 15 s before and 15 s after</p>
+          </div>
+          <figure class="demo-preview">
+            <div class="demo-video">
+              <video hidden controls playsinline muted preload="none" width="360" height="640" aria-label="Sample vertical highlight"></video>
+              <span data-preview-placeholder>Run the demo to preview</span>
+            </div>
+            <figcaption>9:16 · Sample clip</figcaption>
+          </figure>
+        </div>
+        <noscript><p class="demo-nojs"><a href="/media/sample-highlight.mp4">Watch the vertical sample clip</a></p></noscript>
+      </section>
+    </div>
+
+    <section id="sample">
+      <div class="wrap sample">
+        <div class="sec-head">
+          <h2>Try a sample session</h2>
+          <p>In this simulated session, a burst of unique chatters crosses the detection threshold. Preview the resulting vertical clip and save a copy.</p>
+          <p><a class="btn primary" href="media/sample-highlight.mp4" download>Save sample MP4</a></p>
+          <h3>Your first live capture</h3>
+          <ol>
+            <li>Install the <a href="windows.html">Windows trial</a>.</li>
+            <li>Enter your Twitch channel. For the first capture, keep the default local storage.</li>
+            <li>While your channel is live, start capture and use <strong>Save highlight</strong> to check the first export.</li>
+          </ol>
+        </div>
+        <video controls playsinline preload="metadata" width="360" height="640" aria-label="Simulated vertical highlight">
+          <source src="media/sample-highlight.mp4" type="video/mp4">
+          <a href="media/sample-highlight.mp4">Open the sample video</a>
+        </video>
+      </div>
+    </section>
+
+    <section id="triggers">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="label">Triggers</span>
+          <h2>Four ways a clip starts</h2>
+          <p>No hotkeys to remember mid-fight and no scrubbing the VOD afterward.</p>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="label">Auto</span><h3>Chat spike</h3><p>The detector counts unique chatters in 5-second windows against a rolling baseline, so a small channel can still trigger and one huge moment doesn't raise the bar for the rest of the stream.</p></div>
+          <div class="row"><span class="label">Raid</span><h3>Incoming raid</h3><p>A Twitch raid starts a clip on its own, as long as the cooldown has passed.</p></div>
+          <div class="row"><span class="label">Command</span><h3><code>!clip</code> or <code>!highlight</code></h3><p>You or a moderator type it in chat. Nobody else can trigger it.</p></div>
+          <div class="row"><span class="label">Manual</span><h3>Save highlight now</h3><p>One button in the app for the moments chat missed.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="label">How it works</span>
+          <h2>From trigger to a file you can post</h2>
+        </div>
+        <ol class="steps">
+          <li><span class="num">00:30</span><h3>Capture</h3><p>The recorder keeps a rolling buffer, so each clip holds 15 seconds before the trigger and 15 after. The moment sits in the middle.</p></li>
+          <li><span class="num">9:16</span><h3>Reframe</h3><p>Your full frame stays centered over a blurred, scaled copy of itself. Nothing is cropped off the sides.</p></li>
+          <li><span class="num">.mp4</span><h3>Deliver</h3><p>The vertical clip is kept on this PC or uploaded to your Dropbox or Google Drive, under a folder for the channel.</p></li>
+          <li><span class="num">.json</span><h3>Record</h3><p>Each clip gets a sidecar file with its trigger, score, reaction counts, top Twitch and 7TV emotes, and where it was stored.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="storage">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="label">Storage</span>
+          <h2>Your clips, your storage</h2>
+          <p>ClipSpike has no server of its own and never receives your clips. Pick one destination and it does the rest.</p>
+        </div>
+        <div class="scroll">
+          <table class="modes">
+            <thead><tr><th scope="col">Mode</th><th scope="col">Account</th><th scope="col">What happens</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Local only</th><td>None</td><td>Clips stay in <code>Videos\ClipSpike</code> on Windows. Keeping the landscape original is optional.</td></tr>
+              <tr><th scope="row">Dropbox</th><td>Your Dropbox</td><td>Uploads the clip, confirms the remote file size, then removes the local video if you want the disk space back.</td></tr>
+              <tr><th scope="row">Google Drive</th><td>Your Google account</td><td>Same flow, with resumable uploads. The app can only see files it created.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="label">Reliability</span>
+          <h2>Built to survive a real stream</h2>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="label">Dropouts</span><h3>Reconnects on its own</h3><p>If the stream drops, the recorder reconnects and still finishes any clip that was in progress.</p></div>
+          <div class="row"><span class="label">Uploads</span><h3>Nothing lost to a bad connection</h3><p>A failed upload keeps the local clip and joins a queue that retries in the background, even after you restart the app.</p></div>
+          <div class="row"><span class="label">Encoding</span><h3>Keeps watching while it exports</h3><p>Clips encode in the background with your PC's hardware encoder, so chat detection continues during an export.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <div class="wrap pricing">
+        <div class="sec-head">
+          <span class="label">Pricing</span>
+          <h2>Browse free. License the Windows app.</h2>
+          <p>The clip browser stays free. The Windows app is a 7-day trial, then a $39 one-time license to keep capturing. One license covers two computers. There is no Mac download.</p>
+        </div>
+        <div class="price">
+          <div class="amt">$39<small>one-time</small></div>
+          <p class="fine">Windows 10 or 11 · 7-day trial · two computers</p>
+          <ul>
+            <li>Browse Twitch clips in the browser, no license</li>
+            <li>Chat spikes, raids, !clip, and Save highlight</li>
+            <li>1080 × 1920 reframing</li>
+            <li>Local, Dropbox, and Google Drive storage</li>
+            <li>Upload queue that retries across restarts</li>
+          </ul>
+          <a class="btn primary" href="windows.html">Download free trial</a>
+          <a class="purchase-link" href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="capture">Buy a license</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap faq">
+        <div class="sec-head">
+          <span class="label">Questions</span>
+          <h2>Before you install</h2>
+        </div>
+        <div>
+          <details open><summary>Does it need my Twitch password?</summary><p>No. Chat is read anonymously. The app never logs into Twitch.</p></details>
+          <details><summary>Can I use Dropbox and Google Drive at the same time?</summary><p>One destination is active at a time, with an optional local copy. If you switch, pending uploads still go to the provider they were queued for.</p></details>
+          <details><summary>What happens after the trial?</summary><p>New captures pause until you activate a license. A capture that is already running is not interrupted, and your clips, queue and settings are kept.</p></details>
+          <details><summary>What do I need to install?</summary><p>Nothing, to browse clips. The browser app is at <a href="/app/">clipspike.com/app</a>. To capture your own stream, install the Windows app (Windows 10 or 11, 64-bit). There is no public Mac release.</p></details>
+          <details><summary>Can I record any channel?</summary><p>Only record channels you own or have permission to record, and follow Twitch's terms and the streamer's wishes.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="get" id="download">
+      <div class="wrap">
+        <h2>Use it today</h2>
+        <p>Try automatic highlights on your own Windows PC for seven days. You can buy a license when you’re ready to keep capturing.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="windows.html">Download free trial</a>
+          <a class="btn" href="/app/clips/">Browse clips</a>
+        </div>
+        <p>The Windows installer is signed. See the SmartScreen information on the <a href="windows.html">Windows download page</a>. There is no public Mac release.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 ClipSpike. Not affiliated with Twitch, TikTok, Dropbox or Google.</span>
+      <nav aria-label="Legal"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="eula.html">EULA</a></nav>
+    </div>
+  </footer>
+
+</body>
+</html>

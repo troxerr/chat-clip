@@ -21,9 +21,9 @@
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>3.0.0</string>
+  <string>3.0.1</string>
   <key>CFBundleVersion</key>
-  <string>4</string>
+  <string>5</string>
   <key>HDDropboxAppKey</key>
   <string></string>
   <key>HDGoogleClientId</key>
@@ -35,6 +35,8 @@
   <key>HDTrialDays</key>
   <integer>7</integer>
   <key>HDCheckoutURL</key>
+  <string></string>
+  <key>HDPriceLabel</key>
   <string></string>
   <key>HDProductId</key>
   <string></string>
