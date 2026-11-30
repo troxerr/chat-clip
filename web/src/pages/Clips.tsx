@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import SponsorSlot from '../monetization/SponsorSlot'
 import ClipCard from '../components/ClipCard'
@@ -8,6 +8,7 @@ import {
   filterClips,
   filtersFromParams,
   filtersToParams,
+  PAGE_SIZE,
   type ClipFilters,
   type SortKey,
 } from '../lib/clips'
@@ -23,7 +24,23 @@ export default function Clips() {
   const streamers = useMemo(() => [...new Set(clips.map((c) => c.streamer))].sort(), [clips])
   const games = useMemo(() => [...new Set(clips.map((c) => c.game))].sort(), [clips])
   const shown = useMemo(() => filterClips(clips, filters), [clips, filters])
-  const update = (next: ClipFilters) => setParams(filtersToParams(next), { replace: true })
+  const view = params.get('view') === 'tall' ? 'tall' : 'wide'
+  const filterKey = filtersToParams(filters).toString()
+  // Paging resets whenever the filters change: the count is only valid for the key it was set under.
+  const [paging, setPaging] = useState({ key: filterKey, pages: 1 })
+  const pages = paging.key === filterKey ? paging.pages : 1
+  const visible = shown.slice(0, pages * PAGE_SIZE)
+  const update = (next: ClipFilters) => {
+    const nextParams = filtersToParams(next)
+    if (view === 'tall') nextParams.set('view', 'tall')
+    setParams(nextParams, { replace: true })
+  }
+  const setView = (mode: 'wide' | 'tall') => {
+    const nextParams = new URLSearchParams(params)
+    if (mode === 'tall') nextParams.set('view', 'tall')
+    else nextParams.delete('view')
+    setParams(nextParams, { replace: true })
+  }
   const set = <K extends keyof ClipFilters>(k: K, v: ClipFilters[K]) => update({ ...filters, [k]: v })
   const active = Boolean(filters.query.trim() || filters.streamer !== 'all' ||
     filters.game !== 'all' || filters.range !== 'all' || filters.minScore > 0)
@@ -100,6 +117,10 @@ export default function Clips() {
             onClick={() => set('range', range)}>{label}</button>
         ))}
         {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
+        <div className="view-toggle" role="group" aria-label="Card shape">
+          <button type="button" className="btn btn-ghost" aria-pressed={view === 'wide'} onClick={() => setView('wide')}>16:9</button>
+          <button type="button" className="btn btn-ghost" aria-pressed={view === 'tall'} onClick={() => setView('tall')}>9:16</button>
+        </div>
       </div>
       <p className="meta clip-results" role="status" aria-live="polite">
         {loading
@@ -113,7 +134,14 @@ export default function Clips() {
       ) : shown.length ? (
         <>
           <h2 className="sr-only">Clips</h2>
-          <div className="grid">{shown.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
+          <div className={view === 'tall' ? 'grid grid-tall' : 'grid'}>{visible.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
+          {visible.length < shown.length && (
+            <div className="load-more">
+              <button type="button" className="btn" onClick={() => setPaging({ key: filterKey, pages: pages + 1 })}>
+                Show more ({shown.length - visible.length} left)
+              </button>
+            </div>
+          )}
           <div className="browse-sponsor"><SponsorSlot placement="grid" /></div>
         </>
       ) : (
