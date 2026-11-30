@@ -62,6 +62,31 @@ When you add a new `VITE_*` variable to `web/.env.example`, also add it to the b
 - **Setup**: in Plausible add the site `clipspike.com`, then set the repository Variables `VITE_ANALYTICS_PROVIDER=plausible` and `VITE_PLAUSIBLE_DOMAIN=clipspike.com` (optionally `VITE_PLAUSIBLE_SRC`); `pages.yml` passes them to the build. Nothing loads until the visitor accepts analytics in the consent banner.
 - **Pageviews with path routing**: `initAnalytics()` injects Plausible's `script.js`, which records the initial pageview and every `history.pushState` navigation, so `/app/clips`, `/app/streamer/<login>` etc. each show up as their own page. 404-fallback deep links are restored with `replaceState` before the script loads, so they count under their real path. Accepting consent mid-session loads the script and records the current page.
 
+## Ad-readiness checklist
+
+Work top to bottom. Items marked **(you)** need the site owner; the rest are in the repo. Nothing here turns ads on by itself: ads stay off until the variables in step 6 are set.
+
+1. **Legal (you).** Have a lawyer review `/privacy` and `/terms` (operator AST Labs). Update the "Last updated" date in both `Privacy.tsx` and `Terms.tsx` when they change; `Terms.tsx` still shows 2026-11-22.
+2. **Traffic and analytics (you).** AdSense has no published minimum, but a site with almost no visitors is hard to judge and gets rejected more often. Create the Plausible site for `clipspike.com`, set `VITE_ANALYTICS_PROVIDER=plausible` and `VITE_PLAUSIBLE_DOMAIN=clipspike.com`, redeploy, and watch real visits before applying.
+3. **Content quality.** AdSense can reject sites it sees as thin or aggregated content. The app shows Twitch embeds and clip metadata only, so be ready to show what it adds (browsing, filters, per-streamer pages, the About page). Check that the pages you submit have real text, not just a grid.
+4. **Clip review (you).** The mature filter reads titles and channel labels, not video. Open the top clips (`https://clipspike.com/app/data/clips.json`), watch the doubtful ones, and add their ids to `BLOCKED_CLIP_IDS` in `web/src/lib/matureFilter.ts`. Setting any ad, sponsor or affiliate variable hides flagged clips entirely instead of blurring them.
+5. **Policy and consent.**
+   - Re-read the Twitch Developer Services Agreement terms in the compliance checklist above, in particular ads near embeds.
+   - EU/UK visitors need a Google-certified CMP before AdSense serves them; the built-in banner is not one.
+   - `site/ads.txt` is a placeholder until AdSense gives you the line.
+6. **Turn it on.** Set these repository Variables, then redeploy with `gh workflow run pages.yml --ref main`:
+
+   | Variable | Value |
+   |---|---|
+   | `VITE_ADS_ENABLED` | `true` |
+   | `VITE_AD_PROVIDER` | `adsense` |
+   | `VITE_ADSENSE_CLIENT` | `ca-pub-` plus your digits |
+   | `VITE_ADSENSE_SLOT_GRID` | grid ad unit id |
+   | `VITE_ADSENSE_SLOT_SIDEBAR` | sidebar ad unit id |
+
+   For a direct sponsor instead, use `VITE_AD_PROVIDER=sponsor` with `VITE_SPONSOR_NAME`, `VITE_SPONSOR_URL` and `VITE_SPONSOR_TEXT`.
+7. **After launch.** Update `site/ads.txt` in a PR, then confirm `https://clipspike.com/ads.txt` serves it, a flagged clip no longer appears, and the consent banner gates the ad script. Revert by clearing `VITE_ADS_ENABLED` and redeploying.
+
 ## Other options
 | Option | Notes |
 |---|---|
