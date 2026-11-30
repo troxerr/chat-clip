@@ -11,6 +11,7 @@ const { randomUUID } = require("node:crypto");
 
 const { evaluateReaction, isReaction, collectEmotes, topEmotes } = require("./dist/reactions.js");
 const feedback = require("./lib/feedback.js");
+const { backoffDelay, isReauthRequired } = require("./lib/backoff.js");
 const { startMonitor } = require("./lib/monitor.js");
 const monitorPolicy = require("./lib/monitor-policy.js");
 const { parseChatLine, isPrivileged, isClipCommand, roomId } = require("./dist/irc.js");
@@ -40,6 +41,7 @@ let storageProvider = null;
 let storageProviderError = null;
 const jobStore = createJobStore();
 const QUEUE_INTERVAL_MS = Math.max(1000, Number(process.env.CLIPSPIKE_QUEUE_MS) || 60000);
+const MAX_UPLOAD_ATTEMPTS = Math.max(1, Number(process.env.CLIPSPIKE_MAX_UPLOAD_ATTEMPTS) || 10);
 const RETRY_BASE_MS = Math.max(1000, Number(process.env.CLIPSPIKE_RETRY_MS) || 60000);
 let queueTimer = null;
 let queueBusy = false;
@@ -593,7 +595,7 @@ function emitHistory() {
 function queueUpload({ job, metadata, rawPath, verticalPath, provider, folder, status = "pending", lastError = "" }) {
   const existing = jobStore.listQueue().find((item) => item.id === job.id);
   const attempts = existing ? (existing.attempts || 0) : 0;
-  const delay = Math.min(3600000, RETRY_BASE_MS * 2 ** Math.min(6, attempts));
+  const delay = queueRetryDelay(attempts);
   const item = {
     id: job.id,
     windowId: job.windowId || null,
@@ -620,15 +622,29 @@ function queueUpload({ job, metadata, rawPath, verticalPath, provider, folder, s
   return item;
 }
 
+// Jittered exponential backoff (60 s base, capped at 1 h) so many queued clips do not retry in lockstep.
+function queueRetryDelay(attempts) {
+  return backoffDelay(attempts, { baseMs: RETRY_BASE_MS, capMs: 3600000, jitter: 0.25 });
+}
+
 function rescheduleQueue(item, error) {
   const attempts = (item.attempts || 0) + 1;
-  const delay = Math.min(3600000, RETRY_BASE_MS * 2 ** Math.min(6, attempts));
-  jobStore.update(item.id, {
-    status: "pending",
-    attempts,
-    lastError: error && error.message ? error.message : String(error),
-    nextRetryAt: new Date(Date.now() + delay).toISOString()
-  });
+  const message = error && error.message ? error.message : String(error);
+  if (isReauthRequired(error)) {
+    // Retrying cannot help until the user reconnects the account; revive() re-queues these on next start.
+    jobStore.update(item.id, { status: "needs-reauth", attempts, lastError: message, nextRetryAt: null });
+    emit("error", { message: `${storageLabel(item.provider)} needs to be reconnected. Clips are kept locally.` });
+  } else if (attempts >= MAX_UPLOAD_ATTEMPTS) {
+    jobStore.update(item.id, { status: "failed", attempts, lastError: message, nextRetryAt: null });
+    emit("error", { message: `${storageLabel(item.provider)} upload gave up after ${attempts} attempts. Clips are kept locally.` });
+  } else {
+    jobStore.update(item.id, {
+      status: "pending",
+      attempts,
+      lastError: message,
+      nextRetryAt: new Date(Date.now() + queueRetryDelay(attempts)).toISOString()
+    });
+  }
   emitQueue();
 }
 
@@ -1258,6 +1274,8 @@ function handleChatEvent(event) {
   }
 }
 
+let ircFailures = 0;
+
 function connect() {
   if (stopping) return;
   joined = false;
@@ -1281,6 +1299,7 @@ function connect() {
   }
   chat = new WebSocket("wss://irc-ws.chat.twitch.tv");
   chat.onopen = () => {
+    ircFailures = 0;
     sendChat("CAP REQ :twitch.tv/tags twitch.tv/commands");
     sendChat("PASS SCHMOOPIIE");
     sendChat("NICK justinfan" + Math.floor(100000 + Math.random() * 900000));
@@ -1296,7 +1315,10 @@ function connect() {
     reactors.clear();
     emoteCounts.clear();
     messageCount = 0;
-    if (!stopping) setTimeout(connect, 5000);
+    if (!stopping) {
+      // Back off 5 s -> 60 s with jitter while Twitch is unreachable; connect() success resets the counter.
+      setTimeout(connect, backoffDelay(ircFailures++, { baseMs: 5000, capMs: 60000 }));
+    }
   };
 }
 
@@ -1349,6 +1371,7 @@ function start() {
   if (storageConfig.invalidMode) emit("error", { message: `Unknown storage mode "${storageConfig.invalidMode}"; using local storage.` });
   if (storageProviderError) emit("error", { message: `Storage: ${storageProviderError}` });
   jobStore.recover();
+  jobStore.revive();
   emitQueue();
   emitHistory();
   if (freeTier.currentPlan() === "free") emit("free-tier", freeTier.status({ dir: jobStore.stateDir }));
