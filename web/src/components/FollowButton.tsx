@@ -11,7 +11,7 @@ export default function FollowButton({ login, className = '' }: { login: string;
       type="button"
       className={`follow-btn${following ? ' on' : ''} ${className}`.trim()}
       aria-pressed={following}
-      aria-label={`Live alerts for ${name}`}
+      aria-label={`${following ? 'Following' : 'Follow'} ${name} for live alerts`}
       title={following ? `Stop live alerts for ${name}` : `Alert me when ${name} goes live`}
       onClick={() => toggle(name)}
     >
