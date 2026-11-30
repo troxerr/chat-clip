@@ -83,10 +83,14 @@
         <div class="cta-row">
           <a class="btn primary" href="windows.html">Download Windows trial</a>
           <a class="btn" href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="homepage">Buy for $39</a>
+          <a class="btn ghost" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
         </div>
-        <p class="fine">Windows 10 or 11 (64-bit) · 7-day trial · One-time license through Polar</p>
-        <p class="fine">The signed installer may still trigger <a href="windows.html#smartscreen">Windows SmartScreen</a>.</p>
-        <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
+        <ul class="trust" aria-label="Purchase details">
+          <li>Windows 10 or 11 (64-bit)</li>
+          <li>7-day free trial</li>
+          <li><span class="badge">One-time license · Polar</span></li>
+          <li>Windows may show <a href="windows.html#smartscreen">SmartScreen</a> on first run</li>
+        </ul>
       </div>
       <section class="desk chat-demo" aria-labelledby="demo-title" data-chat-demo>
         <div class="desk-head"><h2 id="demo-title">Chat spike demo</h2><span class="label">Simulated Twitch chat</span></div>
@@ -100,11 +104,11 @@
         </div>
         <div class="demo-output">
           <div class="demo-controls">
-            <div class="cta-row" hidden data-demo-controls>
+            <div class="cta-row" data-demo-controls>
               <button class="btn small primary" type="button" data-trigger="spike" aria-disabled="false">Simulate chat spike</button>
               <button class="btn small" type="button" data-trigger="raid" aria-disabled="false">Trigger raid</button>
             </div>
-            <p data-demo-status role="status">A chat spike crosses 24 unique chatters. A raid can trigger a clip on its own.</p>
+            <p data-demo-status role="status">Chat spikes above the threshold trigger a clip. A raid triggers one on its own.</p>
             <div class="demo-window">
               <span>−15 s</span><span>Trigger</span><span>+15 s</span>
               <progress max="30" value="0" aria-label="30-second capture window"></progress>
@@ -113,13 +117,13 @@
           </div>
           <figure class="demo-preview">
             <div class="demo-video">
-              <video hidden controls playsinline muted preload="none" width="360" height="640" aria-label="Sample vertical highlight"></video>
+              <video hidden controls playsinline muted preload="metadata" width="360" height="640" aria-label="Sample vertical highlight"></video>
               <span data-preview-placeholder>Run the demo to preview</span>
             </div>
             <figcaption>9:16 · Sample clip</figcaption>
           </figure>
         </div>
-        <noscript><p class="demo-nojs"><a href="/media/sample-highlight.mp4">Watch the vertical sample clip</a></p></noscript>
+        <noscript><style>[data-demo-controls]{display:none}</style><p class="demo-nojs"><a href="/media/sample-highlight.mp4">Watch the vertical sample clip</a></p></noscript>
       </section>
     </div>
     <section class="wrap home-highlights" aria-labelledby="highlights-title">
@@ -130,9 +134,9 @@
       </div>
       <section class="desk featured" aria-labelledby="featured-title">
         <div class="desk-head"><h3 id="featured-title">Featured highlight</h3></div>
-        <div class="featured-media" id="featured-media" hidden></div>
+        <div class="featured-media" id="featured-media" aria-busy="true"><div class="featured-skeleton" id="featured-skeleton" aria-hidden="true"></div></div>
         <div class="featured-caption">
-          <p class="featured-fallback" id="featured-fallback">No featured clip right now. <a href="/app/clips/">Browse recent clips</a></p>
+          <p class="featured-fallback" id="featured-fallback" hidden>No featured clip right now. <a href="/app/clips/">Browse recent clips</a></p>
           <a id="featured-link" href="/app/clips/" hidden></a>
           <div class="featured-meta" id="featured-meta" hidden>
             <span class="featured-streamer" id="featured-streamer"></span>
@@ -143,6 +147,7 @@
       </section>
     </section>
   </main>
+  <noscript><style>.featured-skeleton{display:none}.featured-fallback[hidden]{display:block}</style></noscript>
   <footer>
     <div class="wrap">
       <span>© 2026 ClipSpike. Not affiliated with Twitch, TikTok, Dropbox or Google.</span>
