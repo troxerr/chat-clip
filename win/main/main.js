@@ -11,7 +11,7 @@ const { promisify } = require("node:util");
 const { exportClip } = require("../../lib/exporter.js");
 const { resolveEncoder } = require("../../lib/encoder.js");
 const { reframeSettings } = require("../../lib/appconfig.js");
-const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, screen, powerSaveBlocker, powerMonitor, Tray, nativeImage } = require("electron");
+const { app, safeStorage, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, screen, powerSaveBlocker, powerMonitor, Tray, nativeImage } = require("electron");
 
 const platform = require("../../lib/platform.js");
 const { resolveConfigPath, readConfig, writeConfig } = require("../../lib/appconfig.js");
@@ -31,6 +31,7 @@ const { restoreBounds, createWindowState } = require("./window-state.js");
 const { createPowerGuard } = require("./power.js");
 const { createTray } = require("./tray.js");
 const { createCloud, spawnBridge } = require("./cloud.js");
+const { createSecureStore } = require("./secure-store.js");
 
 require("../../lib/legacy.js").mirrorLegacyEnv();
 const SMOKE = process.env.CLIPSPIKE_SMOKE || "";
@@ -68,7 +69,13 @@ function buildConfig() {
 
 function createServices() {
   const configPath = resolveConfigPath(process.env);
-  const store = createCredentialStore({ env: process.env, onReadError: (_account, error) => record("credential.read_failed", error) });
+  const dpapiStore = createCredentialStore({ env: process.env, onReadError: (_account, error) => record("credential.read_failed", error) });
+  // safeStorage (no PowerShell) when the OS offers it; the DPAPI store remains the fallback and the migration source.
+  // The self-test and CLIPSPIKE_KEYCHAIN=0 keep the plain store, which is disabled there.
+  const useSafe = process.platform === "win32" && !SMOKE && process.env.CLIPSPIKE_KEYCHAIN !== "0";
+  const store = useSafe
+    ? createSecureStore({ safeStorage, dpapiStore, dir: platform.stateDir(), onReadError: (_account, error) => record("credential.read_failed", error) })
+    : dpapiStore;
   const readCfg = () => readConfig({ filePath: configPath }).config;
   // A config file that cannot be parsed is never overwritten from a blank copy.
   const writeCfg = (config) => {
@@ -80,7 +87,11 @@ function createServices() {
   const jobStore = createJobStore({ stateDir: platform.stateDir() });
   const feedbackDir = feedback.feedbackDir();
 
-  const engine = new Engine({ script: path.join(ROOT, "background.cjs"), runAsNode: true });
+  const engine = new Engine({
+    script: path.join(ROOT, "background.cjs"), runAsNode: true,
+    // The recorder cannot use safeStorage (it is not Electron), so it receives its secrets in its environment.
+    envProvider: () => (typeof store.engineEnv === "function" ? store.engineEnv() : {})
+  });
   const license = createLicenseManager({
     readConfig: readCfg, writeConfig: writeCfg, store, request: licenseRequest, build: buildConfig(), deviceName: require("node:os").hostname()
   });
@@ -373,6 +384,13 @@ function main() {
     record("startup.ready");
     // Read the saved license key in the background so the first screen does not wait on PowerShell.
     if (!SMOKE && services.store && typeof services.store.warm === "function") services.store.warm("license.key").catch(() => {});
+    // One-time move of credentials from the PowerShell DPAPI store into safeStorage (a no-op once done).
+    if (services.store && typeof services.store.migrate === "function") {
+      services.store.migrate().then((result) => {
+        if (result.migrated.length) record("credential.migrated");
+        if (result.failed.length) record("credential.migrate_failed", result.failed[0].error);
+      }).catch((error) => record("credential.migrate_failed", error));
+    }
     app.on("second-instance", () => showWindow());
     if (!SMOKE) {
       try {
