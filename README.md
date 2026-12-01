@@ -274,6 +274,12 @@ ARCH=x86_64 APP="mac/build/ClipSpike x86_64.app" FORMAT=zip ./tools/package-unsi
 
 `FORMAT=dmg` uses `hdiutil` and requires an unsandboxed terminal/CI runner. The apps are ad-hoc signed for local use and are **not notarized**; a commercial release requires Developer ID signing and notarization.
 
+## Clip window and spike threshold
+
+A clip is the 15 seconds before the trigger plus a post-roll. `preRollSec` is 15 everywhere. `postRollSec` is 6 in the base config and 15 in the desktop profile (`dist/config.js`), so the apps record a 30-second window.
+
+The spike threshold is adaptive, not a fixed chatter count. Each 5-second window of unique chatters is compared with a rolling baseline (median plus a MAD term, at least 1.5x the median and `minParticipants`). The website demo's "24" is an illustration only. Raids trigger a clip on their own and share the auto-clip cooldown.
+
 ## Privacy and limitations
 
 - No Twitch account or OAuth is used. Chat is read anonymously; 7TV emote data is fetched from `7tv.io` and images from `cdn.7tv.app`.

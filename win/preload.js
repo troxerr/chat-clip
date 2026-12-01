@@ -30,8 +30,15 @@ contextBridge.exposeInMainWorld("hd", {
   },
   settings: { set: (changes) => call("settings.set", {
     launchAtLogin: typeof changes?.launchAtLogin === "boolean" ? changes.launchAtLogin : undefined,
+    notifications: typeof changes?.notifications === "boolean" ? changes.notifications : undefined,
     exportLayout: typeof changes?.exportLayout === "string" ? changes.exportLayout : undefined
   }) },
+  cloud: {
+    state: () => call("cloud.state"),
+    connect: (provider) => call("cloud.connect", String(provider)),
+    disconnect: (provider) => call("cloud.disconnect", String(provider)),
+    setMode: (mode) => call("cloud.setMode", String(mode))
+  },
   update: {
     state: () => call("update.state"),
     check: () => call("update.check"),

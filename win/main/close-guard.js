@@ -7,12 +7,15 @@ const confirmClose = ({ phase, quitting = false, skip = false } = {}) => !skip &
 
 const CLOSE_DIALOG = {
   type: "question",
-  buttons: ["Keep recording", "Stop and close"],
+  buttons: ["Keep recording", "Hide to tray", "Stop and close"],
   defaultId: 0,
   cancelId: 0,
   title: "ClipSpike is recording",
   message: "Closing ClipSpike stops the recording.",
-  detail: "A highlight that is being saved will be finished first. Anything not yet saved is lost."
+  detail: "Hide to tray keeps recording in the background. Stopping finishes a highlight that is being saved first; anything not yet saved is lost."
 };
 
-module.exports = { confirmClose, CLOSE_DIALOG };
+// Maps the dialog's button index to what the window should do.
+const closeChoice = (index) => (index === 1 ? "tray" : index === 2 ? "quit" : "keep");
+
+module.exports = { confirmClose, closeChoice, CLOSE_DIALOG };

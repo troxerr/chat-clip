@@ -14,14 +14,16 @@ describe('ClipCard thumbnail', () => {
   it('shows a normal thumbnail unblurred', () => {
     const el = thumb(clip)
     expect(el).not.toHaveClass('thumb-mature')
-    expect(el.style.backgroundImage).toContain('https://img/x.jpg')
+    const img = el.querySelector('img') as HTMLImageElement
+    expect(img.src).toBe('https://img/x.jpg')
+    expect(img).toHaveAttribute('loading', 'lazy')
     expect(el.querySelector('.mature-tag')).toBeNull()
   })
 
   it('blurs mature thumbnails via the mature layer and labels them', () => {
     const el = thumb({ ...clip, mature: true })
     expect(el).toHaveClass('thumb-mature')
-    expect(el.style.backgroundImage).toBe('')
+    expect(el.querySelector('img')).toBeNull()
     expect(el.style.getPropertyValue('--thumb-img')).toContain('https://img/x.jpg')
     expect(el.querySelector('.mature-tag')).not.toBeNull()
     expect(el.querySelector('.score')).not.toBeNull()

@@ -11,7 +11,7 @@ const { promisify } = require("node:util");
 const { exportClip } = require("../../lib/exporter.js");
 const { resolveEncoder } = require("../../lib/encoder.js");
 const { reframeSettings } = require("../../lib/appconfig.js");
-const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, screen, powerSaveBlocker, powerMonitor, Tray, nativeImage } = require("electron");
 
 const platform = require("../../lib/platform.js");
 const { resolveConfigPath, readConfig, writeConfig } = require("../../lib/appconfig.js");
@@ -26,7 +26,11 @@ const { createClips } = require("./clips.js");
 const { createApp } = require("./app.js");
 const { createDiagnostics } = require("./diagnostics.js");
 const { clipSavedNotice, shouldNotifyOs } = require("./clip-notice.js");
-const { confirmClose, CLOSE_DIALOG } = require("./close-guard.js");
+const { confirmClose, closeChoice, CLOSE_DIALOG } = require("./close-guard.js");
+const { restoreBounds, createWindowState } = require("./window-state.js");
+const { createPowerGuard } = require("./power.js");
+const { createTray } = require("./tray.js");
+const { createCloud, spawnBridge } = require("./cloud.js");
 
 require("../../lib/legacy.js").mirrorLegacyEnv();
 const SMOKE = process.env.CLIPSPIKE_SMOKE || "";
@@ -109,11 +113,22 @@ function createServices() {
     outputFolder,
     versions: { electron: process.versions.electron, node: process.versions.node }
   });
-  return { core, license, engine, store };
+  // The window's saved bounds live beside the other non-secret app settings.
+  const windowStore = {
+    read: () => { const c = readCfg() || {}; return c.app && typeof c.app === "object" ? c.app.window : undefined; },
+    write: (window) => { const c = readCfg() || {}; writeCfg({ ...c, app: { ...(c.app && typeof c.app === "object" ? c.app : {}), window } }); }
+  };
+  const cloud = createCloud({
+    readConfig: readCfg, writeConfig: writeCfg, store, build: buildConfig(),
+    runBridge: spawnBridge({ spawnImpl: require("node:child_process").spawn, execPath: process.execPath, script: path.join(ROOT, "tools", "oauth-bridge.js") })
+  });
+  return { core, license, engine, store, windowStore, cloud };
 }
 
 function main() {
   record("startup.begin");
+  // Without an AppUserModelID, Windows toasts and the taskbar group under the wrong name or not at all.
+  if (process.platform === "win32") app.setAppUserModelId("com.clipspike.app");
   let services;
   let win = null;
   let updater = null;
@@ -122,7 +137,8 @@ function main() {
   function announceClip(event) {
     const text = clipSavedNotice(event);
     send("notice", { message: text.toast, kind: "info", clearAfterMs: 8000 });
-    const disabled = process.env.CLIPSPIKE_NOTIFICATIONS === "0" || !Notification.isSupported();
+    const disabled = process.env.CLIPSPIKE_NOTIFICATIONS === "0" || !Notification.isSupported() ||
+      (services && services.core.settings.get().notifications === false);
     if (!shouldNotifyOs({ windowFocused: Boolean(win && !win.isDestroyed() && win.isFocused()), disabled })) return;
     const note = new Notification({ title: text.title, body: text.body });
     note.on("click", () => {
@@ -134,11 +150,39 @@ function main() {
     note.show();
   }
 
+  let tray = null;
+  let power = null;
+  const capturing = () => Boolean(services) && !["idle", "error"].includes(services.core.snapshot().capture.phase);
+  function showWindow() {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+  }
+  function hideToTray() {
+    if (!tray) {
+      const iconPath = [path.join(ROOT, "icon.png"), path.join(ROOT, "mac", "icon-512.png")].find((file) => fs.existsSync(file)) || "";
+      tray = createTray({
+        Tray, Menu, nativeImage, iconPath,
+        handlers: {
+          toggleWindow: () => (win && !win.isDestroyed() && win.isVisible() ? win.hide() : showWindow()),
+          saveHighlight: () => { try { services.core.saveHighlight(); } catch (error) { send("notice", error.message); } },
+          quit: () => app.quit()
+        },
+        getState: () => ({ capturing: capturing(), windowVisible: Boolean(win && !win.isDestroyed() && win.isVisible()) })
+      });
+    }
+    tray.show();
+    if (!tray.visible) { showWindow(); return; } // no usable icon: never leave a hidden window with nothing to click
+    win.hide();
+  }
+
   const send = (name, value) => { if (win && !win.isDestroyed()) win.webContents.send("hd:event", name, value); };
 
   function createWindow() {
+    const saved = SMOKE ? null : services.windowStore.read();
+    const bounds = restoreBounds(saved, screen.getAllDisplays().map((d) => d.workArea));
     win = new BrowserWindow({
-      width: 1100, height: 720, minWidth: 760, minHeight: 560,
+      width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y, minWidth: 760, minHeight: 560,
       title: "ClipSpike",
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#15131a" : "#f6f5fb",
       webPreferences: {
@@ -146,6 +190,8 @@ function main() {
         contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true
       }
     });
+    if (bounds.maximized) win.maximize();
+    if (!SMOKE) createWindowState({ read: services.windowStore.read, write: services.windowStore.write }).track(win);
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https:\/\//i.test(url)) shell.openExternal(url);
@@ -158,8 +204,13 @@ function main() {
     win.webContents.on("render-process-gone", () => record("renderer.exited"));
     win.on("close", (event) => {
       if (!services || !confirmClose({ phase: services.core.snapshot().capture.phase, quitting: closing, skip: Boolean(SMOKE) })) return;
-      if (dialog.showMessageBoxSync(win, CLOSE_DIALOG) === 0) event.preventDefault();
+      const choice = closeChoice(dialog.showMessageBoxSync(win, CLOSE_DIALOG));
+      if (choice === "quit") return;
+      event.preventDefault();
+      if (choice === "tray") hideToTray();
     });
+    win.on("show", () => tray && tray.refresh());
+    win.on("hide", () => tray && tray.refresh());
     win.loadFile(INDEX);
     return win;
   }
@@ -241,6 +292,16 @@ function main() {
       "license.deactivate": tracked("license.deactivate", () => c.license.deactivate()),
       "license.buy": () => c.license.buy(),
       "settings.set": (changes) => c.settings.set(changes),
+      "cloud.state": () => services.cloud.state(),
+      "cloud.connect": tracked("cloud.connect", async (provider) => {
+        if (c.snapshot().capture.phase !== "idle") throw new Error("Stop the capture before changing where clips are saved.");
+        return services.cloud.connect(provider);
+      }),
+      "cloud.disconnect": tracked("cloud.disconnect", (provider) => services.cloud.disconnect(provider)),
+      "cloud.setMode": (mode) => {
+        if (c.snapshot().capture.phase !== "idle") throw new Error("Stop the capture before changing where clips are saved.");
+        return services.cloud.setMode(mode);
+      },
       "update.state": () => (updater ? updater.getState() : { status: "disabled", version: null, percent: null, error: null }),
       "update.check": () => (updater ? updater.check() : null),
       "update.install": () => (updater ? updater.install() : false),
@@ -297,14 +358,22 @@ function main() {
     services.engine.on("exit", ({ unexpected, detail }) => {
       if (unexpected) record("capture.exited", detail);
     });
-    services.core.on("capture", (state) => send("capture", state));
+    power = createPowerGuard({
+      blocker: powerSaveBlocker, monitor: powerMonitor, record,
+      onResume: () => send("notice", { message: "The PC woke from sleep. Recording resumes automatically if it was interrupted.", kind: "info", clearAfterMs: 8000 })
+    });
+    services.core.on("capture", (state) => {
+      send("capture", state);
+      power.update(state && state.phase);
+      if (tray) tray.refresh();
+    });
     services.core.on("clips", () => send("clips"));
     buildMenu();
     createWindow();
     record("startup.ready");
     // Read the saved license key in the background so the first screen does not wait on PowerShell.
     if (!SMOKE && services.store && typeof services.store.warm === "function") services.store.warm("license.key").catch(() => {});
-    app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+    app.on("second-instance", () => showWindow());
     if (!SMOKE) {
       try {
         updater = require("./updater.js").startAutoUpdate({
@@ -324,6 +393,8 @@ function main() {
   app.on("before-quit", (event) => {
     if (closing || !services) return;
     closing = true;
+    if (power) power.dispose();
+    if (tray) tray.destroy();
     event.preventDefault();
     Promise.resolve(services.core.shutdown()).catch(() => {}).finally(() => app.exit(0));
   });

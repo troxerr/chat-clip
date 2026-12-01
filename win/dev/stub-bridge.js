@@ -53,6 +53,15 @@
       trim: async () => true, list: async () => structuredClone(clips), open: async () => true, reveal: async () => true, rate: async (id, r) => { const c = clips.find((x) => x.id === id); c.rating = c.rating === r ? "" : r; return c.rating; } },
     license: { activate: async () => { throw new Error("That license key could not be activated."); }, validate: async () => structuredClone(state.license), deactivate: async () => structuredClone(state.license), buy: async () => true },
     settings: { set: async (c) => { Object.assign(state.settings, c); return structuredClone(state.settings); } },
+    cloud: (() => {
+      const cloud = { mode: "local", dropbox: { label: "Dropbox", available: true, connected: params.has("cloud"), account: params.has("cloud") ? "streamer@example.com" : "" }, googleDrive: { label: "Google Drive", available: false, connected: false, account: "" } };
+      return {
+        state: async () => structuredClone(cloud),
+        connect: async (p) => { cloud[p].connected = true; cloud[p].account = "streamer@example.com"; cloud.mode = p; return structuredClone(cloud); },
+        disconnect: async (p) => { cloud[p].connected = false; cloud[p].account = ""; cloud.mode = "local"; return structuredClone(cloud); },
+        setMode: async (m) => { cloud.mode = m; return structuredClone(cloud); }
+      };
+    })(),
     // ?update=disabled|idle|checking|downloading|ready|up-to-date|error picks the starting state.
     update: {
       state: async () => structuredClone(updateState),
