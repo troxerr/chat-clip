@@ -3,7 +3,7 @@
 `.github/workflows/build.yml` builds unsigned artifacts on both Mac architectures:
 
 - `macos-15-intel` → x86_64 (`macos-13` was retired by GitHub)
-- `macos-15` → arm64
+- `macos-14` → arm64 (Apple Silicon). `macos-15` jobs stopped being picked up for this repo on 2026-12-01: they sat queued and were cancelled after 15 minutes with no steps run, while `macos-15-intel` and the Windows jobs were unaffected. The app targets macOS 13.5 and later, so `macos-14` builds it the same way.
 
 Each job:
 
