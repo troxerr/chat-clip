@@ -19,7 +19,8 @@ const { settingsFor } = require("./dist/config.js");
 const platform = require("./lib/platform.js");
 const { drainClips } = require("./lib/clip-drain.js");
 const health = require("./lib/recorder-health.js");
-const { resolveEncoderInfo } = require("./lib/encoder.js");
+const { resolveEncoderInfoAsync } = require("./lib/encoder.js");
+const { createEncoderCache } = require("./lib/encoder-cache.js");
 const { parseSource } = require("./lib/stream-source.js");
 const { relaySettings, connectKickChat } = require("./lib/kick-chat.js");
 const { findKickBrowser } = require("./lib/kick-browser.js");
@@ -258,6 +259,22 @@ if (bundledDirs.length) {
   process.env.PATH = [...bundledDirs, process.env.PATH || ""].join(path.delimiter);
 }
 
+let encoderAuto = false;
+let encoderReady = Promise.resolve();
+const encoderCache = createEncoderCache({ dir: jobStore.stateDir });
+
+// Probes (or recalls) the best working encoder without blocking the event loop.
+async function selectEncoder(refresh) {
+  try {
+    const info = await resolveEncoderInfoAsync({ cache: encoderCache, refresh });
+    reframeConfig.encoder = info.codec;
+    // The fallback is unproven: say so now instead of failing on the first clip.
+    if (!info.probed) emit("error", { message: `No video encoder passed a test encode. Trying ${info.codec}; clips may fail to export. Update your graphics driver or install the Media Feature Pack.` });
+  } catch (error) {
+    emit("error", { message: `Could not choose a video encoder: ${error.message}` });
+  }
+}
+
 function preflight() {
   const major = Number(process.versions.node.split(".")[0]);
   if (!Number.isFinite(major) || major < 22) {
@@ -282,12 +299,10 @@ function preflight() {
       return false;
     }
   }
-  // Pick the encoder now so the first export does not stall on the probe.
+  // Pick the encoder in the background so recording starts immediately; the first export waits for it.
   if (reframeConfig.encoder === "auto") {
-    const info = resolveEncoderInfo();
-    reframeConfig.encoder = info.codec;
-    // The fallback is unproven: say so now instead of failing on the first clip.
-    if (!info.probed) emit("error", { message: `No video encoder passed a test encode. Trying ${info.codec}; clips may fail to export. Update your graphics driver or install the Media Feature Pack.` });
+    encoderAuto = true;
+    encoderReady = selectEncoder(false);
   }
   return true;
 }
@@ -799,9 +814,16 @@ async function runPipeline(job, plan, rawTarget) {
   };
 
   const files = plan.rows.map((row) => path.join(temp, row.file));
+  await encoderReady;
   let result = await exportClip({ files, offset: plan.offset, duration: plan.duration, target: rawTarget, encoder: reframeConfig.encoder, bitrate: reframeConfig.bitrate, priority: reframeConfig.priority });
   if (!result.ok) {
     emit("error", { message: `Export failed, retrying: ${result.error}` });
+    // A remembered encoder may have stopped working (driver update, GPU removed): forget it and probe again.
+    if (encoderAuto) {
+      encoderCache.clear();
+      encoderReady = selectEncoder(true);
+      await encoderReady;
+    }
     result = await exportClip({ files, offset: plan.offset, duration: plan.duration, target: rawTarget, encoder: reframeConfig.encoder, bitrate: reframeConfig.bitrate, priority: reframeConfig.priority });
   }
   if (!result.ok) {
