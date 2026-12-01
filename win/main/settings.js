@@ -19,6 +19,7 @@ function createSettings({ readConfig, writeConfig, now = () => new Date(), outpu
     const s = section();
     return {
       launchAtLogin: s.launchAtLogin === true,
+      notifications: s.notifications !== false,
       permissionAcknowledged: s.permissionVersion === PERMISSION_VERSION && typeof s.permissionAt === "string",
       permissionAt: typeof s.permissionAt === "string" ? s.permissionAt : "",
       outputFolder
@@ -28,6 +29,7 @@ function createSettings({ readConfig, writeConfig, now = () => new Date(), outpu
   function set(changes = {}) {
     const next = {};
     if (typeof changes.launchAtLogin === "boolean") next.launchAtLogin = changes.launchAtLogin;
+    if (typeof changes.notifications === "boolean") next.notifications = changes.notifications;
     if (Object.keys(next).length) save(next);
     return get();
   }

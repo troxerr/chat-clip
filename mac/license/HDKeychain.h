@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isDisabled;
 + (nullable NSString *)stringForAccount:(NSString *)account service:(NSString *)service;
 + (BOOL)setString:(NSString *)value forAccount:(NSString *)account service:(NSString *)service;
++ (BOOL)existsForAccount:(NSString *)account service:(NSString *)service;
 + (void)deleteAccount:(NSString *)account service:(NSString *)service;
 
 @end
