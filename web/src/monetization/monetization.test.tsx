@@ -170,6 +170,9 @@ describe('analytics', () => {
     const scripts = document.querySelectorAll<HTMLScriptElement>('script[data-clipspike-analytics]')
     expect(scripts).toHaveLength(1)
     expect(scripts[0].dataset.domain).toBe('clipspike.com')
+    // Per-site Plausible scripts only start once init() has been called.
+    expect(window.plausible?.o).toEqual({})
+    expect(typeof window.plausible?.init).toBe('function')
     scripts[0].remove()
   })
 })
