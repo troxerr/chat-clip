@@ -149,3 +149,30 @@ test("unwritable monitoring state does not crash the capture client", async () =
   await monitor.close();
   assert.ok(messages.some(m => m.type === "monitor-error"));
 });
+
+test("loadDataset keeps the newest windows in order and never reads logs it does not need", t => {
+  const dir = temporary(t);
+  const logs = path.join(dir, "monitoring", "sessions");
+  fs.mkdirSync(logs, { recursive: true });
+  const write = (name, from, count) => fs.writeFileSync(path.join(logs, name),
+    Array.from({ length: count }, (_, i) => JSON.stringify({ kind: "window", id: `w${from + i}`, channel: "example", sessionId: name, time: from + i })).join("\n") + "\n");
+  write("example-2026-01-01-a-000.jsonl", 0, 40);
+  write("example-2026-01-02-b-000.jsonl", 40, 40);
+  write("example-2026-01-03-c-000.jsonl", 80, 40);
+  // Corrupting the oldest log proves it is not parsed once the newer ones hold enough windows.
+  fs.writeFileSync(path.join(logs, "example-2026-01-01-a-000.jsonl"), "not json\n");
+  const data = policy.loadDataset(dir, "example", { maxWindows: 50 });
+  assert.equal(data.windows.length, 50);
+  assert.deepEqual(data.windows.map(w => w.time), Array.from({ length: 50 }, (_, i) => 70 + i));
+  assert.equal(policy.MAX_WINDOWS, 30000);
+});
+
+test("loadDataset still reads older logs when the newer ones are small", t => {
+  const dir = temporary(t);
+  const logs = path.join(dir, "monitoring", "sessions");
+  fs.mkdirSync(logs, { recursive: true });
+  const line = (i, session) => JSON.stringify({ kind: "window", id: `w${i}`, channel: "example", sessionId: session, time: i });
+  fs.writeFileSync(path.join(logs, "example-2026-01-01-a-000.jsonl"), [line(1, "a"), line(2, "a")].join("\n") + "\n");
+  fs.writeFileSync(path.join(logs, "example-2026-01-02-b-000.jsonl"), line(3, "b") + "\n");
+  assert.deepEqual(policy.loadDataset(dir, "example").windows.map(w => w.time), [1, 2, 3]);
+});
