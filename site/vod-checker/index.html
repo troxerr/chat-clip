@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike</title>
+  <meta name="description" content="Find the moments Twitch chat went wild. Paste a VOD link to see chat spikes, jump to highlights, and copy the top timestamps. Free, no login required.">
+  <link rel="canonical" href="https://clipspike.com/vod-checker/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://clipspike.com/vod-checker/">
+  <meta property="og:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
+  <meta property="og:description" content="Paste a Twitch VOD and find the moments chat went wild. Free, no login required.">
+  <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
+  <meta name="twitter:description" content="Find Twitch highlights by chat activity and share the top timestamps.">
+  <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="./checker.css">
+  <script type="module" src="./checker.js"></script>
+</head>
+<body>
+  <header class="checker-nav">
+    <a href="/" class="checker-brand"><img src="/icon.png" alt="" width="32" height="32"> ClipSpike</a>
+    <a href="/windows.html">Download ClipSpike</a>
+  </header>
+  <main class="checker">
+    <section class="checker-intro" aria-labelledby="finder">
+      <h1 id="finder">Twitch VOD Spike Finder</h1>
+      <p>Find the moments chat went wild. Paste a Twitch VOD to see its biggest chat spikes and jump straight to the highlights.</p>
+      <form id="scan">
+        <label for="vod">Twitch VOD link or ID</label>
+        <div class="checker-controls">
+          <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
+          <button class="checker-primary" type="submit">Find chat spikes</button>
+        </div>
+        <small id="limits">Free · No login · Up to 5 hours per VOD</small>
+      </form>
+      <div class="checker-samples">
+        <span>Try a Sample VOD</span>
+        <button type="button" data-sample="ranked">Ranked match</button>
+        <button type="button" data-sample="speedrun">Speedrun</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <noscript>Enable JavaScript to scan Twitch VODs and view samples.</noscript>
+    </section>
+    <section id="results" hidden aria-labelledby="vod-title">
+      <div class="checker-panel checker-chart">
+        <h2 id="vod-title" tabindex="-1"></h2>
+        <p id="chart-description"></p>
+        <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
+        <div class="checker-axis"><span>0:00</span><span id="duration"></span></div>
+      </div>
+      <div class="checker-results-head">
+        <h2>Top 3 Chat Spikes</h2>
+        <button id="copy" type="button">Copy Top 3 Timestamps</button>
+      </div>
+      <p id="copy-status" role="status"></p>
+      <div class="checker-grid" id="spikes"></div>
+      <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
+        <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>
+        <div class="checker-offer">
+          <h2 id="upgrade-title"></h2>
+          <p>Unlock all spikes + 1-click 9:16 auto-clipping in ClipSpike.</p>
+          <a class="checker-primary" href="/windows.html">Get ClipSpike</a>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

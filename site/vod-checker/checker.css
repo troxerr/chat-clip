@@ -1,0 +1,42 @@
+.checker-nav, .checker { width: min(100% - 2rem, 65rem); margin-inline: auto; }
+.checker-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.75rem; }
+.checker-brand { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; text-decoration: none; }
+.checker-nav a { color: var(--ink); }
+.checker { padding: clamp(1.5rem, 5vw, 4rem) 0 5rem; }
+.checker h1 { font-size: clamp(2.15rem, 6vw, 4.2rem); line-height: 1.06; margin: 0 0 .85rem; }
+.checker h2 { line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+.checker-intro > p, .checker-panel p, .checker small { color: var(--muted); }
+.checker-intro > p { max-width: 60ch; }
+.checker form { margin-top: 1.65rem; }
+.checker label { display: block; font-weight: 700; margin-bottom: .4rem; }
+.checker-controls, .checker-samples, .checker-results-head { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+.checker input, .checker button, .checker-primary { font: inherit; border: 1px solid var(--line); padding: .65rem .9rem; border-radius: .55rem; }
+.checker input { flex: 1 1 20rem; min-width: 0; background: var(--surface); color: var(--ink); }
+.checker button { background: var(--surface); color: var(--ink); cursor: pointer; }
+.checker .checker-primary { display: inline-block; background: var(--accent-fill); color: var(--on-accent); font-weight: 760; text-decoration: none; border-color: transparent; }
+.checker button:hover, .checker-primary:hover { border-color: var(--accent); }
+.checker button:disabled { opacity: .65; cursor: wait; }
+.checker small { display: block; margin-top: .45rem; }
+.checker-samples { margin-top: 1rem; }
+#status { min-height: 1.5rem; }
+#status[data-error] { color: var(--ink); }
+.checker-panel, .checker-card { background: var(--surface); border: 1px solid var(--line); border-radius: .85rem; padding: clamp(.9rem, 2.5vw, 1.5rem); }
+.checker-chart canvas { display: block; width: 100%; height: clamp(9rem, 25vw, 16rem); }
+.checker-axis, .checker-results-head { display: flex; justify-content: space-between; }
+.checker-axis { color: var(--muted); font: .82rem var(--mono); }
+.checker-results-head { margin-top: 1.8rem; }
+#copy-status:empty { display: none; }
+.checker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin-top: .85rem; }
+.checker-card { display: grid; gap: .7rem; align-content: start; }
+.checker-card p { margin: 0; }
+.checker-card a { color: var(--accent); }
+.checker-card h3 { font: 700 1.4rem var(--mono); margin: 0; }
+.checker-badge { color: var(--cyan); font-weight: 700; }
+.checker-keywords { display: flex; flex-wrap: wrap; gap: .35rem; }
+.checker-keywords span { border-radius: .3rem; padding: .15rem .4rem; background: var(--raise); overflow-wrap: anywhere; }
+.checker-card .checker-cut { border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .6rem; text-decoration: none; font-weight: 700; justify-self: start; }
+.checker-upgrade { margin-top: 1rem; position: relative; display: grid; place-items: center; overflow: hidden; }
+.checker-upgrade > * { grid-area: 1 / 1; }
+.checker-blur { width: 100%; opacity: .45; filter: blur(5px); pointer-events: none; user-select: none; }
+.checker-offer { position: relative; text-align: center; padding: 1rem; border-radius: .7rem; background: var(--surface); }
+.checker [hidden] { display: none; }
