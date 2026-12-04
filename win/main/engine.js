@@ -36,6 +36,7 @@ class Engine extends EventEmitter {
     execPath = process.execPath,
     runAsNode = false,
     env = process.env,
+    envProvider = null, // () => extra environment evaluated at each (re)start, e.g. secrets held by the main process
     spawnImpl = spawn,
     stopGraceMs = STOP_GRACE_MS,
     restartMax = RESTART_MAX,
@@ -49,6 +50,7 @@ class Engine extends EventEmitter {
     this.execPath = execPath;
     this.runAsNode = runAsNode;
     this.baseEnv = env;
+    this.envProvider = envProvider;
     this.spawnImpl = spawnImpl;
     this.stopGraceMs = stopGraceMs;
     this.restartMax = restartMax;
@@ -77,7 +79,9 @@ class Engine extends EventEmitter {
 
   launch(input, extraEnv) {
     const channel = channelFromInput(input);
-    const env = { ...this.baseEnv, ...extraEnv, CLIPSPIKE_EVENTS: "1", CLIPSPIKE_COMMANDS: "1" };
+    let provided = {};
+    try { provided = (this.envProvider && this.envProvider()) || {}; } catch {}
+    const env = { ...this.baseEnv, ...provided, ...extraEnv, CLIPSPIKE_EVENTS: "1", CLIPSPIKE_COMMANDS: "1" };
     if (this.runAsNode) env.ELECTRON_RUN_AS_NODE = "1";
     const child = this.spawnImpl(this.execPath, [this.script, channel], { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     this.child = child;

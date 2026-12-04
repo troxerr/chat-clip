@@ -1,5 +1,8 @@
 import type { Clip } from '../data/clips'
 
+export type ViewMode = 'wide' | 'tall'
+export const PAGE_SIZE = 24
+
 export type SortKey = 'trending' | 'score' | 'recent' | 'views'
 export type TimeRange = 'all' | 'today' | 'week'
 

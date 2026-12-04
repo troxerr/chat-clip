@@ -9,6 +9,8 @@
 // id are not secret and live in the config's "license" section.
 // Everything with side effects (clock, config, store, network) is injected.
 
+const { monotonicNow, trialDaysLeft } = require("../../lib/trial.js");
+
 const DAY_MS = 86400000;
 const GRACE_DAYS = 14;
 
@@ -29,6 +31,7 @@ function createLicenseManager({
   deviceName = "Windows PC"
 }) {
   const KEY = "license.key";
+  const TRIAL_KEY = "license.trialStart";
   const required = build.licenseRequired === true;
   // Selects the licensing provider and API host (e.g. Polar sandbox) from the build config.
   const providerOptions = {};
@@ -52,16 +55,35 @@ function createLicenseManager({
   };
   const parse = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? t : null; };
 
+  // The trial start is kept in the credential store as well as the config, so deleting the config's
+  // "license" section does not reset the trial. Store failures never block the app.
   function ensureTrialStarted() {
     if (!required) return;
-    if (parse(section().trialStartedAt) === null) save({ trialStartedAt: now().toISOString() });
+    const inConfig = parse(section().trialStartedAt);
+    let inStore = null;
+    try { inStore = parse(store.get(TRIAL_KEY)); } catch {}
+    if (inConfig === null) {
+      const restored = inStore !== null ? new Date(inStore).toISOString() : now().toISOString();
+      save({ trialStartedAt: restored });
+    }
+    if (inStore === null) {
+      try { store.set(TRIAL_KEY, section().trialStartedAt); } catch {}
+    }
   }
 
-  function daysLeft() {
-    const started = parse(section().trialStartedAt);
-    if (started === null) return 0;
-    const used = Math.floor(Math.max(0, now().getTime() - started) / DAY_MS);
-    return Math.max(0, trialDays - used);
+  // Latest clock reading we have seen. A system clock set backwards cannot extend a trial or the offline grace.
+  function clock() {
+    const current = now().getTime();
+    const seen = parse(section().lastSeenAt);
+    const effective = monotonicNow(current, seen === null ? NaN : seen);
+    if (seen === null || effective - seen >= 60000) {
+      try { save({ lastSeenAt: new Date(effective).toISOString() }); } catch {}
+    }
+    return effective;
+  }
+
+  function daysLeft(nowMs = clock()) {
+    return trialDaysLeft({ startedMs: parse(section().trialStartedAt) ?? NaN, nowMs, trialDays });
   }
 
   function state() {
@@ -74,13 +96,14 @@ function createLicenseManager({
     const s = section();
     const key = store.get(KEY);
     const instance = typeof s.instance === "string" ? s.instance : "";
-    const left = daysLeft();
+    const nowMs = clock();
+    const left = daysLeft(nowMs);
     // A saved key that cannot be decrypted right now (a slow first PowerShell start, antivirus) is not
     // "no key": showing the trial and the Activate box would invite a second activation.
     const keyUnreadable = !key && Boolean(instance) && typeof store.has === "function" && store.has(KEY);
     const hasKey = Boolean((key || keyUnreadable) && instance);
     const lastOk = parse(s.lastValidatedAt);
-    const fresh = lastOk !== null && now().getTime() - lastOk <= GRACE_DAYS * DAY_MS;
+    const fresh = lastOk !== null && nowMs - lastOk <= GRACE_DAYS * DAY_MS;
     let valid, mode, message;
     if (hasKey) {
       valid = fresh || left > 0;

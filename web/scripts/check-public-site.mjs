@@ -27,7 +27,10 @@ try {
   feedAge('Live status', status.generatedAt)
   feedAge('Clips', clips.generatedAt)
   if (!featured) {
-    console.log('The feed is fresh and has no eligible featured clip to check')
+    const eligible = clips.clips.some((clip) => !clip.mature && !(clip.matureLabels?.length) &&
+      /^[a-z0-9_-]+$/i.test(clip.slug ?? '') && /^https:\/\//i.test(clip.thumbnailUrl ?? ''))
+    if (!eligible) throw new Error('No eligible clip for the Featured highlight')
+    console.log('featured.json is empty; the homepage falls back to the top eligible clip in clips.json')
   } else {
     if (!/^[a-z0-9_-]+$/i.test(featured.slug) ||
         !clips.clips.some((clip) => clip.id === featured.id)) throw new Error('Missing or invalid featured clip')

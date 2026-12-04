@@ -11,6 +11,7 @@
 #import "ui/HDUI.h"
 #import "ui/HDSymbols.h"
 #import "license/HDLicenseManager.h"
+#import "license/HDKeychain.h"
 #import "migration/HDMigration.h"
 
 #if __has_include(<Sparkle/Sparkle.h>)
@@ -23,68 +24,11 @@ static NSString *const kDropboxHomeURL = @"https://www.dropbox.com/home";
 static NSString *const kGoogleDriveHomeURL = @"https://drive.google.com";
 static NSString *const kKeychainService = @"com.clipspike.app.credentials";
 
-static BOOL HDKeychainDisabled(void) {
-  return [HDEnv(@"CLIPSPIKE_KEYCHAIN") isEqualToString:@"0"];
-}
-
-static NSString *HDKeychainGet(NSString *account) {
-  if (HDKeychainDisabled() || !account.length) return nil;
-  NSDictionary *query = @{
-    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: kKeychainService,
-    (__bridge id)kSecAttrAccount: account,
-    (__bridge id)kSecReturnData: @YES,
-    (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne
-  };
-  CFTypeRef result = NULL;
-  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
-  if (status != errSecSuccess || !result) return nil;
-  NSData *data = (__bridge_transfer NSData *)result;
-  return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-}
-
-static BOOL HDKeychainExists(NSString *account) {
-  if (HDKeychainDisabled() || !account.length) return NO;
-  NSDictionary *query = @{
-    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: kKeychainService,
-    (__bridge id)kSecAttrAccount: account,
-    (__bridge id)kSecReturnAttributes: @YES,
-    (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne
-  };
-  return SecItemCopyMatching((__bridge CFDictionaryRef)query, NULL) == errSecSuccess;
-}
-
-static BOOL HDKeychainSet(NSString *account, NSString *value) {
-  if (HDKeychainDisabled() || !account.length || !value.length) return NO;
-  NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding];
-  NSDictionary *query = @{
-    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: kKeychainService,
-    (__bridge id)kSecAttrAccount: account
-  };
-  NSDictionary *attributes = @{
-    (__bridge id)kSecValueData: data,
-    (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlock
-  };
-  OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
-  if (status == errSecItemNotFound) {
-    NSMutableDictionary *add = [query mutableCopy];
-    [add addEntriesFromDictionary:attributes];
-    status = SecItemAdd((__bridge CFDictionaryRef)add, NULL);
-  }
-  return status == errSecSuccess;
-}
-
-static void HDKeychainDelete(NSString *account) {
-  if (HDKeychainDisabled() || !account.length) return;
-  NSDictionary *query = @{
-    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: kKeychainService,
-    (__bridge id)kSecAttrAccount: account
-  };
-  SecItemDelete((__bridge CFDictionaryRef)query);
-}
+// One Keychain implementation (HDKeychain); these thin wrappers bind the credentials service name.
+static NSString *HDKeychainGet(NSString *account) { return [HDKeychain stringForAccount:account service:kKeychainService]; }
+static BOOL HDKeychainExists(NSString *account) { return [HDKeychain existsForAccount:account service:kKeychainService]; }
+static BOOL HDKeychainSet(NSString *account, NSString *value) { return [HDKeychain setString:value forAccount:account service:kKeychainService]; }
+static void HDKeychainDelete(NSString *account) { [HDKeychain deleteAccount:account service:kKeychainService]; }
 static NSString *const kConfigTemplate =
 @"{\n"
 "  \"reframe\": {\n"
@@ -224,6 +168,11 @@ static NSString *const kConfigTemplate =
 @property(strong) NSMenuItem *statusToggleItem;
 @property(strong) NSTimer *statusTimer;
 @property(copy) NSString *statusItemSignature;
+@property NSInteger livePace;            // unique chatters in the latest 5 s window; -1 when unknown
+@property BOOL captureStopRequested;   // the user (or quit) stopped capture, so do not auto-restart
+@property BOOL autoRestarting;         // the next toggleCapture: is the supervisor's restart
+@property NSInteger restartAttempts;
+@property(strong) id captureActivity;  // NSProcessInfo activity token: keeps App Nap off while capturing
 @property BOOL suppressPreviewUpdate;
 @end
 
@@ -440,14 +389,36 @@ static NSString *HDByteString(unsigned long long bytes) {
   return formatter;
 }
 
+// The trial start is mirrored in the Keychain so deleting the config's license section does not reset it.
+static NSString *const kTrialStartAccount = @"trial.start";
+
 - (void)startTrialIfNeeded {
   NSMutableDictionary *config = [self licenseConfig];
   if (!config) return;
   NSMutableDictionary *license = config[@"license"];
-  if (![license[@"trialStartedAt"] isKindOfClass:[NSString class]] || ![license[@"trialStartedAt"] length]) {
-    license[@"trialStartedAt"] = [[self licenseDateFormatter] stringFromDate:[NSDate date]];
+  NSString *stored = HDKeychainGet(kTrialStartAccount);
+  BOOL hasConfigStart = [license[@"trialStartedAt"] isKindOfClass:[NSString class]] && [license[@"trialStartedAt"] length];
+  if (!hasConfigStart) {
+    license[@"trialStartedAt"] = stored.length ? stored : [[self licenseDateFormatter] stringFromDate:[NSDate date]];
     [self writeConfig:config];
   }
+  if (!stored.length) HDKeychainSet(kTrialStartAccount, license[@"trialStartedAt"]);
+}
+
+// Latest clock reading seen. A clock set backwards (beyond a 5 minute tolerance) cannot extend the trial.
+- (NSDate *)licenseMonotonicNow {
+  NSDate *now = [NSDate date];
+  NSMutableDictionary *config = [self licenseConfig];
+  NSMutableDictionary *license = config[@"license"];
+  NSDate *seen = [license[@"lastSeenAt"] isKindOfClass:[NSString class]] ? [[self licenseDateFormatter] dateFromString:license[@"lastSeenAt"]] : nil;
+  NSDate *effective = now;
+  if (seen && [now timeIntervalSinceDate:seen] < -300) effective = seen;
+  else if (seen && [seen compare:now] == NSOrderedDescending) effective = seen;
+  if (config && (!seen || [effective timeIntervalSinceDate:seen] >= 60)) {
+    license[@"lastSeenAt"] = [[self licenseDateFormatter] stringFromDate:effective];
+    [self writeConfig:config];
+  }
+  return effective;
 }
 
 - (NSInteger)licenseTrialDaysLeft {
@@ -457,7 +428,7 @@ static NSString *HDByteString(unsigned long long bytes) {
   NSDate *date = [[self licenseDateFormatter] dateFromString:started ?: @""];
   if (!date) return 0;
   NSInteger total = [self configuredTrialDays];
-  NSTimeInterval elapsed = [[NSDate date] timeIntervalSinceDate:date];
+  NSTimeInterval elapsed = [[self licenseMonotonicNow] timeIntervalSinceDate:date];
   NSInteger used = (NSInteger)floor(MAX(0, elapsed) / 86400.0);
   return MAX(0, total - used);
 }
@@ -2032,6 +2003,17 @@ static NSString *HDByteString(unsigned long long bytes) {
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+  // One instance only: a second copy would fight over the config, the job queue and the capture folder.
+  NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
+  if (bundleID.length && ![HDEnv(@"CLIPSPIKE_ALLOW_MULTIPLE") isEqualToString:@"1"]) {
+    for (NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID]) {
+      if (other.processIdentifier != NSProcessInfo.processInfo.processIdentifier) {
+        [other activateWithOptions:NSApplicationActivateAllWindows];
+        [NSApp terminate:nil];
+        return;
+      }
+    }
+  }
   [HDMigration runIfNeeded];
   NSString *envConfig = HDEnv(@"CLIPSPIKE_CONFIG");
   self.configPath = envConfig.length ? [envConfig stringByExpandingTildeInPath] : [NSHomeDirectory() stringByAppendingPathComponent:@".clipspike.json"];
@@ -2234,7 +2216,9 @@ static NSString *HDByteString(unsigned long long bytes) {
   BOOL live = self.task.running;
   BOOL scanning = !live && self.vodTask.running;
   NSInteger clips = self.clipCount;
-  NSString *state = live ? [NSString stringWithFormat:@"● Live · %ld clip%@", (long)clips, clips == 1 ? @"" : @"s"] : (scanning ? @"Finding highlights…" : @"Idle");
+  NSInteger pace = live ? self.livePace : -1;
+  NSString *paceText = pace >= 0 ? [NSString stringWithFormat:@" · %ld chatters/5s", (long)pace] : @"";
+  NSString *state = live ? [NSString stringWithFormat:@"● Live%@ · %ld clip%@", paceText, (long)clips, clips == 1 ? @"" : @"s"] : (scanning ? @"Finding highlights…" : @"Idle");
   NSString *signature = [NSString stringWithFormat:@"%@|%d", state, live];
   if ([signature isEqualToString:self.statusItemSignature]) return;
   self.statusItemSignature = signature;
@@ -2242,7 +2226,7 @@ static NSString *HDByteString(unsigned long long bytes) {
   self.statusToggleItem.title = live ? @"Stop capture" : @"Start capture";
   if (live) {
     NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:@" ● " attributes:@{NSForegroundColorAttributeName:[NSColor systemRedColor], NSFontAttributeName:[NSFont systemFontOfSize:10]}];
-    [title appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"Live · %ld", (long)clips] attributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightMedium]}]];
+    [title appendAttributedString:[[NSAttributedString alloc] initWithString:(pace >= 0 ? [NSString stringWithFormat:@"%ld/5s · %ld", (long)pace, (long)clips] : [NSString stringWithFormat:@"Live · %ld", (long)clips]) attributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightMedium]}]];
     self.statusItem.button.attributedTitle = title;
   } else {
     self.statusItem.button.attributedTitle = [[NSAttributedString alloc] initWithString:@""];
@@ -2621,6 +2605,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     }
     NSInteger participants = [event[@"participants"] integerValue];
     NSInteger reactions = [event[@"reactions"] integerValue];
+    if (event[@"participants"] && !self.vodEvents) self.livePace = participants;
     if (event[@"participants"] && !self.vodEvents) [self.ui recordChatSample:event];
     if (joined || participants > 0 || reactions > 0) {
       [self logUsageEvent:@"chat-sample" details:@{
@@ -2762,6 +2747,23 @@ static NSString *HDByteString(unsigned long long bytes) {
   [self reloadHistoryFromDisk];
 }
 
+// Restarts the recorder after an unexpected exit (crash, streamlink/ffmpeg failure) with 5 s, 10 s and 20 s
+// delays, then gives up and leaves the error showing. A stop requested by the user is never restarted.
+- (void)superviseRestartAfterExit:(int)status {
+  if (status == 0 || self.captureStopRequested || self.restartAttempts >= 3) return;
+  NSInteger attempt = ++self.restartAttempts;
+  NSTimeInterval delay = 5.0 * (1 << (attempt - 1));
+  self.status.stringValue = [NSString stringWithFormat:@"Recorder stopped unexpectedly. Restarting in %d s (attempt %ld of 3).", (int)delay, (long)attempt];
+  __weak typeof(self) weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    typeof(self) strongSelf = weakSelf;
+    if (!strongSelf || strongSelf.task.running || strongSelf.captureStopRequested) return;
+    strongSelf.autoRestarting = YES;
+    [strongSelf toggleCapture:nil];
+    strongSelf.autoRestarting = NO;
+  });
+}
+
 - (void)toggleCapture:(id)sender {
   if (!self.task.running && self.vodTask.running) {
     self.status.stringValue = @"Finish or cancel the VOD scan before starting a live capture.";
@@ -2772,6 +2774,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     self.toggle.enabled = NO;
     self.status.stringValue = @"Stopping capture…";
     [self.ui setSessionState:HDSessionStateStopping status:self.status.stringValue];
+    self.captureStopRequested = YES;
     [self.task terminate];
     return;
   }
@@ -2855,6 +2858,11 @@ static NSString *HDByteString(unsigned long long bytes) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (weakSelf.task != finished) return;
       weakSelf.task = nil;
+      weakSelf.livePace = -1;
+      if (weakSelf.captureActivity) {
+        [NSProcessInfo.processInfo endActivity:weakSelf.captureActivity];
+        weakSelf.captureActivity = nil;
+      }
       [weakSelf renderMonitoring];
       weakSelf.caffeinate = nil;
       weakSelf.channel.enabled = YES;
@@ -2878,6 +2886,7 @@ static NSString *HDByteString(unsigned long long bytes) {
       }
       [weakSelf.ui updateSummaryWithClips:weakSelf.clipCount queue:weakSelf.queuedCount storage:weakSelf.storageLabel trial:weakSelf.trialDays];
       [weakSelf logUsageEvent:@"capture-exit" details:@{@"status": @(finished.terminationStatus), @"clips": @(weakSelf.clipCount)}];
+      [weakSelf superviseRestartAfterExit:finished.terminationStatus];
     });
   };
 
@@ -2891,6 +2900,15 @@ static NSString *HDByteString(unsigned long long bytes) {
   self.task = task;
   self.monitorSnapshot = nil;
   self.monitorReport = nil;
+  self.livePace = -1;
+  self.captureStopRequested = NO;
+  if (!self.autoRestarting) self.restartAttempts = 0;
+  self.autoRestarting = NO;
+  // A long stream must not be throttled by App Nap while the window is hidden. The caffeinate helper below
+  // already prevents idle sleep, so this only opts the app out of timer coalescing and throttling.
+  if (!self.captureActivity) {
+    self.captureActivity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Capturing a live stream"];
+  }
   [self logUsageEvent:@"capture-start" details:@{@"channel": name, @"storage": self.storageMode ?: @""}];
   self.clipCount = 0;
   self.channel.enabled = NO;
@@ -3579,6 +3597,7 @@ static NSString *HDByteString(unsigned long long bytes) {
   self.quitting = YES;
   [self.statusTimer invalidate];
   if (self.statusItem) [NSStatusBar.systemStatusBar removeStatusItem:self.statusItem];
+  self.captureStopRequested = YES;
   if (self.task.running) [self.task terminate];
   if (self.vodTask.running) [self.vodTask terminate];
 }

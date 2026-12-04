@@ -110,6 +110,8 @@ Non-secret settings live in `~/.clipspike.json` (or `CLIPSPIKE_CONFIG`). The mac
 
 On Windows, secrets are encrypted with the signed-in user's Windows DPAPI key (through the built-in `powershell.exe`) and saved in `%APPDATA%\ClipSpike\credentials.json`; other Windows users and other PCs cannot decrypt them. Manage them with `node tools/credentials.js set|has|delete|list <name>`. The names the app reads are `dropbox.refresh`, `dropbox.appSecret`, `google.refresh`, `google.clientSecret`, `kick.clientSecret`, `kick.relayToken` and `license.key` (names are case-sensitive). On Windows, `npm run dropbox:auth` and `npm run google:auth` save their tokens in the store and leave those config fields blank; if the store is unavailable they fall back to the 0600 config file with a warning, so a token is never lost. `node tools/credentials.js migrate [--config <file>]` moves secrets already in the config file (including `license.key`) into the store and blanks them there. `set` reads the secret from a hidden prompt or from stdin, and there is no command that prints a secret. Environment variables and the config file still take precedence over the store.
 
+The Windows desktop app stores these secrets with Electron's `safeStorage` instead (`%APPDATA%\ClipSpike\credentials.safe.json`; on Windows it is DPAPI underneath, so the protection is the same, without the PowerShell step). On first start it moves any existing `credentials.json` entries across after verifying each one, and passes the recorder the secrets it needs through its environment. If `safeStorage` is unavailable the app keeps using the PowerShell store. The command-line tools above still write to the PowerShell store; the app migrates those entries the next time it starts.
+
 ```json
 {
   "reframe": {
@@ -273,6 +275,12 @@ ARCH=x86_64 APP="mac/build/ClipSpike x86_64.app" FORMAT=zip ./tools/package-unsi
 ```
 
 `FORMAT=dmg` uses `hdiutil` and requires an unsandboxed terminal/CI runner. The apps are ad-hoc signed for local use and are **not notarized**; a commercial release requires Developer ID signing and notarization.
+
+## Clip window and spike threshold
+
+A clip is the 15 seconds before the trigger plus a post-roll. `preRollSec` is 15 everywhere. `postRollSec` is 6 in the base config and 15 in the desktop profile (`dist/config.js`), so the apps record a 30-second window.
+
+The spike threshold is adaptive, not a fixed chatter count. Each 5-second window of unique chatters is compared with a rolling baseline (median plus a MAD term, at least 1.5x the median and `minParticipants`). The website demo's "24" is an illustration only. Raids trigger a clip on their own and share the auto-clip cooldown.
 
 ## Privacy and limitations
 

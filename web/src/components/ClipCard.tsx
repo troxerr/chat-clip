@@ -12,12 +12,12 @@ export default function ClipCard({ clip }: { clip: Clip }) {
         style={{
           ['--hue' as string]: clip.hue,
           // Mature clips draw the image on a blurred ::before layer so the score/duration badges stay sharp.
-          ...(clip.thumbnailUrl &&
-            (clip.mature
-              ? { ['--thumb-img' as string]: `url(${clip.thumbnailUrl})` }
-              : { backgroundImage: `url(${clip.thumbnailUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' })),
+          ...(clip.thumbnailUrl && clip.mature && { ['--thumb-img' as string]: `url(${clip.thumbnailUrl})` }),
         }}
       >
+        {clip.thumbnailUrl && !clip.mature && (
+          <img className="thumb-img" src={clip.thumbnailUrl} alt="" width={480} height={272} loading="lazy" decoding="async" />
+        )}
         {clip.mature && <span className="mature-tag">Mature · blurred</span>}
         <span className={`score score-${scoreTier(clip.score)}`} title="Highlight score">
           {clip.score}

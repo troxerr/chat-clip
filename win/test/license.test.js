@@ -194,7 +194,8 @@ test("deactivating releases the activation and removes every trace of the key", 
   await h.manager.activate("KEY");
   const s = await h.manager.deactivate();
   assert.equal(s.mode, "expired");
-  assert.equal(h.db.secrets.size, 0);
+  // Only the trial marker may remain; it is deliberately kept so removing a key cannot reset the trial.
+  assert.deepEqual([...h.db.secrets.keys()], ["license.trialStart"]);
   assert.equal(h.db.config.license.instance, undefined);
   assert.ok(h.calls.some((c) => c.action === "deactivate" && c.options.instanceId === "inst-1"));
 });
@@ -282,4 +283,26 @@ test("validating while the key is unreadable changes nothing and does not call t
   assert.equal(h.calls.length, before);
   assert.equal(h.db.config.license.lastValidatedAt, validatedAt);
   assert.equal(s.keyUnreadable, true);
+});
+
+test("setting the clock back cannot extend the trial", () => {
+  const h = harness();
+  h.manager.state();
+  h.advance(6 * DAY);
+  assert.equal(h.manager.state().daysLeft, 1);
+  h.advance(-5 * DAY);
+  const s = h.manager.state();
+  assert.equal(s.daysLeft, 1);
+  h.advance(5 * DAY + 2 * DAY);
+  assert.equal(h.manager.state().valid, false);
+});
+
+test("deleting the config's license section does not reset the trial", () => {
+  const h = harness();
+  h.manager.state();
+  h.advance(6 * DAY);
+  h.db.config = {};
+  const s = h.manager.state();
+  assert.equal(s.daysLeft, 1);
+  assert.equal(s.mode, "trial");
 });
