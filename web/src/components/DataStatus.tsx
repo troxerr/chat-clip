@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { timeAgo } from '../lib/time'
+import { isClipDataStale, timeAgo } from '../lib/time'
 import { useClipStore } from '../store/useClipStore'
 
 export function UpdatedAt() {
@@ -15,6 +15,21 @@ export function UpdatedAt() {
     <span className="meta updated">
       Updated <time dateTime={generatedAt!}>{ago}</time>
     </span>
+  )
+}
+
+export function StaleDataWarning() {
+  const generatedAt = useClipStore((s) => s.generatedAt)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+  if (!isClipDataStale(generatedAt, now)) return null
+  return (
+    <div className="stale-banner" role="status">
+      Clip data is stale. The last refresh was more than 2 hours ago.
+    </div>
   )
 }
 

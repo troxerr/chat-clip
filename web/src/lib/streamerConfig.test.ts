@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addBackup,
+  allStreamers,
   DEFAULT_CONFIG,
   moveBackup,
   normalizeLogin,
@@ -16,6 +17,8 @@ describe('defaults', () => {
   it('come from the shared config file', () => {
     expect(DEFAULT_CONFIG.primary).toBe('jynxzi')
     expect(DEFAULT_CONFIG.backups.slice(0, 4)).toEqual(['kaicenat', 'xqc', 'ishowspeed', 'pokimane'])
+    expect(allStreamers(DEFAULT_CONFIG)).toHaveLength(40)
+    expect(allStreamers(DEFAULT_CONFIG)).not.toContain('hasanabi')
   })
 })
 
