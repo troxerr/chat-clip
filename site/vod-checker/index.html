@@ -17,8 +17,8 @@
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/vod-checker/checker.css?v=2">
-  <script type="module" src="/vod-checker/checker.js?v=2"></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css?v=3">
+  <script type="module" src="/vod-checker/checker.js?v=3"></script>
   <script src="/analytics.js" defer></script>
   <script type="application/ld+json">
 {
@@ -92,6 +92,7 @@
         <button type="button" data-sample="speedrun">Speedrun</button>
         <button type="button" data-sample="tournament">Tournament final</button>
       </div>
+      <p><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Watch how to find Twitch highlights with the checker</a></p>
       <div class="checker-scan-status">
         <p id="status" role="status" aria-live="polite"></p>
         <button id="cancel" type="button" hidden>Cancel scan</button>
@@ -107,11 +108,14 @@
       </div>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
-        <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
+        <div class="checker-result-actions">
+          <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
+          <button id="copy-result" type="button">Copy result link</button>
+        </div>
       </div>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
-      <p class="fine">Share the page URL to reopen these results. Auto-Cut 9:16 opens the Windows download for live capture.</p>
+      <p class="fine">Copy a result link to share this scan or sample. Auto-Cut 9:16 opens the Windows download for live capture.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>
         <div class="checker-offer">
