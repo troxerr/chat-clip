@@ -2,7 +2,8 @@
 // to public/data/. Needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the environment.
 // Never logs credentials or tokens. Run from web/: `node scripts/fetch-twitch-data.mjs`.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { labelsByBroadcaster } from './channel-labels.mjs'
 
 // The shared default list (config/streamers.json) drives which streamers get live data.
@@ -15,23 +16,55 @@ const HELIX = 'https://api.twitch.tv/helix'
 const HELIX_BATCH = 100
 const CLIP_CONCURRENCY = 5
 const outDir = fileURLToPath(new URL('../public/data/', import.meta.url))
+const publishedData = 'https://clipspike.com/app/data'
 
-const clientId = process.env.TWITCH_CLIENT_ID
-const clientSecret = process.env.TWITCH_CLIENT_SECRET
-if (!clientId || !clientSecret) {
-  console.error('TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET must be set')
-  process.exit(1)
+export async function requestTwitch(url, options, { fetchImpl = fetch, wait = sleep, now = Date.now, random = Math.random } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    let response
+    try {
+      response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(15_000) })
+    } catch (error) {
+      if (attempt === 2) throw error
+    }
+    if (response?.ok) return response.json()
+    const status = response?.status
+    await response?.body?.cancel().catch(() => {})
+    if (response && (attempt === 2 || (status !== 429 && status < 500))) {
+      throw new Error(`Twitch request failed: HTTP ${status}`)
+    }
+    const reset = status === 429 ? Number(response.headers.get('Ratelimit-Reset')) * 1000 - now() : 0
+    // If the reset is beyond the retry budget, leave the previously published data in place.
+    if (reset > 60_000) throw new Error('Twitch rate limit resets outside the retry window')
+    await wait(Math.max(reset, 500 * 2 ** attempt) + Math.floor(random() * 250))
+  }
 }
 
-async function getToken() {
-  const res = await fetch('https://id.twitch.tv/oauth2/token', {
+async function getToken(clientId, clientSecret, request) {
+  const data = await request('https://id.twitch.tv/oauth2/token', {
     method: 'POST',
-    signal: AbortSignal.timeout(15_000),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'client_credentials' }),
   })
-  if (!res.ok) throw new Error(`Token request failed: HTTP ${res.status}`)
-  return (await res.json()).access_token
+  if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('Twitch returned no access token')
+  return data.access_token
+}
+
+async function readPublishedSnapshot() {
+  const [status, clips] = await Promise.all(['status', 'clips'].map(async (name) => {
+    const response = await fetch(`${publishedData}/${name}.json`, { signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) throw new Error(`Published Twitch ${name} returned HTTP ${response.status}`)
+    return response.json()
+  }))
+  if (!status?.streamers || !Array.isArray(clips?.clips) || !Number.isFinite(Date.parse(status.generatedAt)) || status.generatedAt !== clips.generatedAt) {
+    throw new Error('Published Twitch snapshot is incomplete or out of sync')
+  }
+  return { status, clips }
+}
+
+async function writeSnapshot({ status, clips }) {
+  await mkdir(outDir, { recursive: true })
+  await writeFile(`${outDir}status.json`, JSON.stringify(status, null, 2))
+  await writeFile(`${outDir}clips.json`, JSON.stringify(clips, null, 2))
 }
 
 function chunks(items, size) {
@@ -54,18 +87,20 @@ async function mapPool(items, limit, fn) {
   return results
 }
 
-async function main() {
-  const token = await getToken()
+export async function refreshTwitchSnapshot({
+  clientId = process.env.TWITCH_CLIENT_ID,
+  clientSecret = process.env.TWITCH_CLIENT_SECRET,
+  request = requestTwitch,
+  readPrevious = readPublishedSnapshot,
+} = {}) {
+  if (!clientId || !clientSecret) throw new Error('TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET must be set')
+  const token = await getToken(clientId, clientSecret, request)
   const helix = async (path, params) => {
-    const res = await fetch(`${HELIX}/${path}?${params}`, {
-      signal: AbortSignal.timeout(15_000),
+    const result = await request(`${HELIX}/${path}?${params}`, {
       headers: { 'Client-Id': clientId, Authorization: `Bearer ${token}` },
     })
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      throw new Error(`Helix ${path} failed: HTTP ${res.status} ${String(body.message ?? '').slice(0, 200)}`.trim())
-    }
-    return (await res.json()).data
+    if (!Array.isArray(result?.data)) throw new Error(`Invalid Twitch ${path} response`)
+    return result.data
   }
   const helixMany = async (path, key, values) => {
     const rows = []
@@ -99,9 +134,13 @@ async function main() {
         started_at: startedAt,
         first: String(CLIPS_PER_STREAMER),
       }),
-    ),
+    ).catch((error) => {
+      console.warn(`Could not refresh clips for ${login}: ${error.message}`)
+      return null
+    }),
   )
-  const rawClips = perStreamer.flat()
+  if (perStreamer.every((rows) => rows === null)) throw new Error('Twitch clips could not be refreshed for any channel')
+  const rawClips = perStreamer.flatMap((rows) => rows ?? [])
   // Channel labels and game names are id lookups; batch them so a long catalog still resolves.
   const broadcasterIds = tracked.map((login) => known.get(login).id)
   const channels = broadcasterIds.length
@@ -112,6 +151,13 @@ async function main() {
     : []
   // Channel content-classification labels (channel-level) feed the site's mature-content filter.
   const channelLabels = labelsByBroadcaster(channels)
+  const needsPrevious = perStreamer.includes(null) || tracked.some((login) => !channelLabels.has(known.get(login).id))
+  const previous = needsPrevious ? await readPrevious().catch((error) => {
+    console.warn(`Could not load previous Twitch snapshot: ${error.message}`)
+    return null
+  }) : null
+  const clipFetchedAt = {}
+  const partialChannels = []
   const liveByLogin = new Map(streams.filter((s) => s.type === 'live').map((s) => [s.user_login.toLowerCase(), s]))
   const status = {
     generatedAt,
@@ -121,8 +167,8 @@ async function main() {
         const entry = s
           ? { status: 'live', viewers: s.viewer_count, title: s.title, game: s.game_name }
           : { status: 'offline' }
-        const labels = channelLabels.get(known.get(login).id) ?? []
-        if (labels.length) entry.matureLabels = labels
+        const labels = channelLabels.get(known.get(login).id) ?? previous?.status.streamers[login]?.matureLabels
+        if (Array.isArray(labels)) entry.matureLabels = labels
         return [login, entry]
       }),
     ),
@@ -136,13 +182,28 @@ async function main() {
     : []
   const gameName = new Map(games.map((g) => [g.id, g.name]))
 
-  const clips = {
-    generatedAt,
-    clips: rawClips.map((c) => ({
+  const merged = tracked.flatMap((login, index) => {
+    const rows = perStreamer[index]
+    const labels = status.streamers[login].matureLabels
+    if (rows === null || !channelLabels.has(known.get(login).id)) partialChannels.push(login)
+    if (!Array.isArray(labels)) {
+      // An unknown channel classification must not become an unclassified featured clip.
+      return []
+    }
+    if (rows === null) {
+      const previousClips = previous?.clips
+      const cachedAt = previousClips?.clipFetchedAt ? previousClips.clipFetchedAt[login] : previousClips?.generatedAt
+      if (cachedAt) clipFetchedAt[login] = cachedAt
+      return (previousClips?.clips ?? [])
+        .filter((clip) => clip.streamer?.toLowerCase() === login && Date.parse(clip.createdAt) >= Date.parse(startedAt))
+        .map((clip) => ({ ...clip, matureLabels: labels }))
+    }
+    clipFetchedAt[login] = generatedAt
+    return rows.map((c) => ({
       id: c.id,
       slug: c.id, // Helix clip ids are the clips.twitch.tv slugs
       title: c.title,
-      streamer: c.broadcaster_name,
+      streamer: login,
       game: gameName.get(c.game_id) ?? 'Unknown',
       createdAt: c.created_at,
       vodOffset: c.vod_offset ?? 0,
@@ -150,18 +211,24 @@ async function main() {
       views: c.view_count,
       url: c.url,
       thumbnailUrl: c.thumbnail_url,
-      matureLabels: channelLabels.get(c.broadcaster_id) ?? [],
-    })),
-  }
-
-  await mkdir(outDir, { recursive: true })
-  await writeFile(`${outDir}status.json`, JSON.stringify(status, null, 2))
-  await writeFile(`${outDir}clips.json`, JSON.stringify(clips, null, 2))
-  const live = Object.values(status.streamers).filter((s) => s.status === 'live').length
-  console.log(`Wrote status.json (${live}/${tracked.length} live) and clips.json (${clips.clips.length} clips)`)
+      matureLabels: labels,
+    }))
+  })
+  if (!Object.values(clipFetchedAt).includes(generatedAt)) throw new Error('No classified Twitch clip results could be refreshed')
+  return { status, clips: { generatedAt, clipFetchedAt, partialChannels, clips: merged } }
 }
 
-main().catch((err) => {
+async function main() {
+  const restore = process.argv.includes('--restore-published')
+  const snapshot = await (restore ? readPublishedSnapshot() : refreshTwitchSnapshot())
+  await writeSnapshot(snapshot)
+  const { status, clips } = snapshot
+  const partial = clips.partialChannels ?? []
+  if (partial.length) console.warn(`Incomplete clip refresh for: ${partial.join(', ')}`)
+  console.log(`${restore ? 'Restored' : 'Wrote'} Twitch snapshot from ${status.generatedAt} with ${clips.clips.length} clips`)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((err) => {
   console.error(err instanceof Error ? err.message : 'Unknown error')
   process.exit(1)
 })

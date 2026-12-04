@@ -7,6 +7,7 @@ document.querySelectorAll("[data-chat-demo]").forEach((demo) => {
   const controls = demo.querySelector("[data-demo-controls]");
   const buttons = controls.querySelectorAll("button");
   const threshold = 24;
+  const simulationDuration = 2000;
   const chartMax = 40;
   const history = [8, 11, 9, 13, 7, 11, 15, 10, 12, 8, 10, 9];
   let timer;
@@ -43,13 +44,13 @@ document.querySelectorAll("[data-chat-demo]").forEach((demo) => {
     const message = isRaid
       ? `Raid detected with ${count} chatters, below the ${threshold}-chatter threshold.`
       : `${count} chatters crossed the ${threshold}-chatter threshold.`;
-    status.textContent = `${message} Capturing 15 more seconds.`;
+    status.textContent = `${message} Simulating the 15 seconds after the trigger.`;
     progress.value = 15;
     draw(values, trigger);
 
     const tail = isRaid ? [18, 14, 10] : [30, 21, 14];
     timer = setInterval(() => {
-      const elapsed = Math.min(15, (performance.now() - startedAt) / 1000);
+      const elapsed = 15 * Math.min(1, (performance.now() - startedAt) / simulationDuration);
       progress.value = 15 + elapsed;
       const windows = Math.floor(elapsed / 5);
       if (values.length !== trigger + 1 + windows) {
@@ -64,8 +65,8 @@ document.querySelectorAll("[data-chat-demo]").forEach((demo) => {
       preview.src = "/media/sample-highlight.mp4";
       preview.hidden = false;
       placeholder.hidden = true;
-      status.textContent = "30-second capture complete. Play the 9:16 sample preview.";
-    }, 200);
+      status.textContent = "Simulation complete. Play the 12-second vertical sample.";
+    }, 100);
   }
 
   preview.addEventListener("error", () => {

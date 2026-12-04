@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("hd", {
   markMissed: () => call("markMissed"),
   clips: {
     list: () => call("clips.list"),
+    preview: (id) => call("clips.preview", String(id)),
     open: (id) => call("clips.open", String(id)),
     trim: (id, start, end) => call("clips.trim", String(id), start, end),
     reveal: (id) => call("clips.reveal", String(id)),

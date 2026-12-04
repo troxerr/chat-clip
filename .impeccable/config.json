@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/capture.html"
+        ],
+        "createdAt": "2026-12-04T16:18:05.422Z",
+        "reason": "Codex: the chart border is the bars baseline, the native video fills its frame and its HTML fallback is not rendered during playback, and the final CTA has 16px or more of horizontal inset on its inner wrap."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "site/capture.html"
+        ],
+        "createdAt": "2026-12-04T16:18:10.941Z",
+        "reason": "Codex: detector applies the 16px chat-demo panel title to all H2 roles. Section H2s are 24px and up, compared with 18.4px H3s and 17px body text."
+      }
+    ]
+  }
+}

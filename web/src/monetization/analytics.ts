@@ -50,7 +50,7 @@ export function initAnalytics(config: MonetizationConfig = monetization): boolea
   window.plausible.init ??= (options) => {
     window.plausible!.o = options ?? {}
   }
-  window.plausible.init()
+  window.plausible.init({ transformRequest: (payload: unknown) => getConsent().analytics ? payload : null })
   return true
 }
 

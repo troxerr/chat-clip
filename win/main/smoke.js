@@ -115,6 +115,30 @@ async function run({ win, services, dir, send }) {
     step("automatic clip decoded", `${media.width}×${media.height} · ${media.duration}s · audio`);
 
     await page("clips"); await shot("clips-with-clip");
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const button = Array.from(document.querySelectorAll("#page-clips [data-clip-preview]"))
+          .find((item) => item.dataset.clipPreview === ${JSON.stringify(String(clip.id))});
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+      })()
+    `), 10000, "clip preview button");
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const video = document.querySelector("#clip-preview video");
+        return video && !video.hidden && video.videoWidth === 1080 && video.videoHeight === 1920;
+      })()
+    `), 15000, "inline 1080×1920 preview");
+    await win.webContents.executeJavaScript('document.querySelector("#clip-preview video").currentTime = 12; true;');
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const video = document.querySelector("#clip-preview video");
+        return video && video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - 12) < 0.1;
+      })()
+    `), 15000, "inline preview seek");
+    await shot("clips-inline-preview");
+    step("inline vertical preview loaded and sought");
     await page("capture");
     await services.core.stop();
     step("capture stopped");

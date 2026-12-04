@@ -40,6 +40,7 @@ export default function Layout() {
   const { analytics } = useConsent()
   useEffect(() => trackFollowCohort(hasFollows, analytics), [hasFollows, analytics])
   const [open, setOpen] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
   return (
     <div className="layout">
       <LiveNotifier />
@@ -84,13 +85,13 @@ export default function Layout() {
             {hasSponsoredContent(monetization) && 'Some links on ClipSpike are sponsored or affiliate links; we may earn a commission. '}
             Not affiliated with or endorsed by Twitch.
           </p>
-          <ConsentBanner />
+          <ConsentBanner editing={privacyOpen} onClose={() => setPrivacyOpen(false)} />
           <nav aria-label="Footer" className="footer-links">
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
             <Link to="/pro">Pro</Link>
             <SupportLink placement="footer" />
-            <CookieSettingsButton />
+            <CookieSettingsButton open={privacyOpen} onOpen={() => setPrivacyOpen((value) => !value)} />
           </nav>
         </footer>
       </main>

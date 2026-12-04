@@ -275,17 +275,6 @@ jobs:
           }
           if ($failed) { exit 1 }
 
-      - name: Collect screenshots
-        if: always()
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\upload\screenshots" | Out-Null
-          foreach ($name in "unpacked", "installed") {
-            $src = "$env:RUNNER_TEMP\smoke\$name"
-            if (Test-Path "$src\screenshots") { Copy-Item "$src\screenshots" "$env:RUNNER_TEMP\upload\screenshots\$name" -Recurse }
-            if (Test-Path "$src\result.json") { Copy-Item "$src\result.json" "$env:RUNNER_TEMP\upload\screenshots\$name-result.json" }
-          }
-
       # The Portable build is one self-extracting exe. Run it from a fresh temp
       # folder (path with a space), like a user running it from Downloads, and
       # check it makes a clip, reports where it writes data, and leaves nothing
@@ -324,6 +313,17 @@ jobs:
           $extra = @(Get-ChildItem $folder | Where-Object { $_.Name -ne $portable.Name })
           if ($extra.Count -gt 0) { Write-Host "::error::portable run wrote next to the exe: $($extra.Name -join ', ')"; $failed = $true }
           if ($failed) { exit 1 }
+
+      - name: Collect smoke test screenshots and results
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\upload\screenshots" | Out-Null
+          foreach ($name in "unpacked", "installed", "portable") {
+            $src = "$env:RUNNER_TEMP\smoke\$name"
+            if (Test-Path "$src\screenshots") { Copy-Item "$src\screenshots" "$env:RUNNER_TEMP\upload\screenshots\$name" -Recurse }
+            if (Test-Path "$src\result.json") { Copy-Item "$src\result.json" "$env:RUNNER_TEMP\upload\screenshots\$name-result.json" }
+          }
 
       - uses: actions/upload-artifact@v4
         with:

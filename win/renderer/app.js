@@ -13,6 +13,7 @@
   let licenseRetry = null;
   let clipList = [];
   let clipQuery = "";
+  let previewId = null;
   const ui = {};
 
   function el(tag, attrs, ...kids) {
@@ -52,14 +53,16 @@
 
   function buildCapture() {
     const root = $("page-capture");
-    ui.status = { badge: el("span", { class: "badge idle", id: "phase" }), msg: el("p", { id: "phase-msg", "aria-live": "polite" }), channel: el("dd"), buffered: el("dd", { id: "buffered-time" }), saved: el("dd") };
+    ui.status = { badge: el("span", { class: "badge idle", id: "phase" }), msg: el("p", { id: "phase-msg", "aria-live": "polite" }), channel: el("dd"), buffered: el("dd", { id: "buffered-time" }), chat: el("dd", { id: "chat-connection" }), saved: el("dd"), activity: el("p", { class: "help capture-activity", id: "chat-activity", hidden: true }) };
     const statusCard = el("div", { class: "card" },
       el("div", { class: "row" }, el("h2", { text: "Status" }), ui.status.badge),
       ui.status.msg,
       el("dl", { class: "stats" },
         el("div", {}, el("dt", { text: "Channel" }), ui.status.channel),
         el("div", {}, el("dt", { text: "Video buffered" }), ui.status.buffered),
-        el("div", {}, el("dt", { text: "Highlights this session" }), ui.status.saved)));
+        el("div", {}, el("dt", { text: "Twitch chat" }), ui.status.chat),
+        el("div", {}, el("dt", { text: "Highlights this session" }), ui.status.saved)),
+      ui.status.activity);
 
     ui.channel = el("input", { type: "text", id: "channel", placeholder: "username or twitch.tv/username", autocomplete: "off", spellcheck: "false", "aria-describedby": "capture-intro" });
     ui.ack = el("input", { type: "checkbox", id: "ack" });
@@ -96,7 +99,11 @@
 
   async function onStart() {
     const input = ui.channel.value.trim();
-    if (ui.startBtn.getAttribute("aria-disabled") === "true") { ui.channel.focus(); return; }
+    if (ui.startBtn.getAttribute("aria-disabled") === "true") {
+      if (snap.license.valid && !StartGuide.channelProblem(input) && input && !snap.settings.permissionAcknowledged) ui.ack.focus();
+      else ui.channel.focus();
+      return;
+    }
     await guarded(async () => {
       snap = await hd.start(input, { acknowledge: ui.ack.checked });
       updateCapture();
@@ -114,11 +121,18 @@
     ui.status.buffered.textContent = c.phase === "idle" ? "—" : clock(c.mediaTime);
     ui.status.saved.textContent = String(c.clipsSaved);
     const running = !["idle", "error"].includes(c.phase);
+    ui.status.chat.textContent = running ? (c.chatConnected ? "Connected" : "Connecting…") : "—";
+    const sample = running && c.chatSample;
+    ui.status.activity.hidden = !sample;
+    if (sample) {
+      const threshold = sample.threshold > 0 ? ` · Spike threshold: ${Math.ceil(sample.threshold)} chatters` : " · Learning normal chat activity";
+      ui.status.activity.textContent = `${sample.participants} unique chatters in the last ${sample.sampleMs / 1000} s${threshold}`;
+    }
     ui.channel.disabled = running;
     ui.startBtn.hidden = running;
     ui.stopBtn.hidden = !running;
     ui.saveBtn.hidden = !running;
-    ui.saveBtn.disabled = c.phase !== "watching";
+    ui.saveBtn.disabled = c.phase !== "watching" || c.clipPending;
     ui.missedBtn.hidden = !running;
     ui.missedBtn.disabled = c.phase !== "watching";
     ui.intro.textContent = StartGuide.captureIntro(c.phase);
@@ -141,7 +155,11 @@
           class: button.action === "buy" ? "btn primary" : "btn",
           type: "button",
           text: button.label,
-          onclick: () => (button.action === "buy" ? guarded(() => hd.license.buy()) : show("settings"))
+          onclick: () => {
+            if (button.action === "buy") return guarded(() => hd.license.buy());
+            show("settings");
+            $("license-key")?.focus();
+          }
         }));
       }
       ui.banner.replaceChildren(...kids);
@@ -207,19 +225,79 @@
         el("div", { class: "clip-meta" }, clip.channel && el("span", { text: clip.channel }), el("span", { text: when(clip.createdAt) }),
           !clip.available && el("span", { class: "badge error", text: "File missing" }))),
       el("div", { class: "clip-actions" },
+        el("button", { class: "btn small", type: "button", text: "Preview", "data-clip-preview": clip.id, "aria-controls": "clip-preview", disabled: !clip.available, onclick: () => openPreview(clip) }),
         el("button", { class: "btn small", type: "button", text: "Open", disabled: !clip.available, onclick: () => guarded(() => hd.clips.open(clip.id)) }),
         el("button", { class: "btn small", type: "button", text: "Show in folder", disabled: !clip.available, onclick: () => guarded(() => hd.clips.reveal(clip.id)) }),
         !compact && el("button", { class: "btn small", type: "button", text: "Trim", disabled: !clip.available, onclick: () => openTrim(clip) }),
         !compact && thumbButton(clip, "up"), !compact && thumbButton(clip, "down")))));
   }
 
+  function closePreview({ restoreFocus = false } = {}) {
+    if (previewId === null) return;
+    const id = previewId;
+    previewId = null;
+    ui.preview.hidden = true;
+    ui.previewVideo.removeAttribute("src");
+    ui.previewVideo.load();
+    if (restoreFocus) {
+      const button = Array.from(ui.clipList.querySelectorAll("[data-clip-preview]")).find((item) => item.dataset.clipPreview === id);
+      (button && !button.disabled ? button : ui.search).focus();
+    }
+  }
+
+  async function openPreview(clip) {
+    if ($("page-clips").hidden) show("clips");
+    closePreview();
+    previewId = String(clip.id);
+    ui.preview.hidden = false;
+    ui.previewTitle.textContent = clip.reason || "Highlight";
+    ui.previewVideo.hidden = true;
+    ui.previewStatus.textContent = "Loading preview…";
+    ui.previewTitle.focus();
+    const requestId = previewId;
+    const video = ui.previewVideo;
+    // Each request gets a new element so old media events cannot update a newer preview.
+    const player = video.cloneNode();
+    ui.previewVideo = player;
+    video.replaceWith(player);
+    player.addEventListener("loadedmetadata", () => {
+      if (previewId !== requestId || ui.previewVideo !== player) return;
+      player.hidden = false;
+      ui.previewStatus.textContent = Number.isFinite(player.duration) ? `${clock(player.duration)}` : "";
+    });
+    player.addEventListener("error", () => {
+      if (previewId === requestId && ui.previewVideo === player) previewFailed();
+    });
+    try {
+      const src = await hd.clips.preview(clip.id);
+      if (ui.previewVideo !== player || previewId !== requestId) return;
+      player.src = src;
+    } catch {
+      if (ui.previewVideo === player && previewId === requestId) {
+        ui.previewStatus.textContent = "This clip file is unavailable. It may have been moved or deleted.";
+      }
+    }
+  }
+
+  function previewFailed() {
+    ui.previewVideo.hidden = true;
+    ui.previewStatus.textContent = "Couldn’t play this clip here. Try Open to play it in your video player.";
+  }
+
   function buildClips() {
     ui.search = el("input", { type: "search", id: "clip-search", placeholder: "Search by channel or reason", "aria-label": "Search clips", oninput: (e) => { clipQuery = e.target.value; updateClips(); } });
     ui.clipList = el("ul", { class: "clip-list", "aria-label": "Clips" });
     ui.clipEmpty = el("div", { class: "card empty" });
+    ui.previewTitle = el("h2", { id: "clip-preview-title", tabindex: "-1" });
+    ui.previewStatus = el("p", { class: "help", role: "status" });
+    ui.previewVideo = el("video", { controls: true, playsinline: true, preload: "metadata", "aria-labelledby": "clip-preview-title" });
+    ui.preview = el("section", { class: "card clip-preview", id: "clip-preview", "aria-labelledby": "clip-preview-title", hidden: true },
+      el("div", { class: "row" }, ui.previewTitle,
+        el("button", { class: "btn small", type: "button", text: "Close preview", onclick: () => closePreview({ restoreFocus: true }) })),
+      ui.previewStatus, ui.previewVideo);
     $("page-clips").replaceChildren(el("h1", { id: "h-clips", text: "Clips" }),
       el("div", { class: "toolbar" }, ui.search, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) })),
-      ui.clipList, ui.clipEmpty);
+      ui.preview, ui.clipList, ui.clipEmpty);
   }
 
   function updateClips() {
@@ -306,19 +384,20 @@
   function updateSettings() {
     const lic = snap.license;
     const keyInput = el("input", { type: "text", id: "license-key", placeholder: "Paste your license key", autocomplete: "off", spellcheck: "false", "aria-label": "License key" });
-    const badge = el("span", { class: `badge ${lic.mode === "expired" ? "expired" : lic.valid ? "ok" : "error"}`, text: { development: "Development build", trial: "Trial", licensed: "Licensed", "licensed-unverified": "Licensed", expired: "Expired" }[lic.mode] || lic.mode });
+    const badge = el("span", { class: `badge ${lic.mode === "expired" ? "expired" : lic.valid && lic.mode !== "rejected" ? "ok" : "error"}`, text: { development: "Development build", trial: "Trial", licensed: "Licensed", "licensed-unverified": "License check needed", expired: "Expired", rejected: "License rejected" }[lic.mode] || lic.mode });
     const rows = [el("div", { class: "row" }, el("h2", { text: "License" }), badge), el("p", { text: lic.message })];
     if (lic.required) {
       if (lic.hasKey) {
         rows.push(el("div", { class: "row" },
           el("button", { class: "btn", type: "button", text: "Check now", onclick: () => guarded(async () => { await hd.license.validate(); await refresh(); }) }),
           el("button", { class: "btn danger", type: "button", text: "Remove from this PC", onclick: () => { if (!window.confirm("Remove the license from this PC? You can activate it again later with your key.")) return; guarded(async () => { await hd.license.deactivate(); await refresh(); }); } })));
-      } else {
-        rows.push(el("label", { for: "license-key", text: "License key" }), keyInput,
+      }
+      if (!lic.hasKey || (lic.mode === "rejected" && !lic.keyUnreadable)) {
+        rows.push(el("label", { for: "license-key", text: lic.hasKey ? "Replacement license key" : "License key" }), keyInput,
           el("p", { class: "muted", text: "The license key arrives by email. Paste it here." }),
           el("div", { class: "row", style: false },
-            el("button", { class: "btn primary", type: "button", text: "Activate", onclick: () => guarded(async () => { await hd.license.activate(keyInput.value); keyInput.value = ""; await refresh(); }) }),
-            lic.checkoutUrl && el("button", { class: "btn", type: "button", text: StartGuide.buyLabel(lic), onclick: () => guarded(() => hd.license.buy()) })));
+            el("button", { class: "btn primary", type: "button", text: lic.hasKey ? "Activate replacement" : "Activate", onclick: () => guarded(async () => { await hd.license.activate(keyInput.value); keyInput.value = ""; await refresh(); }) }),
+            !lic.hasKey && lic.checkoutUrl && el("button", { class: "btn", type: "button", text: StartGuide.buyLabel(lic), onclick: () => guarded(() => hd.license.buy()) })));
       }
     }
     ui.licenseCard.replaceChildren(...rows);
@@ -330,13 +409,14 @@
     const v = snap.versions || {};
     ui.about.replaceChildren(
       ...[["Version", snap.version], ["Electron", v.electron], ["Node", v.node]].filter(([, x]) => x).flatMap(([k, x]) => [el("dt", { text: k }), el("dd", { text: x })]));
-    const licenseShort = { trial: `Trial · ${lic.daysLeft}d`, licensed: "Licensed", "licensed-unverified": "Licensed", expired: "Trial ended", development: "Development" }[lic.mode];
+    const licenseShort = { trial: `Trial · ${lic.daysLeft}d`, licensed: "Licensed", "licensed-unverified": "License check needed", expired: lic.hasKey ? "License check needed" : "Trial ended", rejected: lic.valid ? `Trial · ${lic.daysLeft}d` : "License rejected", development: "Development" }[lic.mode];
     $("sidebar-foot").textContent = [snap.version ? `v${snap.version}` : "", lic.required ? licenseShort : ""].filter(Boolean).join(" · ");
   }
 
   // ---- shell -------------------------------------------------------------
 
   function show(page) {
+    if (page !== "clips") closePreview();
     for (const name of PAGES) {
       $(`page-${name}`).hidden = name !== page;
       const button = document.querySelector(`.nav[data-page="${name}"]`);

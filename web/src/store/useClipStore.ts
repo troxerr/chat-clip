@@ -28,6 +28,7 @@ interface ClipState {
   /** Logins present in the generated status.json (what the data pipeline covers); null until live data loads. */
   pipelineLogins: string[] | null
   loadState: LoadState
+  refreshFailed: boolean
   setStreamStatus: (status: StatusMap) => void
   advanceMockStatus: () => void
   refreshData: () => Promise<void>
@@ -38,7 +39,7 @@ const currentNames = () => allStreamers(useStreamerStore.getState())
 const statusNames = () => [...new Set([...currentNames(), ...useFollowStore.getState().follows])]
 
 async function fetchJson(file: string): Promise<unknown> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, { cache: 'no-store' })
+  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
@@ -56,6 +57,7 @@ export const useClipStore = create<ClipState>((set, get) => ({
   generatedAt: null,
   pipelineLogins: null,
   loadState: 'idle',
+  refreshFailed: false,
   setStreamStatus: (status) => set({ streamStatus: status }),
   advanceMockStatus: () =>
     set((s) => {
@@ -82,13 +84,15 @@ export const useClipStore = create<ClipState>((set, get) => ({
         pipelineLogins: Object.keys((statusJson as { streamers: object }).streamers).map((k) => k.toLowerCase()),
         dataSource: 'live',
         loadState: 'ready',
-        generatedAt: (statusJson as { generatedAt?: string }).generatedAt ?? null,
+        generatedAt: typeof (statusJson as { generatedAt?: unknown }).generatedAt === 'string'
+          ? (statusJson as { generatedAt: string }).generatedAt : null,
+        refreshFailed: false,
       })
     } catch {
       // Never loaded live data: stay on (or return to) bundled demo data.
-      // After a successful load, keep showing last live data and don't flag an error.
+      // After a successful load, keep the catalog visible and surface the refresh failure.
       if (get().dataSource !== 'live') set({ dataSource: 'demo', loadState: 'error' })
-      else set({ loadState: 'ready' })
+      else set({ refreshFailed: true })
     }
   },
 }))

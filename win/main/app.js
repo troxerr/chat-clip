@@ -52,7 +52,7 @@ function createApp({ engine, license, settings, clips, openExternal, openFolder,
 
   function saveHighlight() {
     readyForCommand();
-    if (capture.phase === "exporting") throw new Error("A highlight is already being saved.");
+    if (capture.clipPending || capture.phase === "exporting") throw new Error("A highlight is already being saved.");
     if (!engine.save()) throw new Error("The recorder is not accepting commands right now.");
     return true;
   }

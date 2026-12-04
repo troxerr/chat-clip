@@ -154,9 +154,15 @@ describe('backup streamer', () => {
   beforeEach(() => useClipStore.setState(initial, true))
 
   it('switches to a backup when the featured streamer goes offline and back', () => {
+    useClipStore.setState({
+      dataSource: 'live',
+      loadState: 'ready',
+      generatedAt: new Date().toISOString(),
+      streamStatus: { jynxzi: 'live', xqc: 'live' },
+    })
     renderAt('/')
     expect(screen.getByLabelText('Current streamer')).toHaveTextContent('jynxzi')
-    act(() => useClipStore.getState().advanceMockStatus())
+    act(() => useClipStore.getState().setStreamStatus({ jynxzi: 'offline', xqc: 'live' }))
     expect(screen.getByLabelText('Current streamer')).toHaveTextContent('xqc')
     expect(screen.getByText(/Switched to backup/)).toBeInTheDocument()
     act(() => useClipStore.getState().setStreamStatus({ jynxzi: 'live' }))
@@ -197,12 +203,25 @@ describe('data states', () => {
   it('shows an updated-ago indicator from generatedAt and hides it when missing', () => {
     useClipStore.setState({ generatedAt: new Date(Date.now() - 5 * 60_000).toISOString() })
     const { unmount } = renderAt('/')
-    expect(screen.getByText(/Updated/)).toBeInTheDocument()
+    expect(screen.getByText(/Last updated/)).toBeInTheDocument()
     expect(screen.getByText('5 min ago')).toBeInTheDocument()
     unmount()
     useClipStore.setState({ generatedAt: null })
     renderAt('/')
     expect(document.querySelector('.updated')).toBeNull()
+  })
+
+  it('hides stale live badges while keeping the last clip catalog browsable', () => {
+    useClipStore.setState({
+      dataSource: 'live',
+      loadState: 'ready',
+      generatedAt: new Date(Date.now() - 76 * 60_000).toISOString(),
+    })
+    renderAt('/clips')
+    expect(screen.getByText('Twitch status unavailable')).toBeInTheDocument()
+    expect(screen.queryByText('● Live')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('Twitch status is out of date.')
+    expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
   })
 
   it('links the clip browser, capture page, and Pro from the layout', () => {

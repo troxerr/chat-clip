@@ -247,6 +247,7 @@ footer nav a { color: inherit; }
 .sample ol { padding-inline-start: 20px; }
 @media (max-width: 600px) { .sample { grid-template-columns: 1fr; } .sample video { max-width: 260px; } }
 .site-consent { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 16px; }
+.site-consent[hidden] { display: none; }
 .site-consent p { margin-inline-end: auto; }
 
 .skip-link { position: absolute; z-index: 3; inset: 8px auto auto 8px; padding: .5rem 1rem; background: var(--surface); }

@@ -1147,6 +1147,7 @@ async function tick() {
       joined,
       mediaTime: round(mediaTime),
       participants: windowParticipants,
+      sampleMs: settings.sampleMs,
       reactions: windowReactions,
       messages: windowMessages,
       history: paceHistory.length,

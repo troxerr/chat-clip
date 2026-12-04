@@ -1,30 +1,33 @@
-import { useEffect, useState } from 'react'
 import { timeAgo } from '../lib/time'
 import { useClipStore } from '../store/useClipStore'
+import { useTwitchStatus } from '../store/useTwitchStatus'
 
 export function UpdatedAt() {
-  const generatedAt = useClipStore((s) => s.generatedAt)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(id)
-  }, [])
+  const { generatedAt, now } = useTwitchStatus()
   const ago = timeAgo(generatedAt, now)
   if (!ago) return null
   return (
     <span className="meta updated">
-      Updated <time dateTime={generatedAt!}>{ago}</time>
+      Last updated <time dateTime={generatedAt!}>{ago}</time>
     </span>
   )
 }
 
 export function ErrorBanner() {
   const loadState = useClipStore((s) => s.loadState)
+  const refreshFailed = useClipStore((s) => s.refreshFailed)
+  const source = useClipStore((s) => s.dataSource)
+  const { fresh } = useTwitchStatus()
   const retry = useClipStore((s) => s.refreshData)
-  if (loadState !== 'error') return null
+  const demo = loadState === 'error'
+  if (!demo && (source !== 'live' || (fresh && !refreshFailed))) return null
   return (
     <div className="error-banner" role="alert">
-      <span>Couldn’t load live Twitch data. Showing demo highlights.</span>
+      <span>{demo
+        ? 'Couldn’t load live Twitch data. Showing demo highlights.'
+        : fresh
+          ? 'Couldn’t refresh Twitch data. Showing the last successful update.'
+          : 'Twitch status is out of date. You can still browse the last available clips.'}</span>
       <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
         Retry
       </button>
