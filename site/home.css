@@ -244,6 +244,9 @@ footer nav a { color: inherit; }
 }
 .sample { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); gap: 32px; align-items: center; }
 .sample video { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.guide-preview { width: min(100%, 240px); margin: 0; }
+.guide-preview video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.guide-preview figcaption { margin-top: 8px; }
 .sample ol { padding-inline-start: 20px; }
 @media (max-width: 600px) { .sample { grid-template-columns: 1fr; } .sample video { max-width: 260px; } }
 .site-consent { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 16px; }
