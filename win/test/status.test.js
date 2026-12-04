@@ -4,6 +4,17 @@ const { INITIAL, reduce, started, stopped } = require("../main/status.js");
 
 const run = (events, from = started(INITIAL, "somechannel")) => events.reduce(reduce, from);
 
+test("chat activity and the pending highlight appear until the recorder disconnects", () => {
+  const watching = run([{ type: "status", recording: true, mediaTime: 9, joined: true, participants: 22, sampleMs: 5000, threshold: 25 }]);
+  assert.deepEqual(watching.chatSample, { participants: 22, sampleMs: 5000, threshold: 25 });
+  const pending = reduce(watching, { type: "clip-requested" });
+  assert.equal(pending.clipPending, true);
+  assert.match(pending.message, /Recording the final seconds/);
+  const finished = reduce(pending, { type: "clip-saved" });
+  assert.equal(finished.clipPending, false);
+  assert.equal(reduce(finished, { type: "status", joined: false }).chatSample, null);
+});
+
 test("a new capture starts in 'starting' and keeps the session's clip count from resetting the UI", () => {
   const s = started({ ...INITIAL, clipsSaved: 4 }, "abc");
   assert.equal(s.phase, "starting");

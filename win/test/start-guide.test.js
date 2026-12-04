@@ -9,7 +9,7 @@ test("channel names and Twitch links pass, anything else says why", () => {
   assert.match(channelProblem("ab"), /3 to 25/);
   assert.match(channelProblem("bad name!"), /3 to 25/);
   assert.match(channelProblem("https://kick.com/abc"), /Twitch channels only/);
-  assert.match(channelProblem("https://twitch.tv/videos/123"), /live channel link/);
+  assert.match(channelProblem("https://twitch.tv/videos/123"), /VOD scanning is unavailable on Windows/);
 });
 
 test("Start says what is missing, in the order a person would fix it", () => {
@@ -41,6 +41,12 @@ test("checkout is the banner's buy button, and an ended trial also offers the ke
   ]);
   assert.deepEqual(bannerButtons({ required: true, mode: "trial", daysLeft: 2, checkoutUrl: "https://buy.polar.sh/x" }), [
     { action: "buy", label: "Buy a license" }
+  ]);
+  assert.deepEqual(bannerButtons({ required: true, mode: "rejected", hasKey: true, ...offer }), [
+    { action: "settings", label: "Replace license key" }
+  ]);
+  assert.deepEqual(bannerButtons({ required: true, mode: "expired", hasKey: true, ...offer }), [
+    { action: "settings", label: "Open license settings" }
   ]);
 });
 

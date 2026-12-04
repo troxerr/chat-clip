@@ -4,11 +4,11 @@ import FollowButton from '../components/FollowButton'
 import NotifyToggle from '../components/NotifyToggle'
 import { useClipStore } from '../store/useClipStore'
 import { useStreamerStore } from '../store/useStreamerStore'
+import { useTwitchStatus } from '../store/useTwitchStatus'
 
-function DataBadge({ login }: { login: string }) {
+function DataBadge({ login, fresh }: { login: string; fresh: boolean }) {
   const pipeline = useClipStore((s) => s.pipelineLogins)
   const status = useClipStore((s) => s.streamStatus[login])
-  const source = useClipStore((s) => s.dataSource)
   const tracked = pipeline ?? allStreamers(DEFAULT_CONFIG)
   if (!tracked.includes(login)) {
     return (
@@ -17,11 +17,12 @@ function DataBadge({ login }: { login: string }) {
       </span>
     )
   }
-  if (source === 'demo' && status === undefined) return <span className="status-pill off">○ Unknown</span>
+  if (!fresh || status === undefined) return <span className="status-pill off">Status unavailable</span>
   return <span className={`status-pill ${status === 'live' ? 'on' : 'off'}`}>{status === 'live' ? '● Live' : '○ Offline'}</span>
 }
 
 export default function Streamers() {
+  const { fresh } = useTwitchStatus()
   const { primary, backups, add, remove, makePrimary, move, reset } = useStreamerStore()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -73,7 +74,7 @@ export default function Streamers() {
       <ul className="streamer-list" aria-label="Primary streamer">
         <li>
           <span className="streamer">{primary}</span>
-          <DataBadge login={primary} />
+          <DataBadge login={primary} fresh={fresh} />
           <FollowButton login={primary} />
         </li>
       </ul>
@@ -84,7 +85,7 @@ export default function Streamers() {
           {backups.map((login, i) => (
             <li key={login}>
               <span className="streamer">{login}</span>
-              <DataBadge login={login} />
+              <DataBadge login={login} fresh={fresh} />
               <FollowButton login={login} />
               <span className="row-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => makePrimary(login)}>

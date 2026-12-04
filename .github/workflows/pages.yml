@@ -37,11 +37,20 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Fetch Twitch data
         working-directory: web
-        # A broken fetch must never replace a good deployment, including on pushes.
         env:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
-        run: node scripts/fetch-twitch-data.mjs
+          PAGES_EVENT: ${{ github.event_name }}
+        run: |
+          if node scripts/fetch-twitch-data.mjs; then
+            exit 0
+          fi
+          # Leave the last good deployment in place on a failed scheduled refresh.
+          if [ "$PAGES_EVENT" = schedule ]; then
+            exit 1
+          fi
+          echo "::warning::Twitch refresh failed. Building the site with its previously published snapshot."
+          node scripts/fetch-twitch-data.mjs --restore-published
       - name: Build web app (served under /app/)
         working-directory: web
         env:

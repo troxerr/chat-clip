@@ -11,6 +11,9 @@
     const text = String(input || "").trim();
     if (!text) return "";
     if (/^https?:\/\//i.test(text) || text.includes("/") || text.includes(".")) {
+      if (/^(https?:\/\/)?((www|m)\.)?twitch\.tv\/(videos\/|[^/]+\/video\/)\d+/i.test(text)) {
+        return "VOD scanning is unavailable on Windows. Enter a live Twitch channel to capture.";
+      }
       if (/^(https?:\/\/)?(www\.|m\.)?twitch\.tv\/[A-Za-z0-9_]{3,25}\/?$/i.test(text)) return "";
       return /twitch\.tv/i.test(text) ? "Use a live channel link such as twitch.tv/username." : "This version records Twitch channels only.";
     }
@@ -34,6 +37,8 @@
   function licenseBanner(license) {
     if (!license || !license.required) return null;
     if (license.mode === "trial") return { kind: "info", text: `Trial: ${license.daysLeft} day${license.daysLeft === 1 ? "" : "s"} left.`, actions: ["buy"] };
+    if (license.mode === "rejected") return { kind: "error", text: license.message, actions: ["replace"] };
+    if (license.mode === "expired" && license.hasKey) return { kind: "error", text: license.message, actions: ["check"] };
     if (license.mode === "expired") return { kind: "error", text: license.message, actions: ["buy", "key"] };
     if (license.mode === "licensed-unverified" || license.keyUnreadable) return { kind: "info", text: license.message, actions: [] };
     return null;
@@ -59,6 +64,8 @@
         buttons.push({ action: "buy", label: buyLabel(license) });
       } else if (action === "key") {
         buttons.push({ action: "settings", label: "Enter license key" });
+      } else if (action === "replace" || action === "check") {
+        buttons.push({ action: "settings", label: action === "replace" ? "Replace license key" : "Open license settings" });
       }
     }
     return buttons;

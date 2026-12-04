@@ -50,6 +50,7 @@
     exportSample: async () => true,
     markMissed: async () => true,
     clips: {
+      preview: async () => "../../site/media/sample-highlight.mp4",
       trim: async () => true, list: async () => structuredClone(clips), open: async () => true, reveal: async () => true, rate: async (id, r) => { const c = clips.find((x) => x.id === id); c.rating = c.rating === r ? "" : r; return c.rating; } },
     license: { activate: async () => { throw new Error("That license key could not be activated."); }, validate: async () => structuredClone(state.license), deactivate: async () => structuredClone(state.license), buy: async () => true },
     settings: { set: async (c) => { Object.assign(state.settings, c); return structuredClone(state.settings); } },

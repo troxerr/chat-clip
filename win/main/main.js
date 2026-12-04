@@ -11,7 +11,7 @@ const { promisify } = require("node:util");
 const { exportClip } = require("../../lib/exporter.js");
 const { resolveEncoder } = require("../../lib/encoder.js");
 const { reframeSettings } = require("../../lib/appconfig.js");
-const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, protocol } = require("electron");
 
 const platform = require("../../lib/platform.js");
 const { resolveConfigPath, readConfig, writeConfig } = require("../../lib/appconfig.js");
@@ -27,6 +27,9 @@ const { createApp } = require("./app.js");
 const { createDiagnostics } = require("./diagnostics.js");
 const { clipSavedNotice, shouldNotifyOs } = require("./clip-notice.js");
 const { confirmClose, CLOSE_DIALOG } = require("./close-guard.js");
+const { SCHEME, previewHandler, previewUrl } = require("./clip-preview.js");
+
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true } }]);
 
 require("../../lib/legacy.js").mirrorLegacyEnv();
 const SMOKE = process.env.CLIPSPIKE_SMOKE || "";
@@ -109,7 +112,7 @@ function createServices() {
     outputFolder,
     versions: { electron: process.versions.electron, node: process.versions.node }
   });
-  return { core, license, engine, store };
+  return { core, license, engine, store, clips };
 }
 
 function main() {
@@ -183,6 +186,7 @@ function main() {
       saveHighlight: tracked("capture.save_highlight", () => c.saveHighlight()),
       markMissed: () => c.markMissed(),
       "clips.list": () => c.clips.list(),
+      "clips.preview": (id) => previewUrl(services.clips.usable(id).id),
       "clips.open": (id) => c.clips.open(id),
       "clips.trim": async (id, start, end) => {
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start < 0.1) {
@@ -269,6 +273,7 @@ function main() {
 
   app.whenReady().then(() => {
     services = createServices();
+    protocol.handle(SCHEME, previewHandler((id) => services.clips.usable(id).localPath));
     const handlers = calls();
     ipcMain.handle("hd:call", async (event, name, ...args) => {
       // Only our own window may call in.

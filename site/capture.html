@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Capture your Twitch stream — ClipSpike</title>
-  <meta name="description" content="Capture Twitch chat spikes as vertical MP4s on Windows. Save locally, to Dropbox, or to Google Drive.">
+  <meta name="description" content="Capture Twitch chat spikes as vertical MP4s on Windows. Save 9:16 MP4s on your PC.">
   <link rel="icon" href="icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,13 +36,13 @@
     <div class="wrap hero">
       <div class="hero-copy">
         <span class="label">ClipSpike for Windows</span>
-        <h1>Capture the moments <span>chat reacts to.</span></h1>
-        <p class="lede">ClipSpike watches your Twitch chat and saves the 30 seconds around a reaction as a vertical MP4. Keep clips on your PC or send them to Dropbox or Google Drive.</p>
+        <h1>Capture Twitch chat spikes as <span>vertical clips.</span></h1>
+        <p class="lede">ClipSpike watches your Twitch chat and saves the 30 seconds around a reaction as a vertical MP4. Clips are saved on your PC.</p>
         <div class="cta-row">
-          <a class="btn primary" href="windows.html">Download Windows trial</a>
-          <a class="btn" href="#sample">Try a sample session</a>
+          <a class="btn primary" href="windows.html">Download free Windows trial</a>
+          <a class="btn" href="#sample">Watch a 12-second vertical sample</a>
         </div>
-        <p class="fine">Windows 10 or 11 (64-bit) · 7-day trial · $39 one-time</p>
+        <p class="fine">Windows 10 or 11 (64-bit) · 7 days free, no card required · $39 one-time for two computers</p>
         <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
       </div>
 
@@ -74,7 +74,7 @@
               <video hidden controls playsinline muted preload="none" width="360" height="640" aria-label="Sample vertical highlight"></video>
               <span data-preview-placeholder>Run the demo to preview</span>
             </div>
-            <figcaption>9:16 · Sample clip</figcaption>
+            <figcaption>9:16 · 12-second sample</figcaption>
           </figure>
         </div>
         <noscript><p class="demo-nojs"><a href="/media/sample-highlight.mp4">Watch the vertical sample clip</a></p></noscript>
@@ -90,8 +90,8 @@
           <h3>Your first live capture</h3>
           <ol>
             <li>Install the <a href="windows.html">Windows trial</a>.</li>
-            <li>Enter your Twitch channel. For the first capture, keep the default local storage.</li>
-            <li>While your channel is live, start capture and use <strong>Save highlight</strong> to check the first export.</li>
+            <li>Enter your live Twitch channel. Start capture and wait until the recorder is watching.</li>
+            <li>Choose <strong>Save highlight now</strong>, then open <strong>Clips</strong> to check your first export.</li>
           </ol>
         </div>
         <video controls playsinline preload="metadata" width="360" height="640" aria-label="Simulated vertical highlight">
@@ -126,7 +126,7 @@
         <ol class="steps">
           <li><span class="num">00:30</span><h3>Capture</h3><p>The recorder keeps a rolling buffer, so each clip holds 15 seconds before the trigger and 15 after. The moment sits in the middle.</p></li>
           <li><span class="num">9:16</span><h3>Reframe</h3><p>Your full frame stays centered over a blurred, scaled copy of itself. Nothing is cropped off the sides.</p></li>
-          <li><span class="num">.mp4</span><h3>Deliver</h3><p>The vertical clip is kept on this PC or uploaded to your Dropbox or Google Drive, under a folder for the channel.</p></li>
+          <li><span class="num">.mp4</span><h3>Deliver</h3><p>ClipSpike saves the vertical MP4 on your PC. Use Clips → Show in folder to find it.</p></li>
           <li><span class="num">.json</span><h3>Record</h3><p>Each clip gets a sidecar file with its trigger, score, reaction counts, top Twitch and 7TV emotes, and where it was stored.</p></li>
         </ol>
       </div>
@@ -136,18 +136,8 @@
       <div class="wrap">
         <div class="sec-head">
           <span class="label">Storage</span>
-          <h2>Your clips, your storage</h2>
-          <p>ClipSpike has no server of its own and never receives your clips. Pick one destination and it does the rest.</p>
-        </div>
-        <div class="scroll">
-          <table class="modes">
-            <thead><tr><th scope="col">Mode</th><th scope="col">Account</th><th scope="col">What happens</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Local only</th><td>None</td><td>Clips stay in <code>Videos\ClipSpike</code> on Windows. Keeping the landscape original is optional.</td></tr>
-              <tr><th scope="row">Dropbox</th><td>Your Dropbox</td><td>Uploads the clip, confirms the remote file size, then removes the local video if you want the disk space back.</td></tr>
-              <tr><th scope="row">Google Drive</th><td>Your Google account</td><td>Same flow, with resumable uploads. The app can only see files it created.</td></tr>
-            </tbody>
-          </table>
+          <h2>Find your clips</h2>
+          <p>ClipSpike saves your recordings on your PC. In Clips, select Open to play a clip or Show in folder to find the MP4.</p>
         </div>
       </div>
     </section>
@@ -160,7 +150,6 @@
         </div>
         <div class="rows">
           <div class="row"><span class="label">Dropouts</span><h3>Reconnects on its own</h3><p>If the stream drops, the recorder reconnects and still finishes any clip that was in progress.</p></div>
-          <div class="row"><span class="label">Uploads</span><h3>Nothing lost to a bad connection</h3><p>A failed upload keeps the local clip and joins a queue that retries in the background, even after you restart the app.</p></div>
           <div class="row"><span class="label">Encoding</span><h3>Keeps watching while it exports</h3><p>Clips encode in the background with your PC's hardware encoder, so chat detection continues during an export.</p></div>
         </div>
       </div>
@@ -171,7 +160,7 @@
         <div class="sec-head">
           <span class="label">Pricing</span>
           <h2>Browse free. License the Windows app.</h2>
-          <p>The clip browser stays free. The Windows app is a 7-day trial, then a $39 one-time license to keep capturing. One license covers two computers. There is no Mac download.</p>
+          <p>The clip browser stays free. The Windows app is a 7-day trial, then a $39 one-time license to keep capturing. One license covers two computers. <a href="/app/pro/?platform=mac">Join the macOS waitlist</a> if you use a Mac.</p>
         </div>
         <div class="price">
           <div class="amt">$39<small>one-time</small></div>
@@ -180,11 +169,10 @@
             <li>Browse Twitch clips in the browser, no license</li>
             <li>Chat spikes, raids, !clip, and Save highlight</li>
             <li>1080 × 1920 reframing</li>
-            <li>Local, Dropbox, and Google Drive storage</li>
-            <li>Upload queue that retries across restarts</li>
+            <li>Vertical MP4s saved on your PC</li>
           </ul>
           <a class="btn primary" href="windows.html">Download free trial</a>
-          <a class="purchase-link" href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="capture">Buy a license</a>
+          <a class="purchase-link" href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="capture">Buy Windows license · $39</a>
         </div>
       </div>
     </section>
@@ -197,9 +185,9 @@
         </div>
         <div>
           <details open><summary>Does it need my Twitch password?</summary><p>No. Chat is read anonymously. The app never logs into Twitch.</p></details>
-          <details><summary>Can I use Dropbox and Google Drive at the same time?</summary><p>One destination is active at a time, with an optional local copy. If you switch, pending uploads still go to the provider they were queued for.</p></details>
           <details><summary>What happens after the trial?</summary><p>New captures pause until you activate a license. A capture that is already running is not interrupted, and your clips, queue and settings are kept.</p></details>
           <details><summary>What do I need to install?</summary><p>Nothing, to browse clips. The browser app is at <a href="/app/">clipspike.com/app</a>. To capture your own stream, install the Windows app (Windows 10 or 11, 64-bit). There is no public Mac release.</p></details>
+          <details><summary>How do I activate my license?</summary><p>After checkout, find your license key in your Polar email. Open ClipSpike, go to Settings → License, paste the key, and select Activate. <a href="/windows.html#activate">Get activation help</a>.</p></details>
           <details><summary>Can I record any channel?</summary><p>Only record channels you own or have permission to record, and follow Twitch's terms and the streamer's wishes.</p></details>
         </div>
       </div>
@@ -220,7 +208,7 @@
 
   <footer>
     <div class="wrap">
-      <span>© 2026 ClipSpike. Not affiliated with Twitch, TikTok, Dropbox or Google.</span>
+      <span>© 2026 ClipSpike. Not affiliated with Twitch or TikTok.</span>
       <nav aria-label="Legal"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="eula.html">EULA</a></nav>
     </div>
   </footer>

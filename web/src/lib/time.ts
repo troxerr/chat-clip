@@ -1,3 +1,10 @@
+// Keep this limit aligned with scripts/check-public-site.mjs.
+export function isFreshTwitchStatus(iso: string | null, now = Date.now()): boolean {
+  if (!iso) return false
+  const ageMinutes = (now - Date.parse(iso)) / 60_000
+  return ageMinutes >= -5 && ageMinutes <= 75
+}
+
 /** Clip JSON older than this is stale, not merely "a few hours ago". */
 export const STALE_AFTER_MS = 2 * 60 * 60 * 1000
 

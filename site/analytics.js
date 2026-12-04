@@ -14,6 +14,11 @@
   function init(analytics) {
     if (!analytics || window.plausible) return;
     window.plausible = (...args) => (window.plausible.q ||= []).push(args);
+    // Plausible's per-site scripts (plausible.io/js/pa-….js) stay idle until init() runs; the legacy script.js ignores it.
+    window.plausible.init = window.plausible.init || ((options) => {
+      window.plausible.o = options || {};
+    });
+    window.plausible.init({ transformRequest: (payload) => readConsent()?.analytics === true ? payload : null });
     const script = document.createElement('script');
     script.defer = true;
     script.src = analytics.src;
@@ -27,15 +32,31 @@
 
   config.then((analytics) => {
     if (analytics?.provider !== 'plausible') return;
+    const footer = document.querySelector('footer');
+    if (!footer) return;
     const consent = readConsent();
-    if (consent) {
-      if (consent.analytics) init(analytics);
-      return;
-    }
+    if (consent?.analytics) init(analytics);
 
     const banner = document.createElement('aside');
     banner.className = 'site-consent wrap';
+    banner.id = 'analytics-preferences';
+    banner.hidden = Boolean(consent);
     banner.setAttribute('aria-label', 'Analytics preferences');
+    const settings = document.createElement('button');
+    settings.type = 'button';
+    settings.className = 'btn small';
+    settings.textContent = 'Privacy settings';
+    settings.setAttribute('aria-controls', banner.id);
+    const showPreferences = (open) => {
+      banner.hidden = !open;
+      settings.setAttribute('aria-expanded', String(open));
+    };
+    settings.addEventListener('click', () => {
+      showPreferences(banner.hidden);
+      if (!banner.hidden) banner.querySelector('button')?.focus();
+    });
+    showPreferences(!consent);
+
     const copy = document.createElement('p');
     copy.textContent = 'Allow anonymous analytics to help improve ClipSpike?';
     banner.append(copy);
@@ -45,17 +66,25 @@
       button.className = allow ? 'btn small primary' : 'btn small';
       button.textContent = label;
       button.addEventListener('click', () => {
+        const previous = readConsent();
         try {
-          localStorage.setItem(consentKey, JSON.stringify({ v: 1, ads: false, analytics: allow }));
+          localStorage.setItem(consentKey, JSON.stringify({ v: 1, ads: previous?.ads === true, analytics: allow }));
           if (allow) init(analytics);
+          else if (previous?.analytics) location.reload();
         } catch {
           // Storage is unavailable, so no analytics are enabled.
         }
-        banner.remove();
+        showPreferences(false);
+        settings.focus();
       });
       banner.append(button);
     }
-    document.querySelector('footer')?.before(banner);
+    footer.before(banner);
+    (footer.querySelector('nav, .foot-links') || footer).append(settings);
+    window.addEventListener?.('storage', (event) => {
+      if (event.key !== consentKey && event.key !== null) return;
+      if (window.plausible && readConsent()?.analytics !== true) location.reload();
+    });
   });
 
   document.addEventListener('click', (event) => {

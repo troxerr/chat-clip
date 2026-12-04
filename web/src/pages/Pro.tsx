@@ -9,7 +9,7 @@ import { isEmail, joinWaitlist, mailtoHref, type WaitlistResult } from '../monet
 const features = [
   ['Free clip browser', 'Browse Twitch clips on the web at no charge. That does not require a license.'],
   ['Desktop capture', 'The Windows app watches chat and saves the moment as a vertical clip.'],
-  ['7-day trial', 'Capture runs for 7 days. After that, a license is required to keep capturing.'],
+  ['7-day free trial', 'Start capturing without a card. After 7 days, activate a license to start new captures.'],
 ]
 
 export default function Pro({ config = monetization, mac = false }: { config?: MonetizationConfig; mac?: boolean }) {
@@ -67,7 +67,7 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
           </ul>
           <div className="row">
             <a className="btn" href="/windows.html" onClick={() => track('windows_trial_click', { entry: 'pro' }, config)}>
-              Download free trial
+              Download free Windows trial
             </a>
             {config.checkoutUrl && (
               <a
@@ -77,10 +77,14 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
                 rel="noopener noreferrer"
                 onClick={() => track('pro_checkout_click', { entry: 'pro' }, config)}
               >
-                Get ClipSpike Pro
+                Buy Windows license · {publicOffer.priceLabel}
               </a>
             )}
           </div>
+          <p className="meta">
+            After checkout, paste the key from your Polar email into Settings → License.
+            {' '}<a href="/windows.html#activate">Get activation help</a>.
+          </p>
         </>
       )}
       {canSubmit ? (
