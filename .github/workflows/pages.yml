@@ -10,7 +10,9 @@ on:
       - "config/**"
       - ".github/workflows/pages.yml"
   schedule:
-    - cron: "*/5 * * * *" # refresh Twitch data (GitHub may delay scheduled runs)
+    # */5 was dropped for hours: GitHub was not honoring it, so refresh twice an hour instead.
+    - cron: "17 * * * *"
+    - cron: "47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,7 +22,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
