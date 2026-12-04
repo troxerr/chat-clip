@@ -53,6 +53,30 @@
   <script src="chat-demo.js" defer></script>
   <script src="home.js" defer></script>
   <script src="analytics.js" defer></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is the Twitch VOD Checker free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. The browser-based checker works without a login and gives you the top three chat spikes for a public Twitch replay."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does ClipSpike make vertical Twitch clips?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. ClipSpike for Windows automatically captures 30-second moments around live chat spikes or raids and saves them as 9:16 MP4s."
+      }
+    }
+  ]
+}
+  </script>
 </head>
 <body class="home-page">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -63,6 +87,7 @@
       <a href="/app/clips/">Clips</a>
       <a href="/app/streamers/">Streamers</a>
       <a href="/capture.html">Capture</a>
+      <a href="/vod-checker/">Free VOD Checker</a>
     </nav>
     <details class="home-menu">
       <summary>Menu</summary>
@@ -71,6 +96,7 @@
         <a href="/app/clips/">Clips</a>
         <a href="/app/streamers/">Streamers</a>
         <a href="/capture.html">Capture</a>
+        <a href="/vod-checker/">Free VOD Checker</a>
       </nav>
     </details>
   </header>
@@ -81,12 +107,13 @@
         <h1>Turn Twitch chat spikes into <span>vertical clips automatically.</span></h1>
         <p class="lede">ClipSpike is an automatic Twitch clip maker for Windows. When chat spikes or a raid hits, it saves 15 seconds before and after as a 9:16 MP4 on your PC. No Twitch login required.</p>
         <div class="cta-row">
-          <a class="btn primary" href="windows.html">Download free Windows trial</a>
+          <a class="btn primary" href="windows.html" data-funnel="homepage_download">Download free Windows trial</a>
           <a class="btn" href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="homepage">Buy Windows license · $39</a>
         </div>
         <p class="fine">Windows 10 or 11 (64-bit) · 7 days free, no card required · $39 one-time for two computers</p>
         <p class="fine">The signed installer may still trigger <a href="windows.html#smartscreen">Windows SmartScreen</a>.</p>
         <div class="cta-row">
+          <a class="btn" href="/vod-checker/">Free VOD Checker</a>
           <a class="capture-link" href="/media/sample-highlight.mp4">Watch a 12-second vertical sample</a>
           <a class="capture-link" href="/guides/twitch-to-vertical/">How to make vertical Twitch clips</a>
           <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
@@ -145,6 +172,19 @@
           </div>
         </div>
       </section>
+    </section>
+    <section class="wrap legal" aria-labelledby="faq-title">
+      <h2 id="faq-title">Frequently asked questions</h2>
+      <details><summary>Is the Twitch VOD Checker free?</summary><p>Yes. The browser-based checker works without a login and gives you the top three chat spikes for a public Twitch replay.</p></details>
+      <details><summary>Does ClipSpike make vertical Twitch clips?</summary><p>Yes. ClipSpike for Windows automatically captures 30-second moments around live chat spikes or raids and saves them as 9:16 MP4s.</p></details>
+    </section>
+    <section class="wrap legal" aria-labelledby="creator-tools">
+      <h2 id="creator-tools">Twitch clipping tools</h2>
+      <ul>
+        <li><a href="/twitch-vod-highlight-finder/">Twitch VOD Highlight Finder</a></li>
+        <li><a href="/twitch-chat-spike-detector/">Twitch Chat Spike Detector</a></li>
+        <li><a href="/twitch-to-tiktok-auto-clipper/">Twitch to TikTok Auto Clipper</a></li>
+      </ul>
     </section>
   </main>
   <footer>

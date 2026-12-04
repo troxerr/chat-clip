@@ -88,6 +88,8 @@
   });
 
   document.addEventListener('click', (event) => {
+    const funnel = event.target.closest?.('[data-funnel]');
+    if (funnel) window.clipSpikeTrack('download_or_upgrade_click', { entry: funnel.dataset.funnel });
     const link = event.target.closest?.('[data-download], [data-checkout]');
     if (link) {
       if (link.dataset.checkout) {

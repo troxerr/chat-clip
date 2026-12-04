@@ -5,8 +5,11 @@ const form = select('scan');
 const input = select('vod');
 const results = select('results');
 const canvas = select('timeline');
+const submit = form.querySelector('[type=submit]');
+const cancel = select('cancel');
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
-  ? 'http://localhost:8787' : 'https://api.clipspike.com');
+  ? location.origin : 'https://api.clipspike.com');
+const track = (event, props) => window.clipSpikeTrack?.(event, props);
 let active;
 let pending;
 
@@ -16,6 +19,7 @@ function showStatus(message, error = false) {
 }
 
 function timestamp(seconds, twitch = false) {
+  seconds = Math.floor(seconds);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds / 60) % 60;
   const remainder = seconds % 60;
@@ -80,7 +84,7 @@ function draw() {
   ctx.stroke();
   ctx.fillStyle = color('--cyan');
   for (const spike of spikes) {
-    const index = Math.floor(spike.seconds / bucketSeconds);
+    const index = Math.floor((spike.chatSeconds ?? spike.seconds) / bucketSeconds);
     ctx.beginPath();
     ctx.arc(x(index), y(buckets[index]), 4.5, 0, 2 * Math.PI);
     ctx.fill();
@@ -94,10 +98,34 @@ function updateUrl(key, value) {
   if (url.href !== location.href) history.pushState(null, '', url);
 }
 
+function paceLabel(spike) {
+  return spike.chattersPerMinute === undefined
+    ? `${spike.messagesPerMinute} msgs/min`
+    : `${spike.chattersPerMinute} chatters/min · ${spike.score}σ above baseline`;
+}
+
+async function copyText(data, text, success) {
+  const status = select('copy-status');
+  try {
+    await navigator.clipboard.writeText(text);
+    if (active === data) status.textContent = success;
+  } catch {
+    if (active !== data) return;
+    const fallback = element('textarea', '');
+    fallback.value = text;
+    fallback.readOnly = true;
+    fallback.setAttribute('aria-label', 'Text to copy');
+    status.textContent = 'Select and copy this text.';
+    status.append(fallback);
+    fallback.select();
+  }
+}
+
 function render(data, moveFocus) {
   active = data;
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
-  select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}Messages per ${data.bucketSeconds} seconds`;
+  const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
+  select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
   select('duration').textContent = timestamp(data.duration);
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
@@ -114,10 +142,12 @@ function render(data, moveFocus) {
     const words = element('p', '', 'checker-keywords');
     words.append(...spike.keywords.map(word => element('span', word)));
     if (!spike.keywords.length) words.textContent = 'No repeated terms';
-    const cut = element('a', 'Auto-Cut 9:16 in ClipSpike', 'checker-cut');
-    cut.href = '/windows.html';
     card.append(element('p', `Spike #${index + 1}`), time,
-      element('p', `${spike.messagesPerMinute} msgs/min`, 'checker-badge'), words, cut);
+      element('p', paceLabel(spike), 'checker-badge'), words);
+    const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
+    cut.href = '/windows.html';
+    cut.dataset.funnel = 'vod_spike_auto_cut';
+    card.append(cut);
     return card;
   }));
   if (!data.spikes.length) select('spikes').append(element('p', 'No distinct chat surges stood out in this replay.'));
@@ -130,20 +160,31 @@ function render(data, moveFocus) {
   if (moveFocus) select('vod-title').focus();
 }
 
+function setPending(controller) {
+  pending = controller;
+  submit.disabled = Boolean(controller);
+  cancel.hidden = !controller;
+}
+
 function reset() {
   pending?.abort();
-  pending = undefined;
-  form.querySelector('button').disabled = false;
+  setPending(undefined);
   results.hidden = true;
   active = undefined;
   showStatus('');
 }
 
+cancel.addEventListener('click', () => {
+  pending?.abort();
+  setPending(undefined);
+  showStatus('Scan cancelled.');
+  submit.focus();
+});
+
 async function load(value, fresh) {
-  reset();
+  pending?.abort();
   const controller = new AbortController();
-  pending = controller;
-  form.querySelector('button').disabled = true;
+  setPending(controller);
   showStatus(fresh ? 'Checking chat replay… A new scan may take up to a minute.' : 'Loading the saved scan…');
   const url = new URL(api);
   if (!fresh) url.searchParams.set('v', value);
@@ -168,8 +209,7 @@ async function load(value, fresh) {
       ? 'The scan timed out. Try again later.' : 'Could not reach the spike finder. Try again later.', true);
   } finally {
     if (pending === controller) {
-      pending = undefined;
-      form.querySelector('button').disabled = false;
+      setPending(undefined);
     }
   }
 }
@@ -178,39 +218,30 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const value = input.value.trim();
   if (!/^[0-9]{5,18}$/.test(value) && !/^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/videos\/[0-9]{5,18}\/?(?:[?#].*)?$/i.test(value)) {
-    reset();
     showStatus('Enter a Twitch VOD URL or numeric VOD ID.', true);
     input.focus();
     return;
   }
+  track('vod_scan_click');
   load(value, true);
 });
 
 document.querySelectorAll('[data-sample]').forEach(button => button.addEventListener('click', () => {
   reset();
   input.value = '';
+  track('vod_sample_click', { sample: button.dataset.sample });
   updateUrl('sample', button.dataset.sample);
   render(samples[button.dataset.sample], true);
 }));
 
-select('copy').addEventListener('click', async () => {
+select('copy').addEventListener('click', () => {
   const data = active;
+  if (!data) return;
+  track('vod_copy_timestamps_click', { source: data.vodId ? 'scan' : 'sample' });
   const lines = data.spikes.map((spike, index) =>
-    `${index + 1}. ${timestamp(spike.seconds)} · ${spike.messagesPerMinute} msgs/min${data.vodId ? ` · ${twitchLink(data.vodId, spike.seconds)}` : ''}`);
-  const text = [data.title, ...lines, '', 'Found with clipspike.com/vod-checker'].join('\n');
-  try {
-    await navigator.clipboard.writeText(text);
-    if (active === data) select('copy-status').textContent = 'Timestamps copied.';
-  } catch {
-    if (active !== data) return;
-    const fallback = element('textarea', '');
-    fallback.value = text;
-    fallback.readOnly = true;
-    fallback.setAttribute('aria-label', 'Timestamps to copy');
-    select('copy-status').textContent = 'Select and copy these timestamps.';
-    select('copy-status').append(fallback);
-    fallback.select();
-  }
+    `${index + 1}. ${timestamp(spike.seconds)} · ${paceLabel(spike)}${data.vodId ? ` · ${twitchLink(data.vodId, spike.seconds)}` : ''}`);
+  const text = [data.title, ...lines, data.vodId ? location.href : 'Illustrative sample', '', 'Found with clipspike.com/vod-checker'].join('\n');
+  copyText(data, text, 'Timestamps copied.');
 });
 
 function restore() {

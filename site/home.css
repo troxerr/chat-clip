@@ -279,3 +279,5 @@ footer nav a { color: inherit; }
 .home-highlights .capture-link { align-self: start; }
 @media (max-width: 860px) { .home-highlights { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 380px) { .demo-output { padding-inline: 12px; gap: 10px; } .demo-controls .btn { padding-inline: 8px; } }
+
+.creator-landing .btn.primary { color: var(--on-accent); }
