@@ -8,11 +8,16 @@ const { scan, ScanError } = require('../server/vod-checker/fetcher');
 function createHandler({ getStore = createStore, scanVod = scan } = {}) {
   return async function handler(req, res) {
     const origin = req.headers.origin;
+    let streaming = false;
     const allowed = ['https://clipspike.com', 'https://www.clipspike.com'];
     if (!process.env.VERCEL) allowed.push('http://localhost:8080', 'http://127.0.0.1:8080');
     res.setHeader('Vary', 'Origin');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, value) => {
+      if (streaming) {
+        res.end(JSON.stringify({ status, ...value }) + '\n');
+        return;
+      }
       res.statusCode = status;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify(value));
@@ -61,11 +66,36 @@ function createHandler({ getStore = createStore, scanVod = scan } = {}) {
       }
       if (claim !== 'claimed') return send(409, { error: 'This VOD is already being scanned. Try again in a minute.' });
 
+      const cancel = new AbortController();
+      const streamRequested = req.headers.accept === 'application/x-ndjson';
+      let lastUpdate = 0;
+      const onProgress = streamRequested ? progress => {
+        if (cancel.signal.aborted) return;
+        const now = Date.now();
+        if (progress.stage === 'chat' && streaming && now - lastUpdate < 400) return;
+        if (!streaming) {
+          res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+          streaming = true;
+        }
+        lastUpdate = now;
+        res.write(JSON.stringify({ progress }) + '\n');
+      } : undefined;
+      const onClose = () => cancel.abort();
+      res.once('close', onClose);
+      req.once('error', onClose);
+      if (req.aborted || res.destroyed) onClose();
       let result;
-      try { result = await scanVod(id); }
-      finally { await store.finish(id, lease, result); }
-      return send(200, publicResult(result));
+      try {
+        cancel.signal.throwIfAborted();
+        result = await scanVod(id, { signal: cancel.signal, onProgress });
+      } finally {
+        res.off('close', onClose);
+        req.off('error', onClose);
+        await store.finish(id, lease, result);
+      }
+      if (!res.destroyed) return send(200, publicResult(result));
     } catch (error) {
+      if (res.destroyed) return;
       if (error instanceof ScanError) return send(error.status, { error: error.message });
       return send(503, { error: 'The spike finder is temporarily unavailable. Try again later.' });
     }

@@ -42,3 +42,11 @@
 .checker [hidden] { display: none; }
 .checker-info { margin-top: 2rem; }
 #copy-status textarea { display: block; width: 100%; min-height: 9rem; font: inherit; }
+.checker-scan-status { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-height: 3rem; }
+.checker-scan-status p { margin: 0; }
+.checker-trim { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; border: 1px solid var(--line); border-radius: .55rem; margin: 0; min-width: 0; }
+.checker-trim legend { color: var(--muted); }
+.checker-trim label { margin: 0; }
+.checker-trim input { box-sizing: border-box; width: 100%; padding-inline: .45rem; }
+.checker-trim small, .checker-trim button { grid-column: 1 / -1; }
+.checker-trim button:disabled { cursor: not-allowed; }

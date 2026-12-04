@@ -10,7 +10,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { exportClip } = require("../../lib/exporter.js");
 const { resolveEncoder } = require("../../lib/encoder.js");
-const { reframeSettings } = require("../../lib/appconfig.js");
+const { reframeSettings, VALID_LAYOUTS } = require("../../lib/appconfig.js");
 const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, protocol } = require("electron");
 
 const platform = require("../../lib/platform.js");
@@ -88,7 +88,7 @@ function createServices() {
     ...baseSettings,
     get: () => ({ ...baseSettings.get(), exportLayout: reframeSettings(readCfg()).layout }),
     set(changes) {
-      if (["blur", "split"].includes(changes.exportLayout)) {
+      if (VALID_LAYOUTS.has(changes.exportLayout)) {
         const config = readCfg();
         writeCfg({ ...config, reframe: { ...config.reframe, layout: changes.exportLayout } });
       }

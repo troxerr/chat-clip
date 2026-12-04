@@ -126,7 +126,10 @@ test("reframes a landscape clip into a 1080x1920 MP4", { skip: !ffmpeg || !ffpro
     assert.equal(splitResult.layout, "split");
     assert.equal(fs.existsSync(splitOutput), true);
 
-    for (const target of [output, splitOutput]) {
+    const cropOutput = path.join(dir, "vertical-crop.mp4");
+    const cropResult = await reframeClip({ input, output: cropOutput, layout: "crop" });
+    assert.equal(cropResult.ok, true, cropResult.error);
+    for (const target of [output, splitOutput, cropOutput]) {
       const dimensions = spawnSync("ffprobe", [
         "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", target

@@ -9,7 +9,7 @@ const os = require("node:os");
 const readline = require("node:readline");
 const { randomUUID } = require("node:crypto");
 
-const { evaluateReaction, isReaction, collectEmotes, topEmotes } = require("./dist/reactions.js");
+const { evaluateReaction, isReaction, isScorableChat, collectEmotes, topEmotes, highlightBounds } = require("./dist/reactions.js");
 const feedback = require("./lib/feedback.js");
 const { startMonitor } = require("./lib/monitor.js");
 const monitorPolicy = require("./lib/monitor-policy.js");
@@ -78,6 +78,8 @@ const smokeChat = streamSource.platform === "twitch" && Boolean(process.env.CLIP
 let smokeSpikeSent = false;
 
 let chat = null;
+let chatRetry;
+let chatRetryCount = 0;
 let source = null;
 let encoder = null;
 let stopping = false;
@@ -194,6 +196,7 @@ function shutdown(code = 0) {
   try { clearInterval(ticker); } catch {}
   try { clearInterval(emoteTimer); } catch {}
   try { clearInterval(queueTimer); } catch {}
+  clearTimeout(chatRetry);
   try { chat && chat.close(); } catch {}
 
   const children = [source, encoder].filter((child) => child && child.exitCode === null && child.signalCode === null);
@@ -265,7 +268,8 @@ function preflight() {
   const win = process.platform === "win32";
   const checks = [
     ...(process.env.CLIPSPIKE_INPUT ? [] : [["streamlink", ["--version"], win ? "winget install Streamlink.Streamlink" : "brew install streamlink"]]),
-    ["ffmpeg", ["-version"], win ? "winget install Gyan.FFmpeg" : "brew install ffmpeg"]
+    ["ffmpeg", ["-version"], win ? "winget install Gyan.FFmpeg" : "brew install ffmpeg"],
+    ["ffprobe", ["-version"], win ? "winget install Gyan.FFmpeg" : "brew install ffmpeg"]
   ];
   for (const [command, args, hint] of checks) {
     const result = spawnSync(command, args, { stdio: "ignore", timeout: 8000 });
@@ -464,8 +468,13 @@ function requestClip({ reason, trigger = "manual", bypassCooldown = false, allow
   if (trigger === "command") lastCommand = now;
   if (trigger === "auto" || trigger === "raid") { lastAuto = now; lastAutoTrigger = trigger; }
 
-  const start = Math.max(0, mediaTime - settings.preRollSec);
-  const end = mediaTime + settings.postRollSec;
+  const auto = trigger === "auto";
+  const { start, end } = auto ? highlightBounds({
+    first: mediaTime - settings.sampleMs / 1000,
+    last: mediaTime,
+    pre: settings.preRollSec,
+    post: Math.max(4, settings.postRollSec)
+  }) : { start: Math.max(0, mediaTime - settings.preRollSec), end: mediaTime + settings.postRollSec };
   pending = {
     id: randomUUID(),
     windowId: meta.windowId || null,
@@ -1076,7 +1085,6 @@ async function tick() {
   try {
     cleanupSegments();
     if (stallHandledToken !== recordToken && health.isStalled({ hasEncoder: Boolean(encoder), restarting, stopping, lastFrameAt })) killStalledRecorder();
-    if (pending) maybeExport().catch(error => emit("error", { message: `Exporter: ${error.message}` }));
     if (pending && Date.now() - lastFrameAt > 15000) {
       // The stream stalled after the trigger; save what exists instead of blocking forever.
       maybeExport(true).catch(error => emit("error", { message: `Exporter: ${error.message}` }));
@@ -1105,7 +1113,19 @@ async function tick() {
         settings
       });
     let accepted = false;
-    if (eligible && reactionResult.trigger) {
+    if (pending?.trigger === "auto" && joined && reactionResult.trigger &&
+        mediaTime <= pending.center + settings.spikeMergeSec && mediaTime <= pending.end) {
+      pending.end = Math.max(pending.end, mediaTime + Math.max(1, settings.postRollSec - 3));
+      if (reactionResult.score > pending.score) {
+        pending.score = reactionResult.score;
+        pending.topEmotes = topEmotes(emoteCounts);
+        pending.participants = windowParticipants;
+        pending.reactions = windowReactions;
+        pending.messages = windowMessages;
+        pending.baseline = reactionResult.median;
+        pending.threshold = reactionResult.threshold;
+      }
+    } else if (eligible && reactionResult.trigger) {
         const top = topEmotes(emoteCounts);
         const reason = `Chat spike · ${windowParticipants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
         accepted = requestClip({
@@ -1123,6 +1143,8 @@ async function tick() {
           }
         });
     }
+
+    if (pending) maybeExport().catch(error => emit("error", { message: `Exporter: ${error.message}` }));
 
     lastWindow = { kind: "window", id: windowId, at: new Date(time).toISOString(), time,
       mediaTime: round(mediaTime), joined, recording: Boolean(encoder),
@@ -1212,9 +1234,14 @@ function handleChatLine(raw) {
     return;
   }
   if (event.type === "joined" || event.type === "join") {
-    if (!event.channel || event.channel === channel) joined = true;
+    if (event.type === "joined" && (!event.channel || event.channel === channel)) {
+      joined = true;
+      chatRetryCount = 0;
+    }
     return;
   }
+
+  if (event.command === "RECONNECT") { chat.close(); return; }
 
   const id = roomId(event.tags);
   if (id && id !== room) {
@@ -1229,10 +1256,19 @@ function handleChatEvent(event) {
   if (stopping) return;
   if (event.type === "chat" && event.channel === channel) {
     joined = true;
-    viewers.add(event.nick);
-    messageCount += 1;
-    if (isReaction(event.text, emotes)) reactors.add(event.nick);
-    collectEmotes(event.text, emotes, emoteCounts);
+    chatRetryCount = 0;
+    const user = event.nick?.toLowerCase();
+    if (isScorableChat(user, event.text)) {
+      const reaction = isReaction(event.text, emotes);
+      if (!viewers.has(user)) messageCount += 1;
+      if (reaction && !reactors.has(user)) {
+        for (const term of collectEmotes(event.text, emotes).keys()) {
+          emoteCounts.set(term, (emoteCounts.get(term) || 0) + 1);
+        }
+        reactors.add(user);
+      }
+      viewers.add(user);
+    }
     if (settings.clipOnCommand && isClipCommand(event.text) && isPrivileged(event.tags, event.nick, channel)) {
       requestClip({
         reason: `Chat command by @${event.nick}`,
@@ -1281,6 +1317,9 @@ function connect() {
     return;
   }
   chat = new WebSocket("wss://irc-ws.chat.twitch.tv");
+  const openDeadline = setTimeout(() => {
+    if (!joined) chat.close();
+  }, 15_000);
   chat.onopen = () => {
     sendChat("CAP REQ :twitch.tv/tags twitch.tv/commands");
     sendChat("PASS SCHMOOPIIE");
@@ -1289,15 +1328,20 @@ function connect() {
   chat.onmessage = ({ data }) => {
     for (const line of String(data).split("\r\n")) handleChatLine(line);
   };
-  chat.onerror = () => {};
+  chat.onerror = () => chat.close();
   chat.onclose = () => {
+    clearTimeout(openDeadline);
     joined = false;
     paceHistory = [];
     viewers.clear();
     reactors.clear();
     emoteCounts.clear();
     messageCount = 0;
-    if (!stopping) setTimeout(connect, 5000);
+    if (!stopping) {
+      const wait = Math.min(30_000, 1000 * 2 ** Math.min(chatRetryCount++, 5));
+      emit("status", { chatConnected: false, joined: false, recording: Boolean(encoder), message: "Twitch chat disconnected. Reconnecting…" });
+      chatRetry = setTimeout(connect, wait + Math.random() * 500);
+    }
   };
 }
 

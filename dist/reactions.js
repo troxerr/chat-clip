@@ -26,6 +26,27 @@
     return sorted[index];
   }
 
+  const BOTS = new Set(["nightbot", "streamelements", "streamlabs", "fossabot"]);
+
+  function isScorableChat(user, message) {
+    const text = String(message || "").trim();
+    return Boolean(user && text && !text.startsWith("!") && !BOTS.has(String(user).toLowerCase()));
+  }
+
+  function paceBaseline(values) {
+    const center = median(values);
+    const mad = median(values.map(value => Math.abs(value - center)));
+    // Count noise grows more slowly than chat volume. MAD keeps prior spikes
+    // from inflating the variance used to judge a new one.
+    return { center, scale: Math.max(1, Math.sqrt(center / 2), mad * 1.4826) };
+  }
+
+  function highlightBounds({ first, last, from = 0, to = Infinity, pre = 15, post = 15 }) {
+    // Reactions generally trail the action by several seconds. Cover the
+    // earliest plausible setup and preserve the tail of a merged reaction.
+    return { start: Math.max(from, first - 8 - pre), end: Math.min(to, last - 3 + post) };
+  }
+
   function evaluateReaction({ history = [], participants = 0, reactions = 0, settings = {} } = {}) {
     const merged = config.mergeSettings(settings);
     const values = history.map(Number).filter((value) => Number.isFinite(value) && value >= 0);
@@ -43,13 +64,9 @@
       };
     }
 
-    const sorted = [...values].sort((a, b) => a - b);
-    const ceiling = quantile(sorted, 0.95);
-    const baseline = values.map((value) => Math.min(value, ceiling));
-    const middle = median(baseline);
-    const mad = median(baseline.map((value) => Math.abs(value - middle))) * 1.4826;
-    const adaptive = middle + merged.sensitivity * Math.max(2, 3 * mad, middle * 0.5);
-    const threshold = Math.max(merged.minParticipants, middle * 1.5, adaptive);
+    const { center: middle, scale } = paceBaseline(values);
+    const zScore = (participantCount - middle) / scale;
+    const threshold = Math.max(merged.minParticipants, middle + 2.5 * merged.sensitivity * scale);
     const reactionFloor = Math.max(merged.minReactions, Math.ceil(participantCount * merged.minReactionShare));
 
     const reasons = [];
@@ -70,6 +87,7 @@
     return {
       trigger,
       score: round(participantCount / Math.max(1, middle)),
+      zScore: round(zScore),
       threshold: round(threshold),
       median: round(middle),
       reactionFloor,
@@ -114,6 +132,9 @@
 
   return {
     evaluateReaction,
+    paceBaseline,
+    isScorableChat,
+    highlightBounds,
     strongReaction,
     isReaction,
     collectEmotes,

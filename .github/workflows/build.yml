@@ -58,8 +58,12 @@ jobs:
         run: |
           codesign --verify --deep --strict "mac/build/ClipSpike.app"
           test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/ffmpeg"
+          test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/ffprobe"
           test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/streamlink"
           test -d "mac/build/ClipSpike.app/Contents/Frameworks/Sparkle.framework"
+          resources="$PWD/mac/build/ClipSpike.app/Contents/Resources"
+          CLIPSPIKE_STATE="$RUNNER_TEMP/clipspike-bundle-state" CLIPSPIKE_CONFIG="$RUNNER_TEMP/clipspike-bundle-config.json" \
+            "$resources/node" -e 'require(process.argv[1])' "$resources/vod.cjs"
 
       - name: Package unsigned artifact
         run: |

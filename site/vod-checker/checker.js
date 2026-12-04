@@ -121,11 +121,55 @@ async function copyText(data, text, success) {
   }
 }
 
+function trimControls(data, spike, index) {
+  const controls = element('fieldset', '', 'checker-trim');
+  controls.append(element('legend', 'Clip range in seconds'));
+  const endpoints = [
+    ['Start', spike.start ?? Math.max(0, spike.seconds - 20)],
+    ['End', spike.end ?? Math.min(data.duration, spike.seconds + 15)]
+  ];
+  const inputs = endpoints.map(([name, value]) => {
+    const label = element('label', name);
+    const field = document.createElement('input');
+    field.type = 'number';
+    field.min = '0';
+    field.max = String(data.duration);
+    field.step = '1';
+    field.required = true;
+    field.value = value;
+    label.append(field);
+    controls.append(label);
+    return field;
+  });
+  const copy = element('button', 'Copy export command');
+  copy.type = 'button';
+  copy.setAttribute('aria-label', `Copy export command for spike ${index + 1}`);
+  const note = element('small', '');
+  function updateRange() {
+    const [start, end] = inputs.map(field => field.valueAsNumber);
+    const valid = inputs.every(field => field.validity.valid) && end > start;
+    copy.disabled = !valid;
+    note.textContent = valid ? `${timestamp(start)}–${timestamp(end)} · ${end - start}s` : 'Enter a valid start and end inside the replay.';
+  }
+  inputs.forEach(field => field.addEventListener('input', updateRange));
+  updateRange();
+  copy.addEventListener('click', () => {
+    const [start, end] = inputs.map(field => field.valueAsNumber);
+    track('vod_clip_command_copy');
+    copyText(data, `npm run vod -- https://www.twitch.tv/videos/${data.vodId} --clip-range --start ${start} --end ${end}`,
+      `Export command for spike ${index + 1} copied.`);
+  });
+  controls.append(note, copy);
+  return controls;
+}
+
 function render(data, moveFocus) {
   active = data;
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
+  select('coverage').hidden = !data.incomplete;
+  select('coverage').textContent = data.incomplete ? 'Twitch capped some dense chat pages. Spike counts may be incomplete.' : '';
   select('duration').textContent = timestamp(data.duration);
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
@@ -144,10 +188,7 @@ function render(data, moveFocus) {
     if (!spike.keywords.length) words.textContent = 'No repeated terms';
     card.append(element('p', `Spike #${index + 1}`), time,
       element('p', paceLabel(spike), 'checker-badge'), words);
-    const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
-    cut.href = '/windows.html';
-    cut.dataset.funnel = 'vod_spike_auto_cut';
-    card.append(cut);
+    if (data.vodId) card.append(trimControls(data, spike, index));
     return card;
   }));
   if (!data.spikes.length) select('spikes').append(element('p', 'No distinct chat surges stood out in this replay.'));
@@ -181,6 +222,34 @@ cancel.addEventListener('click', () => {
   submit.focus();
 });
 
+async function readScan(response, controller) {
+  if (!response.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+    return { ok: response.ok, data: await response.json() };
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pendingLine = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('The scan ended before returning a result.');
+      pendingLine += value;
+      const lines = pendingLine.split('\n');
+      pendingLine = lines.pop();
+      for (const line of lines) {
+        const { progress, status, ...data } = JSON.parse(line);
+        if (!progress) return { ok: status === 200, data };
+        if (pending !== controller) return { ok: false, data: {} };
+        if (progress.stage === 'metadata') showStatus('Checking Twitch replay availability…');
+        if (progress.stage === 'chat') showStatus(`Reading chat replay… ${Math.round(progress.fraction * 100)}%`);
+        if (progress.stage === 'scoring') showStatus('Scoring chat spikes…');
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 async function load(value, fresh) {
   pending?.abort();
   const controller = new AbortController();
@@ -191,12 +260,12 @@ async function load(value, fresh) {
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vod: value }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
-    const data = await response.json();
+    const { ok, data } = await readScan(response, controller);
     if (pending !== controller) return;
-    if (!response.ok) {
+    if (!ok) {
       showStatus(data.error || 'The scan could not be loaded. Try again later.', true);
       return;
     }

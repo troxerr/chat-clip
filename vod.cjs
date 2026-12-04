@@ -20,6 +20,9 @@ const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 
 const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("./lib/twitch-vod.js");
+const { validateVideo } = require("./lib/media-probe.js");
+const { withEncoderFallback, videoEncoderArgs } = require("./lib/encoder.js");
+const { highlightBounds } = require("./dist/reactions.js");
 const { scanChat } = require("./lib/vodscan.js");
 const { readConfig, reframeSettings, storageSettings } = require("./lib/appconfig.js");
 const { createJobStore } = require("./lib/jobstore.js");
@@ -34,6 +37,9 @@ const VERSION = "3.0.0";
 const EVENTS = process.env.CLIPSPIKE_EVENTS === "1";
 const round = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const children = new Set();
+const temporary = new Set();
+const cancellation = new AbortController();
+let stopping = false;
 let feedbackSession = null;
 
 // Logs session-end once (normal finish or cancel) and announces a review when due.
@@ -63,6 +69,7 @@ function parseArgs(argv) {
     else if (arg === "--end") options.end = parseTimestamp(value());
     else if (arg === "--scan-only") options.scanOnly = true;
     else if (arg === "--full") options.full = true;
+    else if (arg === "--clip-range") options.clipRange = true;
     else if (arg === "--sensitivity") options.sensitivity = Number(value());
     else if (arg === "--gap") options.gap = Math.max(30, Math.min(1800, Number(value()) || 300));
     else if (arg === "--hook") options.hook = true;
@@ -100,10 +107,31 @@ function fatal(message) {
 }
 
 function shutdown(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  cancellation.abort();
   endFeedbackSession({ exitCode: code, cancelled: code === 130 || code === 143 });
-  for (const child of children) { try { child.kill("SIGTERM"); } catch {} }
-  try { killReframes(); } catch {}
-  process.exit(code);
+  const active = [...children];
+  const closed = active.map(child => new Promise(resolve => {
+    child.once("close", resolve);
+    child.kill("SIGKILL");
+  }));
+  closed.push(killReframes());
+  // Give child handles a chance to close before removing files, especially on Windows.
+  let timer;
+  Promise.race([Promise.all(closed), new Promise(resolve => { timer = setTimeout(resolve, 1500); })])
+    .finally(() => {
+      clearTimeout(timer);
+      for (const file of temporary) removeTemporary(file);
+      process.exit(code);
+    });
+}
+
+function removeTemporary(file) {
+  try {
+    fs.rmSync(file, { recursive: true, force: true });
+    temporary.delete(file);
+  } catch {}
 }
 
 process.on("SIGINT", () => shutdown(130));
@@ -114,7 +142,8 @@ function have(command, args) {
   return result.error && result.error.code === "ENOENT" ? null : result;
 }
 
-function run(command, args, { onStdoutLine } = {}) {
+function run(command, args, { onStdoutLine, timeoutMs = 180_000 } = {}) {
+  cancellation.signal.throwIfAborted();
   return new Promise((resolve) => {
     let stderr = "";
     let stdout = "";
@@ -126,6 +155,11 @@ function run(command, args, { onStdoutLine } = {}) {
       return;
     }
     children.add(child);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, timeoutMs);
     let buffer = "";
     child.stdout.on("data", (chunk) => {
       const text = chunk.toString();
@@ -134,7 +168,7 @@ function run(command, args, { onStdoutLine } = {}) {
       if (!onStdoutLine) return;
       buffer += text;
       const lines = buffer.split("\n");
-      buffer = lines.pop();
+      buffer = lines.pop().slice(-20000);
       for (const line of lines) onStdoutLine(line);
     });
     child.stderr.on("data", (chunk) => {
@@ -143,8 +177,9 @@ function run(command, args, { onStdoutLine } = {}) {
     });
     child.on("error", (error) => { stderr += error.message; });
     child.on("close", (code) => {
+      clearTimeout(timer);
       children.delete(child);
-      resolve({ code, stdout, stderr: stderr.trim() });
+      resolve({ code, stdout, stderr: timedOut ? `${command} timed out. Try a shorter range or retry the download.` : stderr.trim() });
     });
   });
 }
@@ -187,50 +222,63 @@ function ffmpegSupportsHttps() {
   return Boolean(result && /\bhttps\b/.test(result.stdout || ""));
 }
 
-// Cut [start, start+duration) from the VOD into an MP4 without re-encoding.
-async function downloadRange({ vodUrl, playlist, start, duration, target, onProgress }) {
+// Short clips use accurate seek and re-encode. Full downloads retain the source
+// streams to avoid re-encoding hours of footage.
+async function downloadRange({ vodUrl, playlist, start, duration, target, onProgress, accurate = false }) {
   const partial = target + ".partial";
-  const progress = onProgress
-    ? (line) => {
-      if (!line.startsWith("out_time_us=")) return;
-      const seconds = Number(line.slice(12)) / 1e6;
-      if (Number.isFinite(seconds) && duration) onProgress(Math.min(1, seconds / duration));
+  const ts = target + ".ts.partial";
+  temporary.add(partial);
+  const progress = onProgress && (line => {
+    if (!line.startsWith("out_time_us=")) return;
+    const seconds = Number(line.slice(12)) / 1e6;
+    if (Number.isFinite(seconds) && duration) onProgress(Math.max(0, Math.min(1, seconds / duration)));
+  });
+  const timeoutMs = Math.max(180_000, (duration || 3600) * 2000);
+  try {
+    let input = playlist;
+    let seek = start;
+    if (!input) {
+      temporary.add(ts);
+      const base = accurate ? Math.max(0, Math.floor(start) - 6) : Math.floor(start);
+      seek = start - base;
+      const args = ["--force", "--hls-start-offset", formatTimestamp(base), "-o", ts, vodUrl, "best"];
+      if (duration) args.splice(1, 0, "--hls-duration", formatTimestamp(Math.ceil(duration + seek) + 4));
+      const fetched = await run("streamlink", args, { timeoutMs });
+      if (fetched.code !== 0) throw new Error(fetched.stderr || "Streamlink could not download the selected range.");
+      input = ts;
     }
-    : undefined;
-  let result;
-  if (playlist) {
-    // Direct HLS seek: accurate to the nearest keyframe (about 2s on Twitch).
-    result = await run("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-      ...(onProgress ? ["-progress", "pipe:1"] : []),
-      "-ss", String(Math.max(0, start)), "-i", playlist,
+    const encode = codec => run("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-fflags", "+genpts",
+      ...(playlist ? ["-rw_timeout", "15000000"] : []),
+      ...(playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
       ...(duration ? ["-t", String(duration)] : []),
-      "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "-f", "mp4", partial
-    ], { onStdoutLine: progress });
-  } else {
-    // Fallback for an FFmpeg build without HTTPS: Streamlink fetches, FFmpeg remuxes.
-    const ts = target + ".ts.partial";
-    const args = ["--force", "--hls-start-offset", formatTimestamp(start), "-o", ts, vodUrl, "best"];
-    if (duration) args.splice(1, 0, "--hls-duration", formatTimestamp(Math.ceil(duration)));
-    const fetched = await run("streamlink", args);
-    if (fetched.code !== 0) {
-      try { fs.rmSync(ts, { force: true }); } catch {}
-      return { ok: false, error: fetched.stderr || fetched.stdout || `Streamlink exited with ${fetched.code}` };
-    }
-    result = await run("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", ts,
-      "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "-f", "mp4", partial
-    ]);
-    try { fs.rmSync(ts, { force: true }); } catch {}
+      ...(progress ? ["-progress", "pipe:1"] : []),
+      "-map", "0:v:0", "-map", "0:a?",
+      ...(accurate ? [
+        ...videoEncoderArgs({ codec }), "-pix_fmt", "yuv420p", "-c:a", "aac", "-af", "aresample=async=1"
+      ] : ["-c", "copy", "-bsf:a", "aac_adtstoasc"]),
+      "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", partial
+    ], { onStdoutLine: progress, timeoutMs });
+    const encodeRange = async ({ encoder } = {}) => {
+      const result = await encode(encoder);
+      cancellation.signal.throwIfAborted();
+      return { ok: result.code === 0, error: result.stderr || `FFmpeg exited with code ${result.code}.` };
+    };
+    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal }, encodeRange)
+      : await encodeRange();
+    if (!result.ok) throw new Error(result.error);
+    await validateVideo(partial, { duration: accurate ? duration : undefined, signal: cancellation.signal });
+    cancellation.signal.throwIfAborted();
+    const { size: bytes } = fs.statSync(partial);
+    fs.renameSync(partial, target);
+    return { ok: true, path: target, bytes };
+  } catch (error) {
+    cancellation.signal.throwIfAborted();
+    return { ok: false, error: error.message };
+  } finally {
+    removeTemporary(partial);
+    if (temporary.has(ts)) removeTemporary(ts);
   }
-  let size = 0;
-  try { size = fs.statSync(partial).size; } catch {}
-  if (result.code !== 0 || size <= 0) {
-    try { fs.rmSync(partial, { force: true }); } catch {}
-    return { ok: false, error: result.stderr || `FFmpeg exited with code ${result.code}` };
-  }
-  fs.renameSync(partial, target);
-  return { ok: true, path: target, bytes: size };
 }
 
 // Decides once per run which overlays can be burned in, and warns once about
@@ -296,6 +344,7 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, inpu
     emit("error", { message: error.message });
     return none;
   }
+  temporary.add(dir);
   const filters = [];
   if (plan.hook) {
     try {
@@ -332,7 +381,7 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, inpu
   }
   return {
     filters,
-    cleanup() { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+    cleanup() { removeTemporary(dir); }
   };
 }
 
@@ -347,6 +396,7 @@ async function main() {
   if (major < 22) return fatal(`Node 22 or newer is required (found ${process.versions.node}).`);
   const needsVideo = !options.scanOnly;
   if (!have("ffmpeg", ["-version"]) && needsVideo) return fatal("Missing ffmpeg. Install it with: brew install ffmpeg");
+  if (!have("ffprobe", ["-version"]) && needsVideo) return fatal("Missing FFprobe. Install the full FFmpeg package.");
   if (!have("streamlink", ["--version"]) && needsVideo) return fatal("Missing streamlink. Install it with: brew install streamlink");
 
   const configResult = readConfig();
@@ -356,7 +406,7 @@ async function main() {
 
   let info;
   try {
-    info = await fetchVodInfo(parsed.id);
+    info = await fetchVodInfo(parsed.id, { signal: cancellation.signal });
   } catch (error) {
     return fatal(error.message);
   }
@@ -366,6 +416,9 @@ async function main() {
   const start = Math.max(0, options.start ?? parsed.startAt ?? 0);
   // (feedback session starts below, once the range is known)
   const end = Math.min(info.lengthSeconds || Infinity, options.end ?? Infinity);
+  if (options.clipRange && (options.scanOnly || options.full || options.start === null || options.end === null)) {
+    return fatal("Use --clip-range with explicit --start and --end times to export one clip.");
+  }
   if (!(end > start)) return fatal("The end time must be after the start time and inside the VOD.");
   if (!options.scanOnly) {
     feedbackSession = feedback.startSession({
@@ -412,37 +465,49 @@ async function main() {
 
   // Up to 10 minutes of chat before the start only warm up the detector's baseline.
   const chatStart = Math.max(0, start - 600);
-  emit("vod-chat-progress", { fraction: 0, comments: 0 });
-  let lastSent = 0;
-  let comments;
-  try {
-    comments = await fetchChat(info.id, {
-      start: chatStart,
-      end: Number.isFinite(end) ? end : start + 86400,
-      onProgress: ({ fraction, comments: count }) => {
-        if (Date.now() - lastSent < 500) return;
-        lastSent = Date.now();
-        emit("vod-chat-progress", { fraction: round(fraction), comments: count });
-      }
-    });
-  } catch (error) {
-    return fatal(`Could not download chat: ${error.message}`);
-  }
-  const chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
-  fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, comments }, null, 0));
-  emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
+  let comments = [];
+  let chatFile;
+  let emoteNames = [];
+  let scan;
+  if (options.clipRange) {
+    scan = { moments: [{ at: start, reason: "Selected VOD range", topEmotes: [] }] };
+  } else {
+    emit("vod-chat-progress", { fraction: 0, comments: 0 });
+    let lastSent = 0;
+    let incomplete = false;
+    try {
+      comments = await fetchChat(info.id, {
+        start: chatStart,
+        signal: cancellation.signal,
+        onDensePage: () => { incomplete = true; },
+        end: Number.isFinite(end) ? end : start + 86400,
+        onProgress: ({ fraction, comments: count }) => {
+          if (Date.now() - lastSent < 500) return;
+          lastSent = Date.now();
+          emit("vod-chat-progress", { fraction: round(fraction), comments: count });
+        }
+      });
+    } catch (error) {
+      return fatal(`Could not download chat: ${error.message}`);
+    }
+    if (incomplete) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
+    fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, comments }, null, 0));
+    emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
 
-  const emoteNames = await fetchEmoteNames(info.channelId).catch(() => []);
-  const scan = scanChat(comments, {
-    emotes: emoteNames,
-    start: chatStart,
-    reportFrom: start,
-    end,
-    limit: options.top,
-    minGapSec: options.gap,
-    settings: Number.isFinite(options.sensitivity) ? { sensitivity: options.sensitivity } : {}
-  });
-  emit("vod-moments", { total: scan.total, strong: scan.strong, moments: scan.moments, activity: scan.activity, windowSec: scan.windowSec });
+    emoteNames = await fetchEmoteNames(info.channelId).catch(() => []);
+    scan = scanChat(comments, {
+      emotes: emoteNames,
+      start: chatStart,
+      reportFrom: start,
+      end,
+      limit: options.top,
+      minGapSec: options.gap,
+      settings: Number.isFinite(options.sensitivity) ? { sensitivity: options.sensitivity } : {}
+    });
+    emit("vod-moments", { total: scan.total, strong: scan.strong, moments: scan.moments, activity: scan.activity, windowSec: scan.windowSec });
+
+  }
 
   if (options.scanOnly) {
     emit("vod-done", { saved: 0, folder: vodFolder, chat: chatFile });
@@ -453,12 +518,14 @@ async function main() {
   const overlayPlan = await planOverlays(options, reframeConfig);
   let saved = 0;
   for (const moment of scan.moments) {
-    const clipStart = Math.max(start, moment.at - options.pre);
-    const clipEnd = Math.min(end, moment.at + options.post);
-    const base = `${channel}-vod${info.id}-${clipStamp(moment.at)}-auto`;
+    const { start: clipStart, end: clipEnd } = options.clipRange ? { start, end }
+      : highlightBounds({ first: moment.reactionStart, last: moment.reactionEnd, from: start, to: end,
+        pre: options.pre, post: Math.max(4, options.post) });
+    const base = `${channel}-vod${info.id}-${clipStamp(moment.at)}-${options.clipRange ? "range" : "auto"}`;
     const rawTarget = uniquePath(folder, `${base}.mp4`);
     emit("clip-requested", { reason: moment.reason, trigger: "vod", at: moment.at });
-    const cut = await downloadRange({ vodUrl, playlist, start: clipStart, duration: clipEnd - clipStart, target: rawTarget });
+    if (!EVENTS) console.log(`Exporting ${formatTimestamp(clipStart)}–${formatTimestamp(clipEnd)}…`);
+    const cut = await downloadRange({ vodUrl, playlist, start: clipStart, duration: clipEnd - clipStart, target: rawTarget, accurate: true });
     if (!cut.ok) {
       emit("clip-failed", { at: moment.at, reason: moment.reason, error: cut.error });
       continue;
@@ -471,7 +538,7 @@ async function main() {
       createdAt: new Date().toISOString(),
       source: "vod",
       vod: { id: info.id, url: `${vodUrl}?t=${clipStamp(clipStart)}`, title: info.title, createdAt: info.createdAt },
-      vodOffsetSec: round(moment.at),
+      vodOffsetSec: round(moment.actionAt ?? moment.at),
       trigger: "vod",
       reason: moment.reason,
       durationSec: round(clipEnd - clipStart),
@@ -497,12 +564,14 @@ async function main() {
         index: saved + 1, metadata
       });
       // Free plan: after the weekly allowance, clips carry a watermark.
+      cancellation.signal.throwIfAborted();
       const tier = freeTier.status({ dir: jobStore.stateDir });
       const watermark = tier.watermark ? freeTier.prepareWatermark() : null;
       if (tier.watermark && !watermark) emit("error", { message: "Could not prepare the free-plan watermark. Saving this clip without it." });
       const reframeOptions = {
         input: rawTarget,
         output: verticalTarget,
+        signal: cancellation.signal,
         watermark,
         width: reframeConfig.width,
         height: reframeConfig.height,
@@ -518,6 +587,7 @@ async function main() {
         gameplay: reframeConfig.gameplay,
         priority: reframeConfig.priority
       };
+      temporary.add(verticalTarget + ".partial");
       let reframe = await reframeClip({ ...reframeOptions, extraFilters: extras.filters, ffmpegPath: extras.filters.length ? overlayPlan.ffmpeg : "ffmpeg" });
       if (!reframe.ok && extras.filters.length) {
         emit("error", { message: `Could not burn in the overlay (${reframe.error.split("\n").pop()}). Saving the clip without it.` });
@@ -526,6 +596,8 @@ async function main() {
         reframe = await reframeClip(reframeOptions);
       }
       extras.cleanup();
+      removeTemporary(verticalTarget + ".partial");
+      cancellation.signal.throwIfAborted();
       if (reframe.ok) {
         primary = verticalTarget;
         metadata.reframed = true;
@@ -597,7 +669,7 @@ async function main() {
 
   endFeedbackSession({ moments: scan.moments.length });
   emit("vod-done", { saved, total: scan.moments.length, folder, chat: chatFile });
-  shutdown(0);
+  shutdown(scan.moments.length && !saved ? 1 : 0);
 }
 
 if (require.main === module) {

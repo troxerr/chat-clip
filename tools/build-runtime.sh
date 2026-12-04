@@ -23,7 +23,7 @@ PYTHON_BIN="${PYTHON:-python3.12}"
 mkdir -p "$BUILD/logs"
 cd "$BUILD"
 
-if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || "${FORCE:-0}" == "1" ]]; then
+if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || ! -x "$BUILD/ffmpeg-install/bin/ffprobe" || "${FORCE:-0}" == "1" ]]; then
   if [[ ! -f "$BUILD/ffmpeg.tar.xz" || "${FORCE:-0}" == "1" ]]; then
     echo "Downloading FFmpeg $FFMPEG_VERSION…"
     curl -L --fail --max-time 180 -o "$BUILD/ffmpeg.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
@@ -79,6 +79,7 @@ fi
 "$BUILD/ffmpeg-install/bin/ffmpeg" -version >/dev/null
 
 FFMPEG_BIN="$BUILD/ffmpeg-install/bin/ffmpeg" \
+FFPROBE_BIN="$BUILD/ffmpeg-install/bin/ffprobe" \
 STREAMLINK_BIN="$BUILD/streamlink-dist/streamlink" \
 "$ROOT/tools/prepare-runtime.sh"
 

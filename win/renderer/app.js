@@ -324,6 +324,7 @@
       try { await hd.settings.set({ exportLayout: ui.layout.value }); } finally { await refresh(); }
     }) },
       el("option", { value: "blur", text: "Full frame over blur" }),
+      el("option", { value: "crop", text: "Fill vertical frame (center crop)" }),
       el("option", { value: "split", text: "Gameplay and facecam" }));
     ui.folder = el("dd");
     ui.about = el("dl", { class: "kv" });
