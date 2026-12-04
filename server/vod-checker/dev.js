@@ -5,7 +5,8 @@ const handleVod = require('../../api/vod');
 
 const site = resolve(__dirname, '../../site');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg' };
+  '.css': 'text/css; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 createServer(async (req, res) => {
   try {
@@ -25,16 +26,17 @@ createServer(async (req, res) => {
       await handleVod(req, res);
       return;
     }
-    if (url.pathname === '/vod-checker') {
-      res.writeHead(308, { Location: '/vod-checker/' + url.search }).end();
-      return;
-    }
     const file = resolve(site, '.' + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : ''));
     if (!file.startsWith(site + sep)) {
       res.writeHead(404).end();
       return;
     }
-    const body = await readFile(join(file));
+    if (!url.pathname.endsWith('/') && !extname(file)) {
+      await readFile(join(file, 'index.html'));
+      res.writeHead(308, { Location: url.pathname + '/' + url.search }).end();
+      return;
+    }
+    const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' }).end(body);
   } catch {
     res.writeHead(404).end();

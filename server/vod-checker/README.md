@@ -7,7 +7,7 @@ download page for conversion links.
 ## Local preview
 
 Run `node server/vod-checker/dev.js` with Node 22+ and open
-`http://localhost:8080/vod-checker/`. The two built-in samples work offline and
+`http://localhost:8080/vod-checker/`. The three built-in samples work offline and
 represent simulated chat activity. Live scans require Twitch connectivity.
 Development uses a JSON file in the OS temp directory by default. Set
 `VOD_CACHE_FILE` to choose a different backing file for a single server process.

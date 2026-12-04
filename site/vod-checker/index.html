@@ -17,17 +17,66 @@
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="./checker.css">
-  <script type="module" src="./checker.js"></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css">
+  <script type="module" src="/vod-checker/checker.js"></script>
+  <script src="/analytics.js" defer></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Free Twitch VOD Spike Finder",
+  "url": "https://clipspike.com/vod-checker/",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Web browser",
+  "image": "https://clipspike.com/clipspike-x-card.jpg",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which Twitch VODs can I scan?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Paste a public Twitch VOD URL or numeric ID. The free checker supports replays up to five hours long when public chat replay is available."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I share a VOD scan?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Copy the top timestamps for Discord or Reddit, or share the result URL. Saved scans are available for seven days."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do I need a Twitch account?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. The checker is free and needs no login. You can start up to two new scans per day per IP address. Samples and saved scans are still available after you reach the limit."
+      }
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="checker-nav">
     <a href="/" class="checker-brand"><img src="/icon.png" alt="" width="32" height="32"> ClipSpike</a>
-    <a href="/windows.html">Download ClipSpike</a>
+    <a href="/windows.html" data-funnel="vod_nav_download">Download ClipSpike</a>
   </header>
   <main class="checker">
     <section class="checker-intro" aria-labelledby="finder">
-      <h1 id="finder">Twitch VOD Spike Finder</h1>
+      <h1 id="finder">Free Twitch VOD Spike Finder</h1>
       <p>Find the moments chat went wild. Paste a Twitch VOD to see its biggest chat spikes and jump straight to the highlights.</p>
       <form id="scan">
         <label for="vod">Twitch VOD link or ID</label>
@@ -35,14 +84,18 @@
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
-        <small id="limits">Free · No login · Up to 5 hours per VOD</small>
+        <small id="limits">Free · No login · Up to 5 hours per VOD · 2 new scans per day</small>
       </form>
       <div class="checker-samples">
         <span>Try a Sample VOD</span>
         <button type="button" data-sample="ranked">Ranked match</button>
         <button type="button" data-sample="speedrun">Speedrun</button>
+        <button type="button" data-sample="tournament">Tournament final</button>
       </div>
-      <p id="status" role="status" aria-live="polite"></p>
+      <div class="checker-scan-status">
+        <p id="status" role="status" aria-live="polite"></p>
+        <button id="cancel" type="button" hidden>Cancel scan</button>
+      </div>
       <noscript>Enable JavaScript to scan Twitch VODs and view samples.</noscript>
     </section>
     <section id="results" hidden aria-labelledby="vod-title">
@@ -54,19 +107,32 @@
       </div>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
-        <button id="copy" type="button">Copy Top 3 Timestamps</button>
+        <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
       </div>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
+      <p class="fine">Share the page URL to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>
         <div class="checker-offer">
           <h2 id="upgrade-title"></h2>
           <p>Unlock all spikes + 1-click 9:16 auto-clipping in ClipSpike.</p>
-          <a class="checker-primary" href="/windows.html">Get ClipSpike</a>
+          <a class="checker-primary" href="#full-vod-workflow" data-funnel="vod_unlock">See VOD clipping options</a>
         </div>
       </section>
     </section>
+    <section class="checker-panel checker-info" id="full-vod-workflow" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">Clip from a replay or capture live</h2>
+      <p>For existing Twitch replays, the ClipSpike command-line scanner can find more peaks and batch export vertical clips. <a href="https://github.com/troxerr/chat-clip/blob/main/vod.cjs" data-funnel="vod_cli">Open the VOD scanner and usage instructions</a>.</p>
+      <p>For new streams, ClipSpike for Windows captures 9:16 clips when live Twitch chat spikes. <a href="/windows.html" data-funnel="vod_workflow_download">Download the free Windows trial</a>.</p>
+    </section>
+    <section class="checker-panel checker-info" aria-labelledby="faq-title">
+      <h2 id="faq-title">Frequently asked questions</h2>
+      <details><summary>Which Twitch VODs can I scan?</summary><p>Paste a public Twitch VOD URL or numeric ID. The free checker supports replays up to five hours long when public chat replay is available.</p></details>
+      <details><summary>Can I share a VOD scan?</summary><p>Yes. Copy the top timestamps for Discord or Reddit, or share the result URL. Saved scans are available for seven days.</p></details>
+      <details><summary>Do I need a Twitch account?</summary><p>No. The checker is free and needs no login. You can start up to two new scans per day per IP address. Samples and saved scans are still available after you reach the limit.</p></details>
+    </section>
   </main>
+  <footer><div class="wrap"><span>© 2026 ClipSpike</span><nav aria-label="Legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav></div></footer>
 </body>
 </html>

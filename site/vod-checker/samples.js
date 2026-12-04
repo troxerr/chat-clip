@@ -21,5 +21,9 @@ export const samples = {
   ]),
   speedrun: sample('Speedrun', [[163, 171], [85, 120], [22, 98], [140, 74], [64, 54]], [
     ['WORLD RECORD', 'POG', 'GG'], ['NO WAY', 'SAVE', 'CLEAN'], ['RESET', 'LULW', 'WILD']
+  ]),
+  tournament: sample('Tournament final', [[149, 204], [102, 147], [57, 125], [24, 81], [41, 68],
+    [74, 93], [88, 58], [118, 77], [132, 70], [169, 82]], [
+    ['CHAMPIONS', 'GG', 'POG'], ['CLUTCH', 'NO WAY', 'CLIP IT'], ['OVERTIME', 'LET’S GO', 'HYPE']
   ])
 };

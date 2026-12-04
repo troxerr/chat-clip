@@ -32,8 +32,8 @@ function createHandler({ getStore = createStore, scanVod = scan } = {}) {
     try {
       const url = new URL(req.url, 'http://localhost');
       const value = req.method === 'GET' ? url.searchParams.get('v') : req.body?.vod;
-      const id = typeof value === 'string' && value.length <= 256 ? parseVodUrl(value)?.id : null;
-      if (!id || id.length > 18) return send(400, { error: 'Enter a Twitch VOD URL or numeric VOD ID.' });
+      const id = typeof value === 'string' && value.length <= 256 ? parseVodUrl(value)?.id.replace(/^0+/, '') : null;
+      if (!id || id.length < 5 || id.length > 18) return send(400, { error: 'Enter a Twitch VOD URL or numeric VOD ID.' });
 
       const store = getStore();
       const cached = await store.get(id);
