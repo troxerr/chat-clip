@@ -6,7 +6,7 @@ const input = select('vod');
 const results = select('results');
 const canvas = select('timeline');
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
-  ? 'http://localhost:8787' : 'https://clipspike-vod-api.vercel.app');
+  ? 'http://localhost:8787' : 'https://api.clipspike.com');
 let active;
 let pending;
 
