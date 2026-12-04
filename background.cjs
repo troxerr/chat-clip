@@ -1090,7 +1090,8 @@ async function tick() {
       maybeExport(true).catch(error => emit("error", { message: `Exporter: ${error.message}` }));
     }
 
-    if (smokeChat && !smokeSpikeSent && mediaTime >= settings.preRollSec && paceHistory.length >= settings.warmupWindows) {
+    const smokeStart = settings.preRollSec + 8 + settings.sampleMs / 1000;
+    if (smokeChat && !smokeSpikeSent && mediaTime >= smokeStart && paceHistory.length >= settings.warmupWindows) {
       smokeSpikeSent = true;
       for (let i = 0; i < 12; i += 1) {
         handleChatLine(`:smoke_user${i}!user@localhost PRIVMSG #${channel} :Pog that was insane`);
