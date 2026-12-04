@@ -42,3 +42,5 @@
 .checker [hidden] { display: none; }
 .checker-info { margin-top: 2rem; }
 #copy-status textarea { display: block; width: 100%; min-height: 9rem; font: inherit; }
+
+.checker-result-actions { display: flex; flex-wrap: wrap; gap: .65rem; }

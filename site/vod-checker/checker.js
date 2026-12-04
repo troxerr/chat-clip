@@ -93,9 +93,20 @@ function draw() {
 
 function updateUrl(key, value) {
   const url = new URL(location.href);
-  url.search = '';
+  const campaign = [...url.searchParams].filter(([name]) => name.startsWith('utm_'));
+  url.search = new URLSearchParams(campaign);
   if (value) url.searchParams.set(key, value);
   if (url.href !== location.href) history.pushState(null, '', url);
+}
+
+function resultLink(data) {
+  const url = new URL('/vod-checker/', location.origin);
+  if (data.vodId) url.searchParams.set('v', data.vodId);
+  else url.searchParams.set('sample', new URLSearchParams(location.search).get('sample'));
+  url.searchParams.set('utm_source', 'clipspike_share');
+  url.searchParams.set('utm_medium', 'referral');
+  url.searchParams.set('utm_campaign', 'vod_checker');
+  return url.href;
 }
 
 function paceLabel(spike) {
@@ -109,8 +120,9 @@ async function copyText(data, text, success) {
   try {
     await navigator.clipboard.writeText(text);
     if (active === data) status.textContent = success;
+    return true;
   } catch {
-    if (active !== data) return;
+    if (active !== data) return false;
     const fallback = element('textarea', '');
     fallback.value = text;
     fallback.readOnly = true;
@@ -118,6 +130,7 @@ async function copyText(data, text, success) {
     status.textContent = 'Select and copy this text.';
     status.append(fallback);
     fallback.select();
+    return false;
   }
 }
 
@@ -204,6 +217,7 @@ async function load(value, fresh) {
     if (fresh) updateUrl('v', data.vodId);
     showStatus('');
     render(data, fresh);
+    if (fresh) track('vod_scan_success');
   } catch (error) {
     if (pending === controller) showStatus(error.name === 'TimeoutError'
       ? 'The scan timed out. Try again later.' : 'Could not reach the spike finder. Try again later.', true);
@@ -240,8 +254,16 @@ select('copy').addEventListener('click', () => {
   track('vod_copy_timestamps_click', { source: data.vodId ? 'scan' : 'sample' });
   const lines = data.spikes.map((spike, index) =>
     `${index + 1}. ${timestamp(spike.seconds)} · ${paceLabel(spike)}${data.vodId ? ` · ${twitchLink(data.vodId, spike.seconds)}` : ''}`);
-  const text = [data.title, ...lines, data.vodId ? location.href : 'Illustrative sample', '', 'Found with clipspike.com/vod-checker'].join('\n');
+  const text = [data.vodId ? data.title : `${data.title} (illustrative sample)`, ...lines, resultLink(data), '', 'Found with clipspike.com/vod-checker'].join('\n');
   copyText(data, text, 'Timestamps copied.');
+});
+
+select('copy-result').addEventListener('click', async () => {
+  const data = active;
+  if (!data) return;
+  if (await copyText(data, resultLink(data), 'Result link copied.')) {
+    track('vod_result_link_copied', { source: data.vodId ? 'scan' : 'sample' });
+  }
 });
 
 function restore() {
