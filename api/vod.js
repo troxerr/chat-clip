@@ -55,45 +55,51 @@ function createHandler({ getStore = createStore, scanVod = scan } = {}) {
       const remaining = Math.ceil(((day + 1) * 86_400_000 - now) / 1000);
       const visitor = createHash('sha256').update(`${day}:${ip}`).digest('hex');
       const lease = randomUUID();
-      const claim = await store.claim(id, visitor, lease, remaining);
-      if (claim === 'limited') {
-        res.setHeader('Retry-After', remaining);
-        return send(429, { error: 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
-      }
-      if (claim === 'cached') {
-        const result = await store.get(id);
-        if (result) return send(200, publicResult(result));
-      }
-      if (claim !== 'claimed') return send(409, { error: 'This VOD is already being scanned. Try again in a minute.' });
-
-      const cancel = new AbortController();
-      const streamRequested = req.headers.accept === 'application/x-ndjson';
-      let lastUpdate = 0;
-      const onProgress = streamRequested ? progress => {
-        if (cancel.signal.aborted) return;
-        const now = Date.now();
-        if (progress.stage === 'chat' && streaming && now - lastUpdate < 400) return;
-        if (!streaming) {
-          res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-          streaming = true;
+      const work = (async () => {
+        const claim = await store.claim(id, visitor, lease, remaining);
+        if (claim === 'limited') {
+          res.setHeader('Retry-After', remaining);
+          return send(429, { error: 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
         }
-        lastUpdate = now;
-        res.write(JSON.stringify({ progress }) + '\n');
-      } : undefined;
-      const onClose = () => cancel.abort();
-      res.once('close', onClose);
-      req.once('error', onClose);
-      if (req.aborted || res.destroyed) onClose();
-      let result;
-      try {
-        cancel.signal.throwIfAborted();
-        result = await scanVod(id, { signal: cancel.signal, onProgress });
-      } finally {
-        res.off('close', onClose);
-        req.off('error', onClose);
-        await store.finish(id, lease, result);
-      }
-      if (!res.destroyed) return send(200, publicResult(result));
+        if (claim === 'cached') {
+          const result = await store.get(id);
+          if (result) return send(200, publicResult(result));
+        }
+        if (claim !== 'claimed') return send(409, { error: 'This VOD is already being scanned. Try again in a minute.' });
+
+        const cancel = new AbortController();
+        const streamRequested = req.headers.accept === 'application/x-ndjson';
+        let lastUpdate = 0;
+        const onProgress = streamRequested ? progress => {
+          if (cancel.signal.aborted) return;
+          const now = Date.now();
+          if (progress.stage === 'chat' && streaming && now - lastUpdate < 400) return;
+          if (!streaming) {
+            res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+            streaming = true;
+          }
+          lastUpdate = now;
+          res.write(JSON.stringify({ progress }) + '\n');
+        } : undefined;
+        const onClose = () => cancel.abort();
+        res.once('close', onClose);
+        req.once('error', onClose);
+        if (req.aborted || res.destroyed) onClose();
+        let result;
+        try {
+          cancel.signal.throwIfAborted();
+          result = await scanVod(id, { signal: cancel.signal, onProgress });
+        } finally {
+          res.off('close', onClose);
+          req.off('error', onClose);
+          await store.finish(id, lease, result);
+        }
+        if (!res.destroyed) return send(200, publicResult(result));
+      })();
+      // Enqueue before awaiting the Redis claim so a disconnect cannot cut off
+      // the asynchronous lease release, including a disconnect during claim.
+      if (process.env.VERCEL) require('@vercel/functions').waitUntil(work.catch(() => {}));
+      return await work;
     } catch (error) {
       if (res.destroyed) return;
       if (error instanceof ScanError) return send(error.status, { error: error.message });
