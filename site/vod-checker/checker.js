@@ -1,4 +1,4 @@
-import { samples } from './samples.js';
+import { samples } from './samples.js?v=2';
 
 const select = id => document.getElementById(id);
 const form = select('scan');
