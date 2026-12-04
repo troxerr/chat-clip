@@ -30,7 +30,7 @@ async function loadHighlight() {
   play.setAttribute('aria-label', 'Play clip: ' + clip.title);
   const poster = document.createElement('img');
   poster.src = clip.thumbnailUrl;
-  poster.alt = '';
+  poster.alt = `Thumbnail for ${clip.streamer}’s Twitch clip: ${clip.title}`;
   const label = document.createElement('span');
   label.className = 'featured-play-label';
   label.textContent = 'Play clip';

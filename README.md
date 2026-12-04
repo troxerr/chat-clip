@@ -1,5 +1,7 @@
 # ClipSpike
 
+Visit the [ClipSpike website](https://clipspike.com/) or try the free [Twitch VOD Checker](https://clipspike.com/vod-checker/) to find chat spikes and copy highlight timestamps from a public Twitch replay.
+
 Kick live automatic highlights are being integrated. See [Kick setup and live
 validation status](docs/KICK.md) before using the separate Kick-enabled build. Kick capture needs Google Chrome or Chromium installed.
 
