@@ -17,7 +17,7 @@ Development uses a JSON file in the OS temp directory by default. Set
 1. Connect the repository root to a Vercel project using the Other framework preset.
 2. Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to the Vercel project.
    Existing `KV_REST_API_URL` and `KV_REST_API_TOKEN` credentials also work.
-3. Deploy the API to `https://clipspike-vod-api.vercel.app` and verify a live scan.
+3. Deploy the API to `https://api.clipspike.com` and verify a live scan.
 4. Publish the GitHub Pages site, then open the shared result from a fresh browser
    session and confirm it loads from the cache.
 
