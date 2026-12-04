@@ -4,7 +4,7 @@ import { trackFollowCohort } from '../monetization/analytics'
 import { useConsent } from '../monetization/consent'
 import { useFollowStore } from '../store/useFollowStore'
 import { useClipStore } from '../store/useClipStore'
-import { ErrorBanner, UpdatedAt } from './DataStatus'
+import { ErrorBanner, StaleDataWarning, UpdatedAt } from './DataStatus'
 import LiveNotifier from './LiveNotifier'
 import StreamerStatus from './StreamerStatus'
 import SponsorSlot from '../monetization/SponsorSlot'
@@ -77,6 +77,7 @@ export default function Layout() {
             <Link to="/pro">ClipSpike Pro</Link>
           </nav>
           <ErrorBanner />
+          <StaleDataWarning />
           <UpdatedAt />
           <Outlet />
         </div>

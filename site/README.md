@@ -12,7 +12,7 @@ Static marketing site for the ClipSpike apps (macOS and Windows). There is no bu
 
 ## Deploy with GitHub Pages
 
-`.github/workflows/pages.yml` publishes to GitHub Pages on a push to `main` that changes `site/`, `web/`, `config/` or the workflow itself. It also runs on a 5-minute schedule to refresh Twitch data. A failed scheduled refresh leaves the deployed site intact. Push and manual builds can reuse the previously published Twitch snapshot with its original timestamps. The deployed site is `site/` plus the web dashboard (`web/`, built into `/app`). Enable Pages in the repository settings (Source: GitHub Actions) and set the custom domain there.
+`.github/workflows/pages.yml` publishes to GitHub Pages on a push to `main` that changes `site/`, `web/`, `config/` or the workflow itself. It also runs twice an hour to refresh Twitch data. A failed scheduled refresh leaves the deployed site intact. Push and manual builds can reuse the previously published Twitch snapshot with its original timestamps. The deployed site is `site/` plus the web dashboard (`web/`, built into `/app`). Enable Pages in the repository settings (Source: GitHub Actions) and set the custom domain there.
 
 ## Preview
 

@@ -1,4 +1,4 @@
-import { timeAgo } from '../lib/time'
+import { isClipDataStale, timeAgo } from '../lib/time'
 import { useClipStore } from '../store/useClipStore'
 import { useTwitchStatus } from '../store/useTwitchStatus'
 
@@ -10,6 +10,16 @@ export function UpdatedAt() {
     <span className="meta updated">
       Last updated <time dateTime={generatedAt!}>{ago}</time>
     </span>
+  )
+}
+
+export function StaleDataWarning() {
+  const { generatedAt, now } = useTwitchStatus()
+  if (!isClipDataStale(generatedAt, now)) return null
+  return (
+    <div className="stale-banner" role="status">
+      Clip data is stale. The last refresh was more than 2 hours ago.
+    </div>
   )
 }
 
