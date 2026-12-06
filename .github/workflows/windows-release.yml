@@ -99,7 +99,7 @@ jobs:
           if ($bad) { exit 1 }
 
       - name: Install and verify both VOD muting modes on Windows
-        if: inputs.vod_smoke || github.ref_name == 'win-v0.1.8'
+        if: inputs.vod_smoke || github.ref_name == 'win-v0.1.9'
         timeout-minutes: 12
         shell: pwsh
         run: |
@@ -118,7 +118,7 @@ jobs:
           if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw "The installed VOD smoke test failed." }
 
       - uses: actions/upload-artifact@v4
-        if: always() && (inputs.vod_smoke || github.ref_name == 'win-v0.1.8')
+        if: always() && (inputs.vod_smoke || github.ref_name == 'win-v0.1.9')
         with:
           name: ClipSpike-installed-VOD-smoke
           path: |
