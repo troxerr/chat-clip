@@ -90,3 +90,15 @@ test("an unsupported or 'auto' CLIPSPIKE_ENCODER is ignored", () => {
   assert.equal(resolveEncoder({ ffmpegPath: "ff-bad", platform: "win32", spawnImpl, env: { CLIPSPIKE_ENCODER: "not_an_encoder" } }), "h264_nvenc");
   assert.equal(resolveEncoder({ ffmpegPath: "ff-auto", platform: "win32", spawnImpl, env: { CLIPSPIKE_ENCODER: "auto" } }), "h264_nvenc");
 });
+
+
+test("an opted-in local encode retries a timed-out encoder in software", async () => {
+  const { withEncoderFallback } = require("../lib/encoder");
+  const codecs = [];
+  const result = await withEncoderFallback({ encoder: "h264_nvenc", retryTimeout: true }, async ({ encoder }) => {
+    codecs.push(encoder);
+    return codecs.length === 1 ? { ok: false, error: "ffmpeg timed out. Try a shorter range." } : { ok: true };
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(codecs, ["h264_nvenc", process.platform === "win32" ? "libopenh264" : "libx264"]);
+});

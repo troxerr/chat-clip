@@ -257,7 +257,9 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
   });
   const timeoutMs = Math.max(180_000, (duration || 3600) * 2000);
   try {
-    let input = playlist;
+    // On Windows, seek within a bounded local download. Let Streamlink handle
+    // the Twitch playlist so FFmpeg cannot stall seeking the remote archive.
+    let input = accurate && process.platform === "win32" ? null : playlist;
     let seek = start;
     if (!input) {
       temporary.add(ts);
@@ -271,8 +273,8 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
     }
     const encode = codec => run("ffmpeg", [
       "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-fflags", "+genpts",
-      ...(playlist ? ["-rw_timeout", "15000000"] : []),
-      ...(playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
+      ...(input === playlist ? ["-rw_timeout", "15000000"] : []),
+      ...(input === playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
       ...(duration ? ["-t", String(duration)] : []),
       ...(progress ? ["-progress", "pipe:1"] : []),
       "-map", "0:v:0", "-map", "0:a?",
@@ -286,7 +288,7 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
       cancellation.signal.throwIfAborted();
       return { ok: result.code === 0, error: result.stderr || `FFmpeg exited with code ${result.code}.` };
     };
-    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal }, encodeRange)
+    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal, retryTimeout: input !== playlist }, encodeRange)
       : await encodeRange();
     if (!result.ok) throw new Error(result.error);
     await validateVideo(partial, { duration: accurate ? duration : undefined, signal: cancellation.signal });
