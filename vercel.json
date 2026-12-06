@@ -2,6 +2,6 @@
   "framework": null,
   "buildCommand": null,
   "functions": {
-    "api/vod.js": { "maxDuration": 70 }
+    "api/vod.js": { "maxDuration": 70, "supportsCancellation": true }
   }
 }

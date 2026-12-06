@@ -183,9 +183,9 @@ test("scanChat still ranks moments on a loud channel where nothing clears the li
   let n = 0;
   for (let t = 0; t < 1800; t += 0.2) comments.push({ id: `b${n++}`, offset: t, user: `u${n % 400}`, text: "chatting", emotes: [] });
   for (const at of [700, 1300]) {
-    for (let i = 0; i < 10; i += 1) comments.push({ id: `m${n++}`, offset: at + (i % 5), user: `hype${at}-${i}`, text: "KEKW", emotes: ["KEKW"] });
+    for (let i = 0; i < 14; i += 1) comments.push({ id: `m${n++}`, offset: at + (i % 5), user: `hype${at}-${i}`, text: "KEKW", emotes: ["KEKW"] });
   }
-  const result = scanChat(comments, { start: 0, end: 1800, limit: 5 });
+  const result = scanChat(comments, { start: 0, end: 1800, limit: 5, settings: { sensitivity: 2 } });
   assert.equal(result.strong, 0);
   assert.deepEqual(result.moments.map((m) => Math.round(m.at)), [705, 1305]);
   assert.equal(result.moments[0].strong, false);
@@ -211,4 +211,76 @@ test("parseArgs reads the gap, hook and captions flags", () => {
   assert.equal(options.hook, true);
   assert.equal(options.hookText, "HE DID IT");
   assert.equal(options.captions, true);
+});
+
+test("scanChat rejects a noisy spike with too few distinct reactors", () => {
+  const comments = syntheticChat({ length: 600 });
+  for (let i = 0; i < 50; i++) {
+    comments.push({ offset: 400, text: "hi chat", user: "visitor" + i });
+    comments.push({ offset: 400, text: "clip this", user: i % 2 ? "fanA" : "FaNA" });
+    comments.push({ offset: 400, text: "lol", user: "fanB" });
+  }
+  assert.equal(scanChat(comments, { end: 600 }).total, 0);
+});
+
+test("scanChat caps bursts and excludes chatter after the scan interval", () => {
+  const comments = syntheticChat({ length: 600, spikes: [400, 405, 410, 415, 420, 425] });
+  const { moments } = scanChat(comments, { end: 423, minGapSec: 1, mergeSec: 10 });
+  assert.deepEqual(moments.map(m => [m.reactionStart, m.reactionEnd]), [[400, 415], [415, 425]]);
+  assert.equal(scanChat(comments, { end: 420, minGapSec: 1, mergeSec: 10 }).moments.at(-1).reactionEnd, 420);
+});
+
+test("a spoken reaction near the action can open a clip without changing its end", () => {
+  const { findSpokenOpening } = require("../lib/captions.js");
+  const json = { transcription: [
+    { text: "They are dying laughing.", offsets: { from: 300 } },
+    { text: "Oh my gosh, Faxuty's laughing his ass off.", offsets: { from: 12440 } },
+    { text: "They just won!", offsets: { from: 38000 } },
+  ] };
+  assert.equal(findSpokenOpening(json, 15), 12.44);
+  assert.equal(findSpokenOpening(json, 34), null);
+  assert.equal(findSpokenOpening({ transcription: [{ text: "Let's check another stream.", offsets: { from: 12000 } }] }, 15), null);
+});
+
+test("spoken evidence can promote a candidate across the export cutoff", () => {
+  const { selectReviewedMoments } = require("../vod.cjs");
+  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
+  assert.deepEqual(selectReviewedMoments(moments, 2).map(m => m.at), [100, 500]);
+  assert.deepEqual(selectReviewedMoments(moments.map(m => ({ ...m, spokenOpening: null })), 1).map(m => m.at), [100]);
+});
+
+test("confirmed incomplete replay lowers confidence when the local chat baseline is sparse", () => {
+  const comments = Array.from({ length: 20 }, (_, i) => ({ offset: 100, user: "fan" + i, text: "lol" }));
+  const complete = scanChat(comments, { end: 180 });
+  const partial = scanChat(comments, { end: 180, incomplete: true });
+  assert.equal(partial.incomplete, true);
+  assert.equal(partial.moments[0].at, complete.moments[0].at);
+  assert.ok(partial.moments[0].rank < complete.moments[0].rank);
+});
+
+test("auto muting matches whole profanity; manual selection targets a single occurrence", () => {
+  const { isProfane, maskWords, muteIntervals, parseWordSelection } = require("../lib/vod-edit");
+  const words = [
+    { text: "Damn!", start: 0.18, end: 0.35 },
+    { text: "class", start: 0.39, end: 0.58 },
+    { text: "damn", start: 0.8, end: 1.01 }
+  ];
+  assert.deepEqual(words.map(word => isProfane(word.text)), [true, false, true]);
+  assert.equal(parseWordSelection("4", words.length), null);
+  assert.deepEqual([...parseWordSelection("", words.length)], []);
+  const selected = parseWordSelection("3, 3", words.length);
+  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "[muted]"]);
+  assert.deepEqual(muteIntervals(words, selected, 1), [{ start: 0.76, end: 1 }]);
+});
+
+test("VOD titles prefer nearby speech, scrub muted words, and fall back to VOD context", () => {
+  const { clipTitle, titleSlug } = require("../lib/vod-edit");
+  const words = ["We", "won", "the", "damn", "final", "round!"].map((text, index) => ({
+    text, start: index / 3, end: (index + 1) / 3
+  }));
+  const context = { words, selected: new Set([3]), reason: "Selected VOD range", vodTitle: "Ranked / playoffs" };
+  assert.equal(clipTitle({ ...context, actionOffset: 1 }), "We won the final round");
+  assert.equal(titleSlug(clipTitle({ ...context, actionOffset: 90 })), "ranked-playoffs");
+  assert.equal(titleSlug("Win: second round? <ranked>/playoffs."), "win-second-round-ranked-playoffs");
 });
