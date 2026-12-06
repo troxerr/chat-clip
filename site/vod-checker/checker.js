@@ -1,4 +1,4 @@
-import { samples } from './samples.js?v=2';
+import { samples } from './samples.js';
 
 const select = id => document.getElementById(id);
 const form = select('scan');
@@ -7,25 +7,30 @@ const results = select('results');
 const canvas = select('timeline');
 const submit = form.querySelector('[type=submit]');
 const cancel = select('cancel');
+const windowPicker = select('scan-window');
+const windowInput = select('scan-start');
+const windowNote = select('scan-window-note');
+const fiveHours = 5 * 3600;
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
   ? location.origin : 'https://api.clipspike.com');
 const track = (event, props) => window.clipSpikeTrack?.(event, props);
 let active;
 let pending;
+let windowChoice;
 
 function showStatus(message, error = false) {
   select('status').textContent = message;
   select('status').toggleAttribute('data-error', error);
 }
 
-function timestamp(seconds, twitch = false) {
+function timestamp(seconds, twitch = false, forceHours = false) {
   seconds = Math.floor(seconds);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds / 60) % 60;
   const remainder = seconds % 60;
   const pad = value => String(value).padStart(2, '0');
   if (twitch) return `${hours}h${minutes}m${remainder}s`;
-  return hours ? `${hours}:${pad(minutes)}:${pad(remainder)}` : `${minutes}:${pad(remainder)}`;
+  return hours || forceHours ? `${hours}:${pad(minutes)}:${pad(remainder)}` : `${minutes}:${pad(remainder)}`;
 }
 
 function twitchLink(id, seconds) {
@@ -41,7 +46,9 @@ function element(tag, text, className) {
 
 function draw() {
   if (!active || results.hidden) return;
-  const { buckets, spikes, bucketSeconds, duration } = active;
+  const { buckets, spikes, bucketSeconds } = active;
+  const start = active.scanStart ?? 0;
+  const duration = (active.scanEnd ?? active.duration) - start;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
@@ -84,25 +91,27 @@ function draw() {
   ctx.stroke();
   ctx.fillStyle = color('--cyan');
   for (const spike of spikes) {
-    const index = Math.floor((spike.chatSeconds ?? spike.seconds) / bucketSeconds);
+    const index = Math.floor(((spike.chatSeconds ?? spike.seconds) - start) / bucketSeconds);
     ctx.beginPath();
     ctx.arc(x(index), y(buckets[index]), 4.5, 0, 2 * Math.PI);
     ctx.fill();
   }
 }
 
-function updateUrl(key, value) {
+function updateUrl(key, value, start) {
   const url = new URL(location.href);
-  const campaign = [...url.searchParams].filter(([name]) => name.startsWith('utm_'));
-  url.search = new URLSearchParams(campaign);
+  url.search = new URLSearchParams([...url.searchParams].filter(([name]) => name.startsWith('utm_')));
   if (value) url.searchParams.set(key, value);
+  if (start !== undefined) url.searchParams.set('start', start);
   if (url.href !== location.href) history.pushState(null, '', url);
 }
 
 function resultLink(data) {
   const url = new URL('/vod-checker/', location.origin);
-  if (data.vodId) url.searchParams.set('v', data.vodId);
-  else url.searchParams.set('sample', new URLSearchParams(location.search).get('sample'));
+  if (data.vodId) {
+    url.searchParams.set('v', data.vodId);
+    if (data.duration > fiveHours && data.scanStart !== undefined) url.searchParams.set('start', data.scanStart);
+  } else url.searchParams.set('sample', new URLSearchParams(location.search).get('sample'));
   url.searchParams.set('utm_source', 'clipspike_share');
   url.searchParams.set('utm_medium', 'referral');
   url.searchParams.set('utm_campaign', 'vod_checker');
@@ -134,12 +143,68 @@ async function copyText(data, text, success) {
   }
 }
 
+function trimControls(data, spike, index) {
+  const controls = element('fieldset', '', 'checker-trim');
+  controls.append(element('legend', 'Clip range in seconds'));
+  const lower = data.scanStart ?? 0;
+  const upper = data.scanEnd ?? data.duration;
+  const endpoints = [
+    ['Start', Math.floor(spike.start ?? Math.max(lower, spike.seconds - 20))],
+    ['End', Math.ceil(spike.end ?? Math.min(upper, spike.seconds + 15))]
+  ];
+  const inputs = endpoints.map(([name, value]) => {
+    const label = element('label', name);
+    const field = document.createElement('input');
+    field.type = 'number';
+    field.min = String(lower);
+    field.max = String(upper);
+    field.step = '1';
+    field.required = true;
+    field.value = value;
+    label.append(field);
+    controls.append(label);
+    return field;
+  });
+  const muteLabel = element('label', 'Mute spoken words');
+  const mute = element('select');
+  for (const [value, label] of [['off', 'Off'], ['auto', 'Automatic (English profanity)'], ['manual', 'Manual (choose in terminal)']]) {
+    const option = element('option', label);
+    option.value = value;
+    mute.append(option);
+  }
+  muteLabel.append(mute);
+  controls.append(muteLabel);
+  const copy = element('button', 'Copy export command');
+  copy.type = 'button';
+  copy.setAttribute('aria-label', `Copy export command for spike ${index + 1}`);
+  const note = element('small', '');
+  function updateRange() {
+    const [start, end] = inputs.map(field => field.valueAsNumber);
+    const valid = inputs.every(field => field.validity.valid) && end > start;
+    copy.disabled = !valid;
+    note.textContent = valid ? `${timestamp(start)}–${timestamp(end)} · ${end - start}s` : 'Enter a valid start and end inside the replay.';
+  }
+  inputs.forEach(field => field.addEventListener('input', updateRange));
+  updateRange();
+  copy.addEventListener('click', () => {
+    const [start, end] = inputs.map(field => field.valueAsNumber);
+    track('vod_clip_command_copy');
+    copyText(data, `npm run vod -- https://www.twitch.tv/videos/${data.vodId} --clip-range --start ${start} --end ${end}${mute.value === 'off' ? '' : ` --mute ${mute.value}`}`,
+      `Export command for spike ${index + 1} copied.`);
+  });
+  controls.append(note, copy);
+  return controls;
+}
+
 function render(data, moveFocus) {
   active = data;
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
-  select('duration').textContent = timestamp(data.duration);
+  select('coverage').hidden = !data.incomplete;
+  select('coverage').textContent = data.incomplete ? 'Twitch capped some dense chat pages. Spike counts may be incomplete.' : '';
+  select('axis-start').textContent = timestamp(data.scanStart ?? 0);
+  select('duration').textContent = timestamp(data.scanEnd ?? data.duration);
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
   select('spikes').replaceChildren(...data.spikes.map((spike, index) => {
@@ -157,15 +222,18 @@ function render(data, moveFocus) {
     if (!spike.keywords.length) words.textContent = 'No repeated terms';
     card.append(element('p', `Spike #${index + 1}`), time,
       element('p', paceLabel(spike), 'checker-badge'), words);
-    const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
-    cut.href = '/windows.html';
-    cut.dataset.funnel = 'vod_spike_auto_cut';
-    card.append(cut);
+    if (data.vodId) card.append(trimControls(data, spike, index));
+    else {
+      const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
+      cut.href = '/windows.html';
+      cut.dataset.funnel = 'vod_spike_auto_cut';
+      card.append(cut);
+    }
     return card;
   }));
   if (!data.spikes.length) select('spikes').append(element('p', 'No distinct chat surges stood out in this replay.'));
   select('upgrade').hidden = data.totalSpikes <= 3;
-  select('upgrade-title').textContent = `Found ${data.totalSpikes} total spikes in this VOD.`;
+  select('upgrade-title').textContent = `Found ${data.totalSpikes} total spikes in this scan.`;
   select('locked').replaceChildren(...Array.from({ length: Math.max(0, Math.min(10, data.totalSpikes) - 3) }, (_, index) =>
     element('div', `Spike #${index + 4} · Locked`, 'checker-card')));
   results.hidden = false;
@@ -179,7 +247,45 @@ function setPending(controller) {
   cancel.hidden = !controller;
 }
 
+function clearWindow() {
+  windowChoice = undefined;
+  windowPicker.hidden = true;
+  windowPicker.disabled = true;
+  windowInput.setCustomValidity('');
+}
+
+function readWindowStart() {
+  const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(windowInput.value.trim());
+  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : NaN;
+}
+
+function updateWindow() {
+  if (!windowChoice) return;
+  const start = readWindowStart();
+  const valid = Number.isSafeInteger(start) && start <= windowChoice.maxStart;
+  const limit = 'Latest start is ' + timestamp(windowChoice.maxStart, false, true) + '.';
+  windowInput.setCustomValidity(valid ? '' : 'Enter a start time in H:MM:SS. ' + limit);
+  windowNote.textContent = valid
+    ? `Scanning ${timestamp(start)}–${timestamp(start + fiveHours)} of ${timestamp(windowChoice.duration)}. ${limit}`
+    : limit;
+}
+
+function showWindow(duration, start) {
+  windowChoice = { duration, maxStart: duration - fiveHours };
+  windowPicker.hidden = false;
+  windowPicker.disabled = false;
+  windowInput.value = timestamp(start, false, true);
+  updateWindow();
+}
+
+windowInput.addEventListener('input', updateWindow);
+input.addEventListener('input', () => {
+  if (pending) reset();
+  else clearWindow();
+});
+
 function reset() {
+  clearWindow();
   pending?.abort();
   setPending(undefined);
   results.hidden = true;
@@ -194,30 +300,68 @@ cancel.addEventListener('click', () => {
   submit.focus();
 });
 
-async function load(value, fresh) {
+async function readScan(response, controller) {
+  if (!response.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+    return { ok: response.ok, data: await response.json() };
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pendingLine = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('The scan ended before returning a result.');
+      pendingLine += value;
+      const lines = pendingLine.split('\n');
+      pendingLine = lines.pop();
+      for (const line of lines) {
+        const { progress, status, ...data } = JSON.parse(line);
+        if (!progress) return { ok: status === 200, data };
+        if (pending !== controller) return { ok: false, data: {} };
+        if (progress.stage === 'metadata') showStatus('Checking Twitch replay availability…');
+        if (progress.stage === 'chat') showStatus(`Reading chat replay… ${Math.round(progress.fraction * 100)}%`);
+        if (progress.stage === 'scoring') showStatus('Scoring chat spikes…');
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+async function load(value, fresh, start) {
   pending?.abort();
   const controller = new AbortController();
   setPending(controller);
   showStatus(fresh ? 'Checking chat replay… A new scan may take up to a minute.' : 'Loading the saved scan…');
   const url = new URL(api);
-  if (!fresh) url.searchParams.set('v', value);
+  if (!fresh) {
+    url.searchParams.set('v', value);
+    if (start !== undefined) url.searchParams.set('start', start);
+  }
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vod: value }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
-    const data = await response.json();
+    const { ok, data } = await readScan(response, controller);
     if (pending !== controller) return;
-    if (!response.ok) {
+    if (!ok) {
       showStatus(data.error || 'The scan could not be loaded. Try again later.', true);
       return;
     }
     input.value = data.vodId;
-    if (fresh) updateUrl('v', data.vodId);
+    if (data.windowRequired) {
+      showWindow(data.duration, 0);
+      results.hidden = true;
+      showStatus('Choose a start time, then select Find chat spikes.');
+      windowInput.focus();
+      return;
+    }
+    if (data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.scanStart);
+    if (fresh) updateUrl('v', data.vodId, start);
     showStatus('');
     render(data, fresh);
-    if (fresh) track('vod_scan_success');
   } catch (error) {
     if (pending === controller) showStatus(error.name === 'TimeoutError'
       ? 'The scan timed out. Try again later.' : 'Could not reach the spike finder. Try again later.', true);
@@ -237,7 +381,7 @@ form.addEventListener('submit', event => {
     return;
   }
   track('vod_scan_click');
-  load(value, true);
+  load(value, true, windowChoice ? readWindowStart() : undefined);
 });
 
 document.querySelectorAll('[data-sample]').forEach(button => button.addEventListener('click', () => {
@@ -272,7 +416,7 @@ function restore() {
   const id = params.get('v');
   const sample = params.get('sample');
   input.value = id || '';
-  if (id) load(id, false);
+  if (id) load(id, false, params.get('start') ?? undefined);
   else if (Object.hasOwn(samples, sample)) render(samples[sample], false);
 }
 

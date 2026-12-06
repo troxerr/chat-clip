@@ -8,7 +8,7 @@ require("./lib/migrate.js").runMigration();
 //
 //   node vod.cjs <vod link> [--top 15] [--start 1:00:00] [--end 2:30:00]
 //                           [--scan-only] [--full] [--sensitivity 1] [--gap 300]
-//                           [--hook] [--hook-text "TEXT"] [--captions]
+//                           [--hook] [--hook-text "TEXT"] [--captions] [--mute off|auto|manual]
 //
 // With CLIPSPIKE_EVENTS=1 it writes the same JSONL event protocol as the
 // live recorder so the macOS app can drive it.
@@ -20,6 +20,9 @@ const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 
 const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("./lib/twitch-vod.js");
+const { validateVideo } = require("./lib/media-probe.js");
+const { withEncoderFallback, videoEncoderArgs } = require("./lib/encoder.js");
+const { highlightBounds } = require("./dist/reactions.js");
 const { scanChat } = require("./lib/vodscan.js");
 const { readConfig, reframeSettings, storageSettings } = require("./lib/appconfig.js");
 const { createJobStore } = require("./lib/jobstore.js");
@@ -27,6 +30,7 @@ const { reframeClip, killAll: killReframes } = require("./lib/reframe.js");
 const platform = require("./lib/platform.js");
 const overlays = require("./lib/overlays.js");
 const captions = require("./lib/captions.js");
+const vodEdit = require("./lib/vod-edit.js");
 const feedback = require("./lib/feedback.js");
 const freeTier = require("./lib/freetier.js");
 
@@ -34,6 +38,9 @@ const VERSION = "3.0.0";
 const EVENTS = process.env.CLIPSPIKE_EVENTS === "1";
 const round = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const children = new Set();
+const temporary = new Set();
+const cancellation = new AbortController();
+let stopping = false;
 let feedbackSession = null;
 
 // Logs session-end once (normal finish or cancel) and announces a review when due.
@@ -53,7 +60,7 @@ if (fs.existsSync(bundledRuntimeBin)) {
 }
 
 function parseArgs(argv) {
-  const options = { url: "", top: 15, start: null, end: null, scanOnly: false, full: false, sensitivity: null, pre: 15, post: 15, keepChat: true, gap: 300, hook: false, hookText: "", captions: false };
+  const options = { url: "", top: 15, start: null, end: null, scanOnly: false, full: false, sensitivity: null, pre: 15, post: 15, keepChat: true, gap: 300, hook: false, hookText: "", captions: false, mute: "off" };
   const rest = [...argv];
   while (rest.length) {
     const arg = rest.shift();
@@ -63,11 +70,13 @@ function parseArgs(argv) {
     else if (arg === "--end") options.end = parseTimestamp(value());
     else if (arg === "--scan-only") options.scanOnly = true;
     else if (arg === "--full") options.full = true;
+    else if (arg === "--clip-range") options.clipRange = true;
     else if (arg === "--sensitivity") options.sensitivity = Number(value());
     else if (arg === "--gap") options.gap = Math.max(30, Math.min(1800, Number(value()) || 300));
     else if (arg === "--hook") options.hook = true;
     else if (arg === "--hook-text") { options.hook = true; options.hookText = String(value() || "").trim(); }
     else if (arg === "--captions") options.captions = true;
+    else if (arg === "--mute") options.mute = value();
     else if (arg === "--pre") options.pre = Math.max(0, Number(value()) || 0);
     else if (arg === "--post") options.post = Math.max(1, Number(value()) || 1);
     else if (!options.url) options.url = arg;
@@ -82,6 +91,7 @@ function emit(type, data = {}) {
   }
   if (type === "vod-info") console.log(`${data.channelName}: “${data.title}” (${formatTimestamp(data.lengthSeconds)})`);
   else if (type === "vod-chat-progress" && data.done) console.log(`Chat replay: ${data.comments} messages.`);
+  else if (type === "vod-review-progress") console.log(`Reviewing moment ${data.index} of ${data.total}…`);
   else if (type === "vod-moments") {
     console.log(`Found ${data.moments.length} moment${data.moments.length === 1 ? "" : "s"} (${data.strong} would have triggered live).`);
     for (const moment of data.moments) console.log(`  ${formatTimestamp(moment.at)}  ${moment.strong ? "★" : " "} ${moment.reason}  (score ${moment.score})`);
@@ -100,10 +110,31 @@ function fatal(message) {
 }
 
 function shutdown(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  cancellation.abort();
   endFeedbackSession({ exitCode: code, cancelled: code === 130 || code === 143 });
-  for (const child of children) { try { child.kill("SIGTERM"); } catch {} }
-  try { killReframes(); } catch {}
-  process.exit(code);
+  const active = [...children];
+  const closed = active.map(child => new Promise(resolve => {
+    child.once("close", resolve);
+    child.kill("SIGKILL");
+  }));
+  closed.push(killReframes());
+  // Give child handles a chance to close before removing files, especially on Windows.
+  let timer;
+  Promise.race([Promise.all(closed), new Promise(resolve => { timer = setTimeout(resolve, 1500); })])
+    .finally(() => {
+      clearTimeout(timer);
+      for (const file of temporary) removeTemporary(file);
+      process.exit(code);
+    });
+}
+
+function removeTemporary(file) {
+  try {
+    fs.rmSync(file, { recursive: true, force: true });
+    temporary.delete(file);
+  } catch {}
 }
 
 process.on("SIGINT", () => shutdown(130));
@@ -114,7 +145,8 @@ function have(command, args) {
   return result.error && result.error.code === "ENOENT" ? null : result;
 }
 
-function run(command, args, { onStdoutLine } = {}) {
+function run(command, args, { onStdoutLine, timeoutMs = 180_000 } = {}) {
+  cancellation.signal.throwIfAborted();
   return new Promise((resolve) => {
     let stderr = "";
     let stdout = "";
@@ -126,6 +158,11 @@ function run(command, args, { onStdoutLine } = {}) {
       return;
     }
     children.add(child);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, timeoutMs);
     let buffer = "";
     child.stdout.on("data", (chunk) => {
       const text = chunk.toString();
@@ -134,7 +171,7 @@ function run(command, args, { onStdoutLine } = {}) {
       if (!onStdoutLine) return;
       buffer += text;
       const lines = buffer.split("\n");
-      buffer = lines.pop();
+      buffer = lines.pop().slice(-20000);
       for (const line of lines) onStdoutLine(line);
     });
     child.stderr.on("data", (chunk) => {
@@ -143,8 +180,9 @@ function run(command, args, { onStdoutLine } = {}) {
     });
     child.on("error", (error) => { stderr += error.message; });
     child.on("close", (code) => {
+      clearTimeout(timer);
       children.delete(child);
-      resolve({ code, stdout, stderr: stderr.trim() });
+      resolve({ code, stdout, stderr: timedOut ? `${command} timed out. Try a shorter range or retry the download.` : stderr.trim() });
     });
   });
 }
@@ -182,61 +220,89 @@ function uniquePath(directory, filename) {
   return candidate;
 }
 
+function reserveClipStem(folder, base) {
+  for (let suffix = 1; ; suffix++) {
+    const stem = path.join(folder, suffix === 1 ? base : `${base}-${suffix}`);
+    const lock = stem + ".exporting";
+    try {
+      fs.mkdirSync(lock);
+    } catch (error) {
+      if (error.code === "EEXIST") continue;
+      throw error;
+    }
+    temporary.add(lock);
+    if (![".mp4", "-9x16.mp4", ".json"].some(extension => fs.existsSync(stem + extension))) return { stem, lock };
+    removeTemporary(lock);
+  }
+}
+
 function ffmpegSupportsHttps() {
   const result = have("ffmpeg", ["-hide_banner", "-protocols"]);
   return Boolean(result && /\bhttps\b/.test(result.stdout || ""));
 }
 
-// Cut [start, start+duration) from the VOD into an MP4 without re-encoding.
-async function downloadRange({ vodUrl, playlist, start, duration, target, onProgress }) {
+// Short clips use accurate seek and re-encode. Full downloads retain the source
+// streams to avoid re-encoding hours of footage.
+async function downloadRange({ vodUrl, playlist, start, duration, target, onProgress, accurate = false }) {
   const partial = target + ".partial";
-  const progress = onProgress
-    ? (line) => {
-      if (!line.startsWith("out_time_us=")) return;
-      const seconds = Number(line.slice(12)) / 1e6;
-      if (Number.isFinite(seconds) && duration) onProgress(Math.min(1, seconds / duration));
+  const ts = target + ".ts.partial";
+  temporary.add(partial);
+  const progress = onProgress && (line => {
+    if (!line.startsWith("out_time_us=")) return;
+    const seconds = Number(line.slice(12)) / 1e6;
+    if (Number.isFinite(seconds) && duration) onProgress(Math.max(0, Math.min(1, seconds / duration)));
+  });
+  const timeoutMs = Math.max(180_000, (duration || 3600) * 2000);
+  try {
+    let input = playlist;
+    let seek = start;
+    if (!input) {
+      temporary.add(ts);
+      const base = accurate ? Math.max(0, Math.floor(start) - 6) : Math.floor(start);
+      seek = start - base;
+      const args = ["--force", "--hls-start-offset", formatTimestamp(base), "-o", ts, vodUrl, "best"];
+      if (duration) args.splice(1, 0, "--hls-duration", formatTimestamp(Math.ceil(duration + seek) + 4));
+      const fetched = await run("streamlink", args, { timeoutMs });
+      if (fetched.code !== 0) throw new Error(fetched.stderr || "Streamlink could not download the selected range.");
+      input = ts;
     }
-    : undefined;
-  let result;
-  if (playlist) {
-    // Direct HLS seek: accurate to the nearest keyframe (about 2s on Twitch).
-    result = await run("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-      ...(onProgress ? ["-progress", "pipe:1"] : []),
-      "-ss", String(Math.max(0, start)), "-i", playlist,
+    const encode = codec => run("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-fflags", "+genpts",
+      ...(playlist ? ["-rw_timeout", "15000000"] : []),
+      ...(playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
       ...(duration ? ["-t", String(duration)] : []),
-      "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "-f", "mp4", partial
-    ], { onStdoutLine: progress });
-  } else {
-    // Fallback for an FFmpeg build without HTTPS: Streamlink fetches, FFmpeg remuxes.
-    const ts = target + ".ts.partial";
-    const args = ["--force", "--hls-start-offset", formatTimestamp(start), "-o", ts, vodUrl, "best"];
-    if (duration) args.splice(1, 0, "--hls-duration", formatTimestamp(Math.ceil(duration)));
-    const fetched = await run("streamlink", args);
-    if (fetched.code !== 0) {
-      try { fs.rmSync(ts, { force: true }); } catch {}
-      return { ok: false, error: fetched.stderr || fetched.stdout || `Streamlink exited with ${fetched.code}` };
-    }
-    result = await run("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", ts,
-      "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "-f", "mp4", partial
-    ]);
-    try { fs.rmSync(ts, { force: true }); } catch {}
+      ...(progress ? ["-progress", "pipe:1"] : []),
+      "-map", "0:v:0", "-map", "0:a?",
+      ...(accurate ? [
+        ...videoEncoderArgs({ codec }), "-pix_fmt", "yuv420p", "-c:a", "aac", "-af", "aresample=async=1"
+      ] : ["-c", "copy", "-bsf:a", "aac_adtstoasc"]),
+      "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", partial
+    ], { onStdoutLine: progress, timeoutMs });
+    const encodeRange = async ({ encoder } = {}) => {
+      const result = await encode(encoder);
+      cancellation.signal.throwIfAborted();
+      return { ok: result.code === 0, error: result.stderr || `FFmpeg exited with code ${result.code}.` };
+    };
+    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal }, encodeRange)
+      : await encodeRange();
+    if (!result.ok) throw new Error(result.error);
+    await validateVideo(partial, { duration: accurate ? duration : undefined, signal: cancellation.signal });
+    cancellation.signal.throwIfAborted();
+    const { size: bytes } = fs.statSync(partial);
+    fs.renameSync(partial, target);
+    return { ok: true, path: target, bytes };
+  } catch (error) {
+    cancellation.signal.throwIfAborted();
+    return { ok: false, error: error.message };
+  } finally {
+    removeTemporary(partial);
+    if (temporary.has(ts)) removeTemporary(ts);
   }
-  let size = 0;
-  try { size = fs.statSync(partial).size; } catch {}
-  if (result.code !== 0 || size <= 0) {
-    try { fs.rmSync(partial, { force: true }); } catch {}
-    return { ok: false, error: result.stderr || `FFmpeg exited with code ${result.code}` };
-  }
-  fs.renameSync(partial, target);
-  return { ok: true, path: target, bytes: size };
 }
 
-// Decides once per run which overlays can be burned in, and warns once about
-// anything missing. Returns { hook, captions, ffmpeg, whisper, model }.
-async function planOverlays(options, reframeConfig) {
-  const plan = { hook: false, captions: false, ffmpeg: null, whisper: null, model: null };
+// Decide once per run which overlays can be burned in.
+function planOverlays(options, reframeConfig) {
+  const plan = { hook: false, captions: false, ffmpeg: null };
   if (!options.hook && !options.captions) return plan;
   if (!reframeConfig.enabled) {
     emit("error", { message: "Hook lines and captions need the 9:16 reframe, which is turned off. Saving clips without them." });
@@ -252,27 +318,9 @@ async function planOverlays(options, reframeConfig) {
     emit("error", { message: "The hook line needs an FFmpeg with drawtext: brew install ffmpeg-full" });
     wantHook = false;
   }
-  if (wantCaptions) {
-    plan.whisper = captions.findWhisper();
-    if (!plan.whisper) {
-      emit("error", { message: "Captions need whisper.cpp: brew install whisper-cpp" });
-      wantCaptions = false;
-    } else if (!overlays.overlayFfmpeg({ needSubtitles: true })) {
-      emit("error", { message: "Captions need an FFmpeg with libass: brew install ffmpeg-full" });
-      wantCaptions = false;
-    }
-  }
-  if (wantCaptions) {
-    plan.model = captions.modelPath();
-    if (!captions.modelReady(plan.model)) emit("caption-model-progress", { fraction: 0, bytes: 0, total: 0 });
-    const model = await captions.ensureModel({
-      file: plan.model,
-      onProgress: (progress) => emit("caption-model-progress", { ...progress, fraction: round(progress.fraction) })
-    });
-    if (!model.ok) {
-      emit("error", { message: `Could not download the captions model: ${model.error}. Saving clips without captions.` });
-      wantCaptions = false;
-    }
+  if (wantCaptions && !overlays.overlayFfmpeg({ needSubtitles: true })) {
+    emit("error", { message: "Captions need an FFmpeg with libass: brew install ffmpeg-full" });
+    wantCaptions = false;
   }
   plan.ffmpeg = overlays.overlayFfmpeg({ needText: wantHook, needSubtitles: wantCaptions });
   if (!plan.ffmpeg && wantHook && wantCaptions) {
@@ -288,7 +336,7 @@ async function planOverlays(options, reframeConfig) {
 
 // Builds this clip's extra filter steps. Never throws: a failed overlay is
 // reported and the clip is saved without it.
-async function buildClipOverlays({ plan, options, moment, comments, emotes, input, width, height, index, metadata }) {
+async function buildClipOverlays({ plan, options, moment, comments, emotes, words, width, height, metadata }) {
   const none = { filters: [], cleanup() {} };
   if (!plan.hook && !plan.captions) return none;
   let dir;
@@ -296,6 +344,7 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, inpu
     emit("error", { message: error.message });
     return none;
   }
+  temporary.add(dir);
   const filters = [];
   if (plan.hook) {
     try {
@@ -311,33 +360,181 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, inpu
       emit("error", { message: `Hook line skipped: ${error.message}` });
     }
   }
-  if (plan.captions) {
+  if (plan.captions && words.length) {
     try {
-      emit("caption-progress", { index, stage: "transcribing", at: moment.at });
-      const started = Date.now();
-      const result = await captions.transcribeClip({ run, whisperPath: plan.whisper, model: plan.model, input, workDir: dir });
-      if (!result.ok) throw new Error(result.error);
-      const words = overlays.wordsFromWhisperJson(result.json);
       const cues = overlays.groupWords(words, { maxWords: 3 });
-      emit("caption-progress", { index, stage: "transcribed", cues: cues.length, seconds: round((Date.now() - started) / 1000) });
       if (cues.length) {
         const assFile = path.join(dir, "captions.ass");
         fs.writeFileSync(assFile, overlays.buildAss(cues, { width, height }));
         filters.push(overlays.buildCaptionFilter({ assFile }));
       }
-      metadata.captions = { cues: cues.length, words: words.length, model: path.basename(plan.model), burned: cues.length > 0, text: cues.map((cue) => cue.text).join(" "), lines: cues.map((cue) => ({ start: round(cue.start), end: round(cue.end), text: cue.text })) };
+      metadata.captions = { cues: cues.length, words: words.length, model: path.basename(captions.modelPath()), burned: cues.length > 0, text: cues.map((cue) => cue.text).join(" "), lines: cues.map((cue) => ({ start: round(cue.start), end: round(cue.end), text: cue.text })) };
     } catch (error) {
       emit("error", { message: `Captions skipped for this clip: ${error.message}` });
     }
   }
   return {
     filters,
-    cleanup() { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+    cleanup() { removeTemporary(dir); }
   };
+}
+
+async function prepareTranscript({ required, wantCaptions }) {
+  const whisperPath = captions.findWhisper();
+  const model = captions.modelPath();
+  if (!required && !wantCaptions) {
+    return whisperPath && captions.modelReady(model) ? { whisperPath, model } : null;
+  }
+  if (!whisperPath) throw new Error("Transcription needs whisper.cpp (whisper-cli on PATH).");
+  if (!captions.modelReady(model)) emit("caption-model-progress", { fraction: 0, bytes: 0, total: 0 });
+  const result = await captions.ensureModel({
+    file: model,
+    onProgress: (progress) => emit("caption-model-progress", { ...progress, fraction: round(progress.fraction) })
+  });
+  cancellation.signal.throwIfAborted();
+  if (!result.ok) throw new Error(`Could not prepare the speech model: ${result.error}`);
+  return { whisperPath, model: result.path };
+}
+
+async function editSpeech({ input, workDir, transcript, mute, duration, index, at }) {
+  if (!transcript) return { words: [], selected: new Set() };
+  emit("caption-progress", { index, stage: "transcribing", at });
+  let result;
+  try {
+    result = await captions.transcribeClip({ run, ...transcript, input, workDir });
+  } catch (error) {
+    result = { ok: false, error: error.message };
+  }
+  cancellation.signal.throwIfAborted();
+  if (!result.ok || !Array.isArray(result.json?.transcription)) {
+    const error = result.error || "Whisper did not return a transcript.";
+    if (mute !== "off") throw new Error(`Could not transcribe the clip for muting: ${error}`);
+    emit("error", { message: `Could not transcribe the clip: ${error}` });
+    return { words: [], selected: new Set() };
+  }
+  const words = overlays.wordsFromWhisperJson(result.json, {
+    onMissingTiming() {
+      if (mute !== "off") throw new Error("The transcript contained speech without usable word timings.");
+    }
+  }).filter(word => word.end > 0 && word.start < duration);
+  let selected = new Set();
+  if (mute === "auto") {
+    words.forEach((word, position) => {
+      if (vodEdit.isProfane(word.text)) selected.add(position);
+    });
+  } else if (mute === "manual") {
+    selected = await vodEdit.chooseWords(words);
+  }
+  const intervals = vodEdit.muteIntervals(words, selected, duration);
+  if (!intervals.length) return { words, selected, input };
+  const draft = await vodEdit.renderMutedClip({ run, input, workDir, intervals, signal: cancellation.signal });
+  await validateVideo(draft, { duration, signal: cancellation.signal });
+  cancellation.signal.throwIfAborted();
+  return { words, selected, input: draft };
+}
+
+function momentBounds(moment, windowSec, { start, end, pre, post }) {
+  return highlightBounds({
+    first: moment.reactionStart, last: moment.reactionEnd, peak: moment.at,
+    windowSec, from: start, to: end, pre, post
+  });
+}
+
+function selectReviewedMoments(moments, limit) {
+  return [...moments]
+    .sort((a, b) => (b.rank + (Number.isFinite(b.spokenOpening) ? 2 : 0)) -
+      (a.rank + (Number.isFinite(a.spokenOpening) ? 2 : 0)) || a.at - b.at)
+    .slice(0, limit || moments.length)
+    .sort((a, b) => a.at - b.at);
+}
+
+async function reviewVodMoments(scan, { playlist, start, end, options, whisperPath, model }) {
+  const ranked = [...scan.moments].sort((a, b) => b.rank - a.rank || a.at - b.at);
+  // Review the leaders and the picks immediately around the export cutoff.
+  const shortlist = new Set([...ranked.slice(0, 4), ...ranked.slice(Math.max(0, options.top - 2), options.top + 2)]);
+  let index = 0;
+  for (const moment of shortlist) {
+    cancellation.signal.throwIfAborted();
+    emit("vod-review-progress", { index: ++index, total: shortlist.size });
+    const bounds = momentBounds(moment, scan.windowSec, { start, end, pre: options.pre, post: options.post });
+    let dir;
+    try {
+      dir = overlays.makeOverlayDir();
+      temporary.add(dir);
+      const result = await captions.transcribeClip({
+        run, whisperPath, model, input: playlist, workDir: dir, wordTimings: false,
+        start: bounds.start, duration: Math.min(28, bounds.end - bounds.start)
+      });
+      if (!result.ok) continue;
+      moment.spokenOpening = captions.findSpokenOpening(result.json, moment.actionAt - bounds.start);
+    } catch {
+      cancellation.signal.throwIfAborted();
+    } finally {
+      if (dir) removeTemporary(dir);
+    }
+  }
+  return selectReviewedMoments(ranked, options.top);
+}
+
+async function trimToSpokenOpening({ input, actionOffset, duration }) {
+  const whisperPath = captions.findWhisper();
+  const model = captions.modelPath();
+  if (!whisperPath || !captions.modelReady(model)) return 0;
+
+  let dir;
+  try {
+    dir = overlays.makeOverlayDir();
+    temporary.add(dir);
+    const result = await captions.transcribeClip({ run, whisperPath, model, input, workDir: dir, wordTimings: false });
+    cancellation.signal.throwIfAborted();
+    if (!result.ok) return 0;
+    const opening = captions.findSpokenOpening(result.json, actionOffset);
+    if (opening === null || opening < 2 || duration - opening < 10) return 0;
+
+    // Keep the original end. Stage alongside the export for an atomic replacement.
+    const draft = input + ".opening.mp4";
+    temporary.add(draft);
+    try {
+      const trimmed = await withEncoderFallback({ signal: cancellation.signal }, async ({ encoder }) => {
+        const result = await run("ffmpeg", [
+          "-v", "error", "-nostdin", "-y", "-ss", String(opening), "-i", input,
+          "-map", "0:v:0", "-map", "0:a?", ...videoEncoderArgs({ codec: encoder }),
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", draft
+        ]);
+        return { ok: result.code === 0, error: result.stderr };
+      });
+      if (!trimmed.ok) return 0;
+      await validateVideo(draft, { duration: duration - opening, signal: cancellation.signal });
+      cancellation.signal.throwIfAborted();
+      fs.renameSync(draft, input);
+      return opening;
+    } finally {
+      removeTemporary(draft);
+    }
+  } catch {
+    cancellation.signal.throwIfAborted();
+    return 0;
+  } finally {
+    if (dir) removeTemporary(dir);
+  }
+}
+
+function emitVodMoments(scan) {
+  emit("vod-moments", {
+    total: scan.total, strong: scan.strong, moments: scan.moments,
+    activity: scan.activity, windowSec: scan.windowSec, incomplete: scan.incomplete
+  });
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (!["off", "auto", "manual"].includes(options.mute)) return fatal("Use --mute off, --mute auto, or --mute manual.");
+  if (options.mute !== "off" && (options.scanOnly || options.full)) {
+    return fatal("Word muting is available for clip exports. Remove --scan-only or --full.");
+  }
+  if (options.mute === "manual" && (EVENTS || !process.stdin.isTTY || !process.stdout.isTTY)) {
+    return fatal("Manual word muting requires an interactive terminal.");
+  }
   const parsed = parseVodUrl(options.url);
   if (!parsed) {
     console.error("Paste a Twitch VOD link, like https://www.twitch.tv/videos/1234567890");
@@ -347,6 +544,7 @@ async function main() {
   if (major < 22) return fatal(`Node 22 or newer is required (found ${process.versions.node}).`);
   const needsVideo = !options.scanOnly;
   if (!have("ffmpeg", ["-version"]) && needsVideo) return fatal("Missing ffmpeg. Install it with: brew install ffmpeg");
+  if (!have("ffprobe", ["-version"]) && needsVideo) return fatal("Missing FFprobe. Install the full FFmpeg package.");
   if (!have("streamlink", ["--version"]) && needsVideo) return fatal("Missing streamlink. Install it with: brew install streamlink");
 
   const configResult = readConfig();
@@ -356,7 +554,7 @@ async function main() {
 
   let info;
   try {
-    info = await fetchVodInfo(parsed.id);
+    info = await fetchVodInfo(parsed.id, { signal: cancellation.signal });
   } catch (error) {
     return fatal(error.message);
   }
@@ -366,6 +564,9 @@ async function main() {
   const start = Math.max(0, options.start ?? parsed.startAt ?? 0);
   // (feedback session starts below, once the range is known)
   const end = Math.min(info.lengthSeconds || Infinity, options.end ?? Infinity);
+  if (options.clipRange && (options.scanOnly || options.full || options.start === null || options.end === null)) {
+    return fatal("Use --clip-range with explicit --start and --end times to export one clip.");
+  }
   if (!(end > start)) return fatal("The end time must be after the start time and inside the VOD.");
   if (!options.scanOnly) {
     feedbackSession = feedback.startSession({
@@ -412,37 +613,53 @@ async function main() {
 
   // Up to 10 minutes of chat before the start only warm up the detector's baseline.
   const chatStart = Math.max(0, start - 600);
-  emit("vod-chat-progress", { fraction: 0, comments: 0 });
-  let lastSent = 0;
-  let comments;
-  try {
-    comments = await fetchChat(info.id, {
-      start: chatStart,
-      end: Number.isFinite(end) ? end : start + 86400,
-      onProgress: ({ fraction, comments: count }) => {
-        if (Date.now() - lastSent < 500) return;
-        lastSent = Date.now();
-        emit("vod-chat-progress", { fraction: round(fraction), comments: count });
-      }
-    });
-  } catch (error) {
-    return fatal(`Could not download chat: ${error.message}`);
-  }
-  const chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
-  fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, comments }, null, 0));
-  emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
+  let comments = [];
+  let chatFile;
+  let emoteNames = [];
+  let scan;
+  let incomplete = false;
+  const whisperPath = !options.scanOnly && !options.clipRange && options.top > 0 ? captions.findWhisper() : null;
+  const model = whisperPath ? captions.modelPath() : null;
+  const reviewSpeech = model && captions.modelReady(model);
+  if (options.clipRange) {
+    scan = { moments: [{ at: start, reason: "Selected VOD range", topEmotes: [] }] };
+  } else {
+    emit("vod-chat-progress", { fraction: 0, comments: 0 });
+    let lastSent = 0;
+    try {
+      comments = await fetchChat(info.id, {
+        start: chatStart,
+        signal: cancellation.signal,
+        onDensePage: () => { incomplete = true; },
+        end: Number.isFinite(end) ? end : start + 86400,
+        onProgress: ({ fraction, comments: count }) => {
+          if (Date.now() - lastSent < 500) return;
+          lastSent = Date.now();
+          emit("vod-chat-progress", { fraction: round(fraction), comments: count });
+        }
+      });
+    } catch (error) {
+      return fatal(`Could not download chat: ${error.message}`);
+    }
+    if (incomplete) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
+    fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, incomplete, comments }, null, 0));
+    emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
 
-  const emoteNames = await fetchEmoteNames(info.channelId).catch(() => []);
-  const scan = scanChat(comments, {
-    emotes: emoteNames,
-    start: chatStart,
-    reportFrom: start,
-    end,
-    limit: options.top,
-    minGapSec: options.gap,
-    settings: Number.isFinite(options.sensitivity) ? { sensitivity: options.sensitivity } : {}
-  });
-  emit("vod-moments", { total: scan.total, strong: scan.strong, moments: scan.moments, activity: scan.activity, windowSec: scan.windowSec });
+    emoteNames = await fetchEmoteNames(info.channelId).catch(() => []);
+    scan = scanChat(comments, {
+      emotes: emoteNames,
+      start: chatStart,
+      reportFrom: start,
+      end,
+      limit: reviewSpeech ? options.top + 2 : options.top,
+      incomplete,
+      minGapSec: options.gap,
+      settings: Number.isFinite(options.sensitivity) ? { sensitivity: options.sensitivity } : {}
+    });
+    if (options.scanOnly) emitVodMoments(scan);
+
+  }
 
   if (options.scanOnly) {
     emit("vod-done", { saved: 0, folder: vodFolder, chat: chatFile });
@@ -450,32 +667,82 @@ async function main() {
   }
 
   const playlist = await playlistPromise;
-  const overlayPlan = await planOverlays(options, reframeConfig);
+  if (!options.clipRange) {
+    scan.moments = reviewSpeech && playlist
+      ? await reviewVodMoments(scan, { playlist, start, end, options, whisperPath, model })
+      : selectReviewedMoments(scan.moments, options.top);
+    scan.total = scan.moments.length;
+    emitVodMoments(scan);
+  }
+  const overlayPlan = planOverlays(options, reframeConfig);
+  let transcript;
+  try {
+    if (scan.moments.length) {
+      transcript = await prepareTranscript({ required: options.mute !== "off", wantCaptions: overlayPlan.captions });
+    }
+  } catch (error) {
+    if (options.mute !== "off") return fatal(error.message);
+    emit("error", { message: error.message });
+  }
   let saved = 0;
   for (const moment of scan.moments) {
-    const clipStart = Math.max(start, moment.at - options.pre);
-    const clipEnd = Math.min(end, moment.at + options.post);
-    const base = `${channel}-vod${info.id}-${clipStamp(moment.at)}-auto`;
-    const rawTarget = uniquePath(folder, `${base}.mp4`);
+    const { start: plannedStart, end: clipEnd } = options.clipRange ? { start, end }
+      : momentBounds(moment, scan.windowSec, { start, end, pre: options.pre, post: options.post });
+    const reviewedTrim = moment.spokenOpening >= 2 && clipEnd - plannedStart - moment.spokenOpening >= 10
+      ? moment.spokenOpening : 0;
+    let clipStart = plannedStart + reviewedTrim;
+    const workDir = fs.mkdtempSync(path.join(folder, ".clipspike-edit-"));
+    temporary.add(workDir);
+    const staged = path.join(workDir, "clip.mp4");
     emit("clip-requested", { reason: moment.reason, trigger: "vod", at: moment.at });
-    const cut = await downloadRange({ vodUrl, playlist, start: clipStart, duration: clipEnd - clipStart, target: rawTarget });
+    if (!EVENTS) console.log(`Exporting ${formatTimestamp(clipStart)}–${formatTimestamp(clipEnd)}…`);
+    const cut = await downloadRange({ vodUrl, playlist, start: clipStart, duration: clipEnd - clipStart, target: staged, accurate: true });
     if (!cut.ok) {
+      removeTemporary(workDir);
       emit("clip-failed", { at: moment.at, reason: moment.reason, error: cut.error });
       continue;
     }
 
+    const openingTrim = options.clipRange || moment.spokenOpening !== undefined ? 0 : await trimToSpokenOpening({
+      input: staged, actionOffset: (moment.actionAt ?? moment.at) - clipStart, duration: clipEnd - clipStart
+    });
+    clipStart += openingTrim;
+    const duration = clipEnd - clipStart;
+    let speech;
+    try {
+      speech = await editSpeech({
+        input: staged, workDir, transcript, mute: options.mute, duration, index: saved + 1, at: moment.at
+      });
+    } catch (error) {
+      removeTemporary(workDir);
+      cancellation.signal.throwIfAborted();
+      emit("clip-failed", { at: moment.at, reason: moment.reason, error: error.message });
+      continue;
+    }
+    const title = vodEdit.clipTitle({
+      ...speech, actionOffset: (moment.actionAt ?? moment.at) - clipStart, reason: moment.reason, vodTitle: info.title
+    });
+    const base = `${channel}-vod${info.id}-${clipStamp(clipStart)}-${vodEdit.titleSlug(title)}`;
+    const { stem, lock } = reserveClipStem(folder, base);
+    const rawTarget = stem + ".mp4";
+    cancellation.signal.throwIfAborted();
+    fs.renameSync(speech.input ?? staged, rawTarget);
+    removeTemporary(workDir);
+    const captionWords = vodEdit.maskWords(speech.words, speech.selected);
     const metadata = {
       version: 3,
       id: randomUUID(),
       channel,
       createdAt: new Date().toISOString(),
       source: "vod",
+      title,
+      ...(options.mute !== "off" && { audioMute: { mode: options.mute, words: speech.selected.size } }),
       vod: { id: info.id, url: `${vodUrl}?t=${clipStamp(clipStart)}`, title: info.title, createdAt: info.createdAt },
-      vodOffsetSec: round(moment.at),
+      vodOffsetSec: round(reviewedTrim || openingTrim ? clipStart : moment.actionAt ?? moment.at),
       trigger: "vod",
       reason: moment.reason,
       durationSec: round(clipEnd - clipStart),
-      preRollSec: round(moment.at - clipStart),
+      preRollSec: round(Math.max(0, moment.at - clipStart)),
       postRollSec: round(clipEnd - moment.at),
       score: moment.score,
       participants: moment.participants,
@@ -490,19 +757,20 @@ async function main() {
 
     let primary = rawTarget;
     if (reframeConfig.enabled) {
-      const verticalTarget = uniquePath(folder, `${base}-9x16.mp4`);
+      const verticalTarget = stem + "-9x16.mp4";
       const extras = await buildClipOverlays({
         plan: overlayPlan, options, moment, comments, emotes: emoteNames,
-        input: rawTarget, width: reframeConfig.width, height: reframeConfig.height,
-        index: saved + 1, metadata
+        words: captionWords, width: reframeConfig.width, height: reframeConfig.height, metadata
       });
       // Free plan: after the weekly allowance, clips carry a watermark.
+      cancellation.signal.throwIfAborted();
       const tier = freeTier.status({ dir: jobStore.stateDir });
       const watermark = tier.watermark ? freeTier.prepareWatermark() : null;
       if (tier.watermark && !watermark) emit("error", { message: "Could not prepare the free-plan watermark. Saving this clip without it." });
       const reframeOptions = {
         input: rawTarget,
         output: verticalTarget,
+        signal: cancellation.signal,
         watermark,
         width: reframeConfig.width,
         height: reframeConfig.height,
@@ -518,6 +786,7 @@ async function main() {
         gameplay: reframeConfig.gameplay,
         priority: reframeConfig.priority
       };
+      temporary.add(verticalTarget + ".partial");
       let reframe = await reframeClip({ ...reframeOptions, extraFilters: extras.filters, ffmpegPath: extras.filters.length ? overlayPlan.ffmpeg : "ffmpeg" });
       if (!reframe.ok && extras.filters.length) {
         emit("error", { message: `Could not burn in the overlay (${reframe.error.split("\n").pop()}). Saving the clip without it.` });
@@ -526,6 +795,8 @@ async function main() {
         reframe = await reframeClip(reframeOptions);
       }
       extras.cleanup();
+      removeTemporary(verticalTarget + ".partial");
+      cancellation.signal.throwIfAborted();
       if (reframe.ok) {
         primary = verticalTarget;
         metadata.reframed = true;
@@ -545,6 +816,7 @@ async function main() {
     metadata.storage = { provider: "local", path: primary, file: path.basename(primary) };
     const sidecar = rawTarget.replace(/\.mp4$/, ".json");
     try { fs.writeFileSync(sidecar, JSON.stringify(metadata, null, 2) + "\n"); } catch {}
+    removeTemporary(lock);
 
     saved += 1;
     if (feedbackSession) {
@@ -597,11 +869,11 @@ async function main() {
 
   endFeedbackSession({ moments: scan.moments.length });
   emit("vod-done", { saved, total: scan.moments.length, folder, chat: chatFile });
-  shutdown(0);
+  shutdown(scan.moments.length && !saved ? 1 : 0);
 }
 
 if (require.main === module) {
   main().catch((error) => fatal(error.stack || error.message));
 }
 
-module.exports = { parseArgs, clipStamp };
+module.exports = { parseArgs, clipStamp, selectReviewedMoments };

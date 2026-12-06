@@ -17,8 +17,8 @@
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/vod-checker/checker.css?v=3">
-  <script type="module" src="/vod-checker/checker.js?v=3"></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css?v=4">
+  <script type="module" src="/vod-checker/checker.js?v=4"></script>
   <script src="/analytics.js" defer></script>
   <script type="application/ld+json">
 {
@@ -46,7 +46,7 @@
       "name": "Which Twitch VODs can I scan?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Paste a public Twitch VOD URL or numeric ID. The free checker supports replays up to five hours long when public chat replay is available."
+        "text": "Paste a public Twitch VOD URL or numeric ID. Scan up to five hours of public chat replay at a time. For longer VODs, choose where the five-hour scan starts."
       }
     },
     {
@@ -84,7 +84,14 @@
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
-        <small id="limits">Free · No login · Up to 5 hours per VOD · 2 new scans per day</small>
+        <fieldset id="scan-window" class="checker-trim" hidden disabled>
+          <legend>Choose a five-hour scan window</legend>
+          <label>Start time (H:MM:SS)
+            <input id="scan-start" value="0:00:00" aria-describedby="scan-window-note" autocomplete="off">
+          </label>
+          <small id="scan-window-note" aria-live="polite"></small>
+        </fieldset>
+        <small id="limits">Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       </form>
       <div class="checker-samples">
         <span>Try a Sample VOD</span>
@@ -104,7 +111,7 @@
         <h2 id="vod-title" tabindex="-1"></h2>
         <p id="chart-description"></p>
         <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
-        <div class="checker-axis"><span>0:00</span><span id="duration"></span></div>
+        <div class="checker-axis"><span id="axis-start">0:00</span><span id="duration"></span></div>
       </div>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
@@ -113,9 +120,10 @@
           <button id="copy-result" type="button">Copy result link</button>
         </div>
       </div>
+      <p id="coverage" role="status" hidden></p>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
-      <p class="fine">Copy a result link to share this scan or sample. Auto-Cut 9:16 opens the Windows download for live capture.</p>
+      <p class="fine">Copy the result link to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>
         <div class="checker-offer">
@@ -132,7 +140,7 @@
     </section>
     <section class="checker-panel checker-info" aria-labelledby="faq-title">
       <h2 id="faq-title">Frequently asked questions</h2>
-      <details><summary>Which Twitch VODs can I scan?</summary><p>Paste a public Twitch VOD URL or numeric ID. The free checker supports replays up to five hours long when public chat replay is available.</p></details>
+      <details><summary>Which Twitch VODs can I scan?</summary><p>Paste a public Twitch VOD URL or numeric ID. Scan up to five hours of public chat replay at a time. For longer VODs, choose where the five-hour scan starts.</p></details>
       <details><summary>Can I share a VOD scan?</summary><p>Yes. Copy the top timestamps for Discord or Reddit, or share the result URL. Saved scans are available for seven days.</p></details>
       <details><summary>Do I need a Twitch account?</summary><p>No. The checker is free and needs no login. You can start up to two new scans per day per IP address. Samples and saved scans are still available after you reach the limit.</p></details>
     </section>

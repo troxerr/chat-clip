@@ -1,50 +1,94 @@
-const bucketSeconds = 20;
-const stop = new Set('THE AND THAT THIS WITH YOU YOUR FOR ARE WAS HAVE JUST ITS BUT NOT FROM WHAT THEY ALL CAN OUT LOL HTTP HTTPS'.split(' '));
+const { evaluateReaction, isScorableChat, isReaction, isClipRequest, highlightBounds, actionTime, continuesBurst, burstRank } = require('../../dist/reactions');
 
-function detect(vod, messages) {
-  const buckets = Array(Math.ceil(vod.lengthSeconds / bucketSeconds)).fill(0);
-  for (const { offset } of messages) {
-    if (offset >= 0 && offset < vod.lengthSeconds) buckets[Math.floor(offset / bucketSeconds)]++;
+const bucketSeconds = 5;
+const settings = { warmupWindows: 3 };
+const baselineRadius = 24;
+const stop = new Set('THE AND THAT THIS WITH YOU YOUR FOR ARE WAS HAVE JUST ITS BUT NOT FROM WHAT THEY ALL CAN OUT HTTP HTTPS'.split(' '));
+
+function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthSeconds } = {}) {
+  const duration = end - start;
+  const windows = Array.from({ length: Math.ceil(duration / bucketSeconds) }, () => new Map());
+  for (const message of messages) {
+    const { text, user } = message;
+    const offset = message.offset - start;
+    if (!(offset >= 0 && offset < duration) || !isScorableChat(user, text)) continue;
+    const window = windows[Math.floor(offset / bucketSeconds)];
+    // One representative message per chatter. Prefer a reaction if their
+    // first message was ordinary conversation.
+    const reaction = isReaction(text) || Boolean(message.emotes?.length);
+    const clipRequest = isClipRequest(text);
+    const key = user.toLowerCase();
+    const previous = window.get(key);
+    if (!previous || (reaction && !previous.reaction) || (clipRequest && !previous.clipRequest)) {
+      window.set(key, { text, emotes: message.emotes ?? [], reaction, clipRequest });
+    }
   }
-
+  const buckets = windows.map(window => window.size);
   const groups = [];
   for (const [index, count] of buckets.entries()) {
-    const neighbors = buckets.slice(Math.max(0, index - 9), index)
-      .concat(buckets.slice(index + 1, index + 10)).sort((a, b) => a - b);
-    const median = neighbors[Math.floor(neighbors.length / 2)] ?? 0;
-    const deviations = neighbors.map(value => Math.abs(value - median)).sort((a, b) => a - b);
-    const scale = Math.max(2, Math.sqrt(median), 1.4826 * (deviations[Math.floor(deviations.length / 2)] ?? 0));
-    const score = (count - median) / scale;
-    if (count < 5 || score < 2.5 || count < median * 1.4) continue;
+    // Exclude the immediate burst from its own baseline, including when the
+    // VOD starts with a spike and only later windows are available.
+    const neighbors = buckets.slice(Math.max(0, index - baselineRadius), Math.max(0, index - 2))
+      .concat(buckets.slice(index + 3, index + baselineRadius + 1));
+    let reactions = 0;
+    let clipRequests = 0;
+    for (const message of windows[index].values()) {
+      if (message.reaction) reactions += 1;
+      if (message.clipRequest) clipRequests += 1;
+    }
+    const result = evaluateReaction({ history: neighbors, participants: count, reactions, clipRequests, settings });
+    if (!result.vodCandidate) continue;
     const previous = groups.at(-1);
-    if (previous && (index - previous.last) * bucketSeconds <= 45) {
-      previous.last = index;
-      if (score > previous.score) Object.assign(previous, { index, count, score });
+    const peak = { index, count, score: result.zScore, rank: result.rank };
+    if (previous && continuesBurst(previous, index, bucketSeconds, mergeSeconds)) {
+      previous.lastIndex = index;
+      previous.clipRequests = Math.max(previous.clipRequests, clipRequests);
+      if (peak.rank > previous.peak.rank) previous.peak = peak;
     } else {
-      groups.push({ first: index, last: index, index, count, score });
+      groups.push({ firstIndex: index, lastIndex: index, clipRequests, peak });
     }
   }
 
-  const spikes = groups.sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 15).map(group => {
+  const rank = group => burstRank(group.peak.rank, (group.lastIndex - group.firstIndex + 1) * bucketSeconds, group.clipRequests);
+  const spikes = groups.sort((a, b) => rank(b) - rank(a) || a.peak.index - b.peak.index).slice(0, 15).map(group => {
     const terms = new Map();
-    for (const message of messages) {
-      if (message.offset < group.first * bucketSeconds || message.offset >= (group.last + 1) * bucketSeconds) continue;
-      const uppercase = message.text.toUpperCase();
-      const tokens = new Set([
-        ...message.emotes,
-        ...uppercase.match(/\b(?:CLIP IT|NO WAY|LET'S GO|LET’S GO)\b/g) ?? [],
-        ...(uppercase.match(/\b[A-Z][A-Z0-9]{2,19}\b/g) ?? []).filter(word => !stop.has(word))
-      ].map(word => word.toUpperCase()));
-      for (const token of tokens) terms.set(token, (terms.get(token) ?? 0) + 1);
+    for (const window of windows.slice(group.firstIndex, group.lastIndex + 1)) {
+      for (const [user, message] of window) {
+        const uppercase = message.text.toUpperCase();
+        const tokens = new Set([
+          ...message.emotes.map(word => word.toUpperCase()),
+          ...(uppercase.match(/\b(?:CLIP (?:IT|THAT|THIS)|NO WAY|LET['’]S GO)\b/g) ?? []),
+          ...(uppercase.match(/\b[A-Z][A-Z0-9]{2,19}\b/g) ?? []).filter(word => !stop.has(word))
+        ]);
+        for (const token of tokens) {
+          if (!terms.has(token)) terms.set(token, new Set());
+          terms.get(token).add(user);
+        }
+      }
     }
+    const chatSeconds = group.peak.index * bucketSeconds;
+    const peakEnd = chatSeconds + bucketSeconds;
+    const range = highlightBounds({
+      first: group.firstIndex * bucketSeconds,
+      last: (group.lastIndex + 1) * bucketSeconds,
+      peak: peakEnd,
+      windowSec: bucketSeconds,
+      to: duration
+    });
     return {
-      seconds: group.index * bucketSeconds,
-      messagesPerMinute: group.count * 60 / bucketSeconds,
-      keywords: [...terms].filter(([, count]) => count > 1)
-        .sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 5).map(([word]) => word)
+      seconds: start + Math.max(0, actionTime(peakEnd, bucketSeconds)),
+      chatSeconds: start + chatSeconds,
+      start: start + range.start,
+      end: start + range.end,
+      score: Math.round(group.peak.score * 10) / 10,
+      chattersPerMinute: group.peak.count * 60 / bucketSeconds,
+      // One eligible representative message per chatter for older clients.
+      messagesPerMinute: group.peak.count * 60 / bucketSeconds,
+      keywords: [...terms].filter(([, users]) => users.size > 1)
+        .sort(([a, x], [b, y]) => y.size - x.size || a.localeCompare(b)).slice(0, 5).map(([word]) => word)
     };
   });
-  return { vodId: vod.id, title: vod.title, duration: vod.lengthSeconds, bucketSeconds, buckets, spikes };
+  return { vodId: vod.id, title: vod.title, duration: vod.lengthSeconds, scanStart: start, scanEnd: end, bucketSeconds, buckets, spikes, metric: 'chatters' };
 }
 
 function publicResult(result) {

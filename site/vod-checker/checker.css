@@ -10,7 +10,8 @@
 .checker form { margin-top: 1.65rem; }
 .checker label { display: block; font-weight: 700; margin-bottom: .4rem; }
 .checker-controls, .checker-samples, .checker-results-head { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
-.checker input, .checker button, .checker-primary { font: inherit; border: 1px solid var(--line); padding: .65rem .9rem; border-radius: .55rem; }
+.checker input, .checker select, .checker button, .checker-primary { font: inherit; border: 1px solid var(--line); padding: .65rem .9rem; border-radius: .55rem; }
+.checker select { background: var(--surface); color: var(--ink); width: 100%; }
 .checker input { flex: 1 1 20rem; min-width: 0; background: var(--surface); color: var(--ink); }
 .checker button { background: var(--surface); color: var(--ink); cursor: pointer; }
 .checker .checker-primary { display: inline-block; background: var(--accent-fill); color: var(--on-accent); font-weight: 760; text-decoration: none; border-color: transparent; }
@@ -42,5 +43,13 @@
 .checker [hidden] { display: none; }
 .checker-info { margin-top: 2rem; }
 #copy-status textarea { display: block; width: 100%; min-height: 9rem; font: inherit; }
-
-.checker-result-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.checker-scan-status { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-height: 3rem; }
+.checker-scan-status p { margin: 0; }
+.checker-trim { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; border: 1px solid var(--line); border-radius: .55rem; margin: 0; min-width: 0; }
+.checker-trim legend { color: var(--muted); }
+.checker-trim label { margin: 0; }
+#scan-window { margin-top: .75rem; }
+.checker-trim label:has(select) { grid-column: 1 / -1; }
+.checker-trim input { box-sizing: border-box; width: 100%; padding-inline: .45rem; }
+.checker-trim small, .checker-trim button { grid-column: 1 / -1; }
+.checker-trim button:disabled { cursor: not-allowed; }

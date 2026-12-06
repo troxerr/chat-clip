@@ -68,3 +68,30 @@ test("collectEmotes counts occurrences and topEmotes sorts them", () => {
     { name: "PogChamp", count: 1 }
   ]);
 });
+
+test("rank caps pace and clip requests without bypassing the reaction floor", () => {
+  const window = { history: historyOf(0), participants: 50, reactions: 25 };
+  const rank = reactions.evaluateReaction(window).rank;
+  assert.equal(rank, 8);
+  assert.equal(reactions.evaluateReaction({ ...window, clipRequests: 1 }).rank, rank + 0.5);
+  assert.equal(reactions.evaluateReaction({ ...window, clipRequests: 20 }).rank, rank + 1.5);
+  assert.equal(reactions.evaluateReaction({ ...window, reactions: 3, clipRequests: 3 }).vodCandidate, false);
+  assert.equal(reactions.isReaction("clip this"), true);
+});
+
+test("highlight bounds clamp to a partial recording at both ends", () => {
+  const result = reactions.highlightBounds({ first: 0, last: 5, peak: 5, windowSec: 5, from: 1, to: 3 });
+  assert.deepEqual(result, { start: 1, end: 3 });
+});
+
+test("sustained reactions get fifteen extra seconds of tail, bounded by the source", () => {
+  const sustained = { first: 100, last: 125, peak: 120, windowSec: 5 };
+  assert.equal(reactions.highlightBounds(sustained).end, 152.5);
+  assert.equal(reactions.highlightBounds({ ...sustained, to: 140 }).end, 140);
+  assert.equal(reactions.highlightBounds({ ...sustained, last: 120 }).end, 132.5);
+});
+
+test("an unsupported single-window spike ranks below a sustained reaction", () => {
+  assert.ok(reactions.burstRank(12, 5) < reactions.burstRank(10, 25));
+  assert.equal(reactions.burstRank(12, 5, 1), 12);
+});

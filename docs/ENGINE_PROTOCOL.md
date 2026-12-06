@@ -62,7 +62,8 @@ One JSON object per line. Every event has `type` and `at` (ISO timestamp). `back
 | `vod-info` | The VOD was looked up | `channelName`, `title`, `lengthSeconds`, `url`, `version` |
 | `vod-download-progress` | Video download | `fraction`, `path`, `done`, `bytes` |
 | `vod-chat-progress` | Chat replay download | `fraction`, `comments`, `done`, `path` |
-| `vod-moments` | Chat was scanned | `total`, `strong`, `moments`, `activity`, `windowSec` |
+| `vod-review-progress` | Reviewing candidate audio | `index`, `total` |
+| `vod-moments` | Moment selection finished | `total`, `strong`, `moments`, `activity`, `windowSec`, `incomplete` |
 | `caption-model-progress` | The captions model is downloading | `fraction`, `bytes`, `total` |
 | `caption-progress` | Captioning one moment | `index`, `stage` (`transcribing`, `transcribed`), `at`, `cues`, `seconds` |
 | `vod-done` | The run finished | `saved`, `total`, `folder`, `chat` |
