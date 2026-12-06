@@ -57,7 +57,7 @@ function endFeedbackSession(details = {}) {
 
 const bundledRuntimeBin = path.join(__dirname, "runtime", "bin");
 if (fs.existsSync(bundledRuntimeBin)) {
-  process.env.PATH = bundledRuntimeBin + ":" + (process.env.PATH || "");
+  process.env.PATH = [bundledRuntimeBin, process.env.PATH].filter(Boolean).join(path.delimiter);
 }
 
 function parseArgs(argv) {
