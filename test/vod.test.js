@@ -329,3 +329,16 @@ test("desktop cancel works while the engine is waiting for transcript selection"
   input.write('{"type":"cancel"}\n');
   await assert.rejects(selection, /cancelled/);
 });
+
+
+test("a Twitch local range uses exact segment boundaries, init files, and discontinuities", () => {
+  const { parseVodSegments } = require("../lib/vod-playlist");
+  const segments = parseVodSegments([
+    "#EXTM3U", '#EXT-X-MAP:URI="init.mp4"', "#EXTINF:9.8,", "first.mp4",
+    "#EXTINF:10.2,", "second.mp4", "#EXT-X-DISCONTINUITY", '#EXT-X-MAP:URI="new-init.mp4"',
+    "#EXTINF:4,", "third.mp4", "#EXT-X-ENDLIST"
+  ].join("\n"), "https://example.com/replay/index.m3u8");
+  assert.deepEqual(segments.map(({ start, end }) => [start, end]), [[0, 9.8], [9.8, 20], [20, 24]]);
+  assert.deepEqual(segments[2], { start: 20, end: 24, duration: 4,
+    init: "https://example.com/replay/new-init.mp4", uri: "https://example.com/replay/third.mp4", discontinuity: true });
+});

@@ -31,6 +31,7 @@ const platform = require("./lib/platform.js");
 const overlays = require("./lib/overlays.js");
 const captions = require("./lib/captions.js");
 const vodEdit = require("./lib/vod-edit.js");
+const { localVodRange } = require("./lib/vod-playlist.js");
 const feedback = require("./lib/feedback.js");
 const freeTier = require("./lib/freetier.js");
 
@@ -249,6 +250,7 @@ function ffmpegSupportsHttps() {
 async function downloadRange({ vodUrl, playlist, start, duration, target, onProgress, accurate = false }) {
   const partial = target + ".partial";
   const ts = target + ".ts.partial";
+  const mediaDir = target + ".media";
   temporary.add(partial);
   const progress = onProgress && (line => {
     if (!line.startsWith("out_time_us=")) return;
@@ -257,11 +259,16 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
   });
   const timeoutMs = Math.max(180_000, (duration || 3600) * 2000);
   try {
-    // On Windows, seek within a bounded local download. Let Streamlink handle
-    // the Twitch playlist so FFmpeg cannot stall seeking the remote archive.
-    let input = accurate && process.platform === "win32" ? null : playlist;
+    let input = playlist;
     let seek = start;
-    if (!input) {
+    if (accurate && process.platform === "win32") {
+      if (!playlist) throw new Error("Could not resolve Twitch’s playlist for an accurate Windows VOD export.");
+      fs.mkdirSync(mediaDir);
+      temporary.add(mediaDir);
+      ({ input, seek } = await localVodRange({
+        playlist, start, duration, folder: mediaDir, signal: cancellation.signal
+      }));
+    } else if (!input) {
       temporary.add(ts);
       const base = accurate ? Math.max(0, Math.floor(start) - 6) : Math.floor(start);
       seek = start - base;
@@ -274,6 +281,7 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
     const encode = codec => run("ffmpeg", [
       "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-fflags", "+genpts",
       ...(input === playlist ? ["-rw_timeout", "15000000"] : []),
+      ...(input.endsWith("selected.m3u8") ? ["-allowed_extensions", "ALL"] : []),
       ...(input === playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
       ...(duration ? ["-t", String(duration)] : []),
       ...(progress ? ["-progress", "pipe:1"] : []),
@@ -302,6 +310,7 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
   } finally {
     removeTemporary(partial);
     if (temporary.has(ts)) removeTemporary(ts);
+    if (temporary.has(mediaDir)) removeTemporary(mediaDir);
   }
 }
 
@@ -596,7 +605,7 @@ async function main() {
 
   // Resolve the playlist once, in parallel with the chat download.
   const playlistPromise = needsVideo
-    ? (ffmpegSupportsHttps()
+    ? (process.platform === "win32" || ffmpegSupportsHttps()
       ? run("streamlink", ["--stream-url", vodUrl, "best"]).then((result) => {
         const url = (result.stdout || "").trim().split("\n").pop();
         return result.code === 0 && /^https?:\/\//.test(url) ? url : null;
