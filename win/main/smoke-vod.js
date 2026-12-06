@@ -11,7 +11,7 @@ async function decode(file) {
   const { stdout } = await run(path.join(__dirname, "../../runtime/bin/ffmpeg.exe"), [
     "-v", "error", "-xerror", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"
   ], { encoding: "buffer", maxBuffer: 1024 * 1024, windowsHide: true, timeout: 45_000 });
-  assert.ok(stdout.length > 35 * 8000 * 2, "Expected decoded audio for the 36-second VOD clip");
+  assert.ok(stdout.length > 47 * 8000 * 2, "Expected decoded audio for the 48-second VOD clip");
   const blocks = [];
   for (let offset = 0; offset + 320 <= stdout.length; offset += 320) {
     let sum = 0;
@@ -44,7 +44,7 @@ async function runVodSmoke({ win, services, waitFor, shot }) {
       form.parentElement.open = true;
       document.querySelector("#vod-url").value = ${JSON.stringify(url)};
       document.querySelector("#vod-start").value = "24:37";
-      document.querySelector("#vod-end").value = "25:13";
+      document.querySelector("#vod-end").value = "25:25";
       document.querySelector("#vod-mute").value = ${JSON.stringify(mode)};
       form.requestSubmit();
     })()`);
@@ -84,11 +84,11 @@ async function runVodSmoke({ win, services, waitFor, shot }) {
     await shot(`vod-${mode}-saved`);
   }
   const manualAt = Number.parseFloat(results.manualWord);
-  results.auto.waveform = checkMute(results.auto.audio, results.manual.audio, 9, 15);
+  results.auto.waveform = checkMute(results.auto.audio, results.manual.audio, 9, 47);
   results.manual.waveform = checkMute(results.manual.audio, results.auto.audio, manualAt - 0.08, manualAt + 1.0);
   delete results.auto.audio;
   delete results.manual.audio;
-  return { url, range: [1477, 1513], ...results };
+  return { url, range: [1477, 1525], ...results };
 }
 
 module.exports = { runVodSmoke };
