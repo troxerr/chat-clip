@@ -97,3 +97,10 @@ dialog { color: var(--text); background: var(--surface); border: 1px solid var(-
 dialog::backdrop { background: rgb(0 0 0 / 55%); }
 dialog form, dialog label { display: grid; gap: 8px; }
 dialog form { min-width: min(280px, 70vw); gap: 12px; }
+
+.vod-fields { display: grid; gap: 8px; margin: 12px 0; padding: 0; border: 0; min-inline-size: 0; }
+.vod-fields select { width: 100%; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+.vod-fields button { justify-self: start; }
+.vod-range { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vod-words { display: grid; gap: 6px; max-height: min(50vh, 360px); overflow: auto; padding: 4px; }
+.vod-words .check { display: flex; align-items: baseline; }

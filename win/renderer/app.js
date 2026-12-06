@@ -14,6 +14,7 @@
   let clipList = [];
   let clipQuery = "";
   let previewId = null;
+  let vodState = { running: false };
   const ui = {};
 
   function el(tag, attrs, ...kids) {
@@ -94,7 +95,80 @@
         if (await hd.exportSample()) notify("Sample MP4 saved.", "info", 6000);
       }) }),
       el("p", { class: "help", text: "To check a real export, enter your Twitch channel while it is live, then start capture. Once the status says Watching, choose Save highlight now." }));
-    root.replaceChildren(el("h1", { id: "h-capture", text: "Capture" }), ui.banner, form, sample, statusCard, ui.recentHead, ui.recent);
+    root.replaceChildren(el("h1", { id: "h-capture", text: "Capture" }), ui.banner, form, buildVodExport(), sample, statusCard, ui.recentHead, ui.recent);
+  }
+
+  function buildVodExport() {
+    if (!hd.vod) return null;
+    const url = el("input", { id: "vod-url", type: "text", placeholder: "https://www.twitch.tv/videos/…", required: true });
+    const start = el("input", { id: "vod-start", type: "text", placeholder: "0:24:37", required: true });
+    const end = el("input", { id: "vod-end", type: "text", placeholder: "0:25:13", required: true });
+    const mute = el("select", { id: "vod-mute" },
+      ...[["off", "Off"], ["auto", "Automatic (English profanity)"], ["manual", "Select words from transcript"]]
+        .map(([value, text]) => el("option", { value, text })));
+    const captions = el("input", { type: "checkbox" });
+    const cancel = () => guarded(() => hd.vod.stop());
+    ui.vodStart = el("button", { class: "btn primary", type: "submit", text: "Export clip" });
+    ui.vodFields = el("fieldset", { class: "vod-fields" },
+      el("label", { for: "vod-url", text: "Twitch VOD link or ID" }), url,
+      el("div", { class: "vod-range" },
+        el("div", {}, el("label", { for: "vod-start", text: "Start time" }), start),
+        el("div", {}, el("label", { for: "vod-end", text: "End time" }), end)),
+      el("label", { for: "vod-mute", text: "Mute spoken words" }), mute,
+      el("label", { class: "check" }, captions, "Burn in captions"),
+      ui.vodStart);
+    ui.vodStatus = el("p", { class: "help", role: "status", hidden: true });
+    ui.vodError = el("p", { class: "help", role: "alert", hidden: true });
+    ui.vodCancel = el("button", { class: "btn", type: "button", text: "Cancel export", hidden: true, onclick: cancel });
+    ui.vodOpen = el("button", { class: "btn", type: "button", text: "Open exported clip", hidden: true,
+      onclick: () => guarded(() => hd.clips.open(vodState.saved.id)) });
+    ui.vodWords = el("div", { class: "vod-words", role: "group", "aria-label": "Transcript words" });
+    ui.vodDialog = el("dialog", { "aria-labelledby": "vod-words-title", oncancel: event => { event.preventDefault(); cancel(); } },
+      el("form", { onsubmit: event => {
+        event.preventDefault();
+        if (!vodState.pending) return;
+        const indices = Array.from(ui.vodWords.querySelectorAll("input:checked"), input => Number(input.value));
+        guarded(() => hd.vod.select(vodState.pending.requestId, indices));
+      } },
+      el("h2", { id: "vod-words-title", text: "Choose words to mute" }),
+      ui.vodWords,
+      el("div", { class: "row" },
+        el("button", { class: "btn", type: "button", text: "Cancel export", onclick: cancel }),
+        el("button", { class: "btn primary", type: "submit", text: "Export clip" }))));
+    ui.vodCard = el("details", { class: "card vod-export" }, el("summary", { text: "Export a Twitch VOD clip" }),
+      el("form", { onsubmit: event => {
+        event.preventDefault();
+        guarded(() => hd.vod.start({ url: url.value, start: start.value, end: end.value, mute: mute.value, captions: captions.checked }));
+      } }, ui.vodFields, ui.vodStatus, ui.vodError, el("div", { class: "row" }, ui.vodCancel, ui.vodOpen)),
+      ui.vodDialog);
+    return ui.vodCard;
+  }
+
+  function updateVod(state) {
+    if (!ui.vodDialog) return;
+    vodState = state || { running: false };
+    ui.vodFields.disabled = vodState.running;
+    ui.vodCancel.hidden = !vodState.running;
+    ui.vodCancel.disabled = Boolean(vodState.cancelling);
+    ui.vodOpen.hidden = !vodState.saved;
+    ui.vodStatus.textContent = vodState.status || "";
+    ui.vodStatus.hidden = !vodState.status;
+    ui.vodError.textContent = vodState.error || "";
+    ui.vodError.hidden = !vodState.error;
+    const pending = vodState.pending;
+    if (pending && !ui.vodDialog.open) {
+      if ($("page-capture").hidden) show("capture");
+      ui.vodCard.open = true;
+      const words = document.createDocumentFragment();
+      pending.words.forEach((word, index) => words.append(
+        el("label", { class: "check" }, el("input", { type: "checkbox", value: index }),
+          el("span", { text: `${word.start.toFixed(2)}s · ${word.text}` }))));
+      ui.vodWords.replaceChildren(words);
+      ui.vodDialog.showModal();
+    } else if (!pending && ui.vodDialog.open) {
+      ui.vodDialog.close();
+      ui.vodWords.replaceChildren();
+    }
   }
 
   async function onStart() {
@@ -428,6 +502,7 @@
 
   async function refresh() {
     snap = await hd.getState();
+    updateVod(snap.vod);
     upd = (await hd.update.state()) || upd;
     updateCapture();
     updateSettings();
@@ -450,6 +525,7 @@
     for (const button of document.querySelectorAll(".nav")) button.addEventListener("click", () => show(button.dataset.page));
     hd.on("capture", (capture) => { if (snap) { snap = { ...snap, capture }; updateCapture(); } });
     hd.on("clips", () => loadClips());
+    hd.on("vod", updateVod);
     hd.on("navigate", (page) => { if (PAGES.includes(page)) show(page); });
     hd.on("notice", (message) => (message && typeof message === "object" ? notify(message.message, message.kind, message.clearAfterMs) : notify(message)));
     hd.on("update", (state) => { upd = state; updateUpdates(); });

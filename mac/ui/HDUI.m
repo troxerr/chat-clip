@@ -1216,11 +1216,13 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [startLabel.widthAnchor constraintEqualToConstant:90].active = YES;
   self.vodStartField = [NSTextField textFieldWithString:@""];
   self.vodStartField.placeholderString = @"h:mm:ss";
+  self.vodStartField.accessibilityLabel = @"Start time";
   self.vodStartField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
   [self.vodStartField.widthAnchor constraintEqualToConstant:84].active = YES;
   NSTextField *endLabel = HDLabel(@"End", 12, NSFontWeightRegular, NSColor.labelColor);
   self.vodEndField = [NSTextField textFieldWithString:@""];
   self.vodEndField.placeholderString = @"h:mm:ss";
+  self.vodEndField.accessibilityLabel = @"End time";
   self.vodEndField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
   [self.vodEndField.widthAnchor constraintEqualToConstant:84].active = YES;
   [rangeRow addArrangedSubview:startLabel];
@@ -1229,6 +1231,20 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [rangeRow addArrangedSubview:self.vodEndField];
   [self.vodOptionsBox addArrangedSubview:rangeRow];
   [self.vodOptionsBox addArrangedSubview:HDCaption(@"Leave Start and End empty to scan the whole VOD.")];
+  self.vodExactRangeCheckbox = [NSButton checkboxWithTitle:@"Export this exact range" target:self action:@selector(vodRangeChanged:)];
+  [self.vodOptionsBox addArrangedSubview:self.vodExactRangeCheckbox];
+  NSStackView *muteRow = [NSStackView new];
+  muteRow.alignment = NSLayoutAttributeCenterY;
+  muteRow.spacing = 8;
+  [muteRow addArrangedSubview:HDLabel(@"Mute spoken words", 12, NSFontWeightRegular, NSColor.labelColor)];
+  self.vodMuteControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Off", @"Automatic", @"Select Words"]
+                                                       trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
+  self.vodMuteControl.selectedSegment = 0;
+  self.vodMuteControl.accessibilityLabel = @"Mute spoken words";
+  [self.vodMuteControl setToolTip:@"Mute recognized English profanity" forSegment:1];
+  [self.vodMuteControl setToolTip:@"Choose individual words from the transcript" forSegment:2];
+  [muteRow addArrangedSubview:self.vodMuteControl];
+  [self.vodOptionsBox addArrangedSubview:muteRow];
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   self.vodCaptionsCheckbox = [NSButton checkboxWithTitle:@"Burn in captions" target:self action:@selector(vodOverlayChanged:)];
   self.vodCaptionsCheckbox.state = [defaults boolForKey:@"vodCaptions"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1386,18 +1402,25 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   return self.vodTopStepper.integerValue;
 }
 
+- (void)vodRangeChanged:(id)sender {
+  [self setVodRunning:self.vodRunning];
+}
+
 - (void)setVodRunning:(BOOL)running {
   _vodRunning = running;
   self.vodField.enabled = !running;
   self.vodStartField.enabled = !running;
   self.vodEndField.enabled = !running;
-  self.vodTopValue.enabled = !running;
-  self.vodTopStepper.enabled = !running;
+  BOOL exact = self.vodExactRangeCheckbox.state == NSControlStateValueOn;
+  self.vodTopValue.enabled = !running && !exact;
+  self.vodTopStepper.enabled = !running && !exact;
+  self.vodExactRangeCheckbox.enabled = !running;
+  self.vodMuteControl.enabled = !running;
   self.vodCaptionsCheckbox.enabled = !running;
   self.vodHookCheckbox.enabled = !running;
   self.vodHookTextField.enabled = !running;
-  self.vodButton.title = running ? @"Cancel" : @"Find Highlights";
-  self.vodButton.image = HDSymbolImage(running ? HDSymbolRoleStop : HDSymbolRoleRecord, 13, NSFontWeightSemibold, running ? @"Cancel" : @"Find highlights");
+  self.vodButton.title = running ? @"Cancel" : (exact ? @"Export Clip" : @"Find Highlights");
+  self.vodButton.image = HDSymbolImage(running ? HDSymbolRoleStop : HDSymbolRoleRecord, 13, NSFontWeightSemibold, self.vodButton.title);
   self.vodButton.imagePosition = NSImageLeading;
   self.vodButton.imageHugsTitle = YES;
   self.toggleButton.enabled = !running;
@@ -2292,8 +2315,9 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
       heroTitle = self.vodRunning ? @"Finding highlights" : @"Find highlights in a VOD";
       heroSubtitle = status.length ? status : @"Paste a past broadcast link. ClipSpike reads the chat replay and saves the moments chat reacted to.";
     } else if (state == HDSessionStateLive) {
-      label = @"Scanning VOD";
-      heroTitle = @"Finding highlights";
+      BOOL exact = self.vodExactRangeCheckbox.state == NSControlStateValueOn;
+      label = exact ? @"Exporting VOD" : @"Scanning VOD";
+      heroTitle = exact ? @"Exporting clip" : @"Finding highlights";
     } else if (state == HDSessionStateStopping) {
       label = @"Cancelling";
       heroTitle = @"Cancelling…";

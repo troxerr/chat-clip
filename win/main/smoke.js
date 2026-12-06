@@ -59,7 +59,7 @@ async function run({ win, services, dir, send }) {
   };
   const page = async (name) => { send("navigate", name); await sleep(300); };
   let finished = false;
-  const watchdog = setTimeout(() => finish(new Error("overall time limit reached")), 240000);
+  const watchdog = setTimeout(() => finish(new Error("overall time limit reached")), process.env.CLIPSPIKE_SMOKE_VOD ? 540000 : 240000);
 
   async function finish(error) {
     if (finished) return;
@@ -68,7 +68,7 @@ async function run({ win, services, dir, send }) {
     if (error) { result.error = String(error.stack || error.message || error); console.error("[smoke] FAILED", result.error); }
     else result.ok = true;
     try { fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify(result, null, 2)); } catch {}
-    try { await services.core.shutdown(); } catch {}
+    await Promise.allSettled([services.core.shutdown(), services.vod.stop()]);
     app.exit(result.ok ? 0 : 1);
   }
 
@@ -76,6 +76,12 @@ async function run({ win, services, dir, send }) {
     await new Promise((resolve) => (win.webContents.isLoading() ? win.webContents.once("did-finish-load", resolve) : resolve()));
     step("window loaded", win.getTitle());
     if (Number(process.versions.node.split(".")[0]) < 22) throw new Error(`Node ${process.versions.node} is too old for the recorder (needs 22+)`);
+    if (process.env.CLIPSPIKE_SMOKE_VOD === "1") {
+      result.vod = await require("./smoke-vod.js").runVodSmoke({ win, services, waitFor, shot });
+      step("real VOD automatic and manual muting", result.vod.manualWord);
+      await finish();
+      return;
+    }
     if (!process.env.CLIPSPIKE_INPUT || !fs.existsSync(process.env.CLIPSPIKE_INPUT)) throw new Error("CLIPSPIKE_INPUT must point at a test video");
 
     await shot("capture-idle");

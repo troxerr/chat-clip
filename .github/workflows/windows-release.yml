@@ -4,6 +4,11 @@ name: Windows release
 # release and upload the signed installer and update feed to R2.
 on:
   workflow_dispatch:
+    inputs:
+      vod_smoke:
+        description: Install and verify both mute modes on the real VOD test clip
+        type: boolean
+        default: false
   push:
     tags: ["win-v*"]
 
@@ -92,6 +97,34 @@ jobs:
             if ($sig.Status -ne "Valid") { Write-Host "::error::$($exe.Name) signature is $($sig.Status)"; $bad = $true }
           }
           if ($bad) { exit 1 }
+
+      - name: Install and verify both VOD muting modes on Windows
+        if: inputs.vod_smoke || github.ref_name == 'win-v0.1.8'
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem win/dist -Filter "ClipSpike-*-x64.exe").FullName
+          $dir = Join-Path $env:RUNNER_TEMP "clipspike-vod-installed"
+          $installed = Start-Process -FilePath $setup -ArgumentList "/S /D=$dir" -PassThru -Wait
+          if ($installed.ExitCode -ne 0) { throw "Signed installer exited with $($installed.ExitCode)" }
+          $exe = Join-Path $dir "ClipSpike.exe"
+          if (-not (Test-Path $exe)) { throw "ClipSpike.exe is missing from the installed path." }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:CLIPSPIKE_SMOKE = Join-Path $env:RUNNER_TEMP "clipspike-vod-smoke"
+          $env:CLIPSPIKE_SMOKE_VOD = "1"
+          $process = Start-Process -FilePath $exe -PassThru -Wait
+          $report = Join-Path $env:CLIPSPIKE_SMOKE "result.json"
+          if (Test-Path $report) { Get-Content $report }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw "The installed VOD smoke test failed." }
+
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.vod_smoke || github.ref_name == 'win-v0.1.8')
+        with:
+          name: ClipSpike-installed-VOD-smoke
+          path: |
+            ${{ runner.temp }}/clipspike-vod-smoke/result.json
+            ${{ runner.temp }}/clipspike-vod-smoke/screenshots/*.png
+          if-no-files-found: warn
 
       - name: Verify the update feed file
         shell: pwsh

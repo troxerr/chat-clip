@@ -4,6 +4,9 @@ CI (`build.yml`) builds an **unsigned** installer for testing (no update feed,
 updater off). Releases use `.github/workflows/windows-release.yml` (manual run,
 or push a `win-v*` tag), which builds with `win/electron-builder.release.yml`.
 
+The runtime preparation step also uses CMake and Visual Studio C++ Build Tools
+to build a standalone whisper.cpp executable for VOD transcription.
+
 ## Names and versions
 Everything Windows is **ClipSpike**: `productName` and `appId` (`com.clipspike.app`) in
 `win/electron-builder.yml`, the install folder, `%APPDATA%\ClipSpike`, and the artifacts. The

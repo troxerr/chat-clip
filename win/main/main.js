@@ -20,6 +20,7 @@ const { createJobStore } = require("../../lib/jobstore.js");
 const feedback = require("../../lib/feedback.js");
 const { licenseRequest } = require("../../tools/license.js");
 const { Engine } = require("./engine.js");
+const { VodExport } = require("./vod.js");
 const { createLicenseManager } = require("./license.js");
 const { createSettings } = require("./settings.js");
 const { createClips } = require("./clips.js");
@@ -80,6 +81,7 @@ function createServices() {
   const feedbackDir = feedback.feedbackDir();
 
   const engine = new Engine({ script: path.join(ROOT, "background.cjs"), runAsNode: true });
+  const vod = new VodExport({ root: ROOT });
   const license = createLicenseManager({
     readConfig: readCfg, writeConfig: writeCfg, store, request: licenseRequest, build: buildConfig(), deviceName: require("node:os").hostname()
   });
@@ -112,7 +114,7 @@ function createServices() {
     outputFolder,
     versions: { electron: process.versions.electron, node: process.versions.node }
   });
-  return { core, license, engine, store, clips };
+  return { core, license, engine, store, clips, vod };
 }
 
 function main() {
@@ -160,8 +162,17 @@ function main() {
     });
     win.webContents.on("render-process-gone", () => record("renderer.exited"));
     win.on("close", (event) => {
-      if (!services || !confirmClose({ phase: services.core.snapshot().capture.phase, quitting: closing, skip: Boolean(SMOKE) })) return;
-      if (dialog.showMessageBoxSync(win, CLOSE_DIALOG) === 0) event.preventDefault();
+      if (!services || closing || SMOKE) return;
+      if (services.vod.running) {
+        const button = dialog.showMessageBoxSync(win, {
+          type: "question", buttons: ["Keep exporting", "Cancel export and close"], defaultId: 0, cancelId: 0,
+          title: "ClipSpike is exporting", message: "Closing ClipSpike cancels the VOD export."
+        });
+        if (button === 0) event.preventDefault();
+      } else if (confirmClose({ phase: services.core.snapshot().capture.phase }) &&
+        dialog.showMessageBoxSync(win, CLOSE_DIALOG) === 0) {
+        event.preventDefault();
+      }
     });
     win.loadFile(INDEX);
     return win;
@@ -180,8 +191,19 @@ function main() {
       }
     };
     return {
-      getState: () => c.snapshot(),
-      start: tracked("capture.start", (input, options) => c.start(input, options)),
+      getState: () => ({ ...c.snapshot(), vod: services.vod.state }),
+      start: tracked("capture.start", (input, options) => {
+        if (services.vod.running) throw new Error("Finish or cancel the VOD export before starting capture.");
+        return c.start(input, options);
+      }),
+      "vod.start": (input) => {
+        if (services.engine.running) throw new Error("Stop live capture before exporting a VOD clip.");
+        const license = services.license.state();
+        if (!license.valid) throw new Error(license.message);
+        return services.vod.start(input);
+      },
+      "vod.select": (requestId, indices) => services.vod.select(requestId, indices),
+      "vod.stop": () => services.vod.stop(),
       stop: tracked("capture.stop", () => c.stop()),
       saveHighlight: tracked("capture.save_highlight", () => c.saveHighlight()),
       markMissed: () => c.markMissed(),
@@ -304,6 +326,8 @@ function main() {
     });
     services.core.on("capture", (state) => send("capture", state));
     services.core.on("clips", () => send("clips"));
+    services.vod.on("state", (state) => send("vod", state));
+    services.vod.on("saved", (event) => { send("clips"); announceClip(event); });
     buildMenu();
     createWindow();
     record("startup.ready");
@@ -313,7 +337,7 @@ function main() {
     if (!SMOKE) {
       try {
         updater = require("./updater.js").startAutoUpdate({
-          app, autoUpdater: require("electron-updater").autoUpdater, resourcesPath: process.resourcesPath, log: (m) => console.log(`[updater] ${m}`), record, isBusy: () => services.core.snapshot().capture.phase !== "idle"
+          app, autoUpdater: require("electron-updater").autoUpdater, resourcesPath: process.resourcesPath, log: (m) => console.log(`[updater] ${m}`), record, isBusy: () => services.vod.running || services.core.snapshot().capture.phase !== "idle"
         });
         updater.onChange((state) => send("update", state));
       } catch (error) { console.log(`[updater] disabled: ${error.message}`); }
@@ -330,6 +354,6 @@ function main() {
     if (closing || !services) return;
     closing = true;
     event.preventDefault();
-    Promise.resolve(services.core.shutdown()).catch(() => {}).finally(() => app.exit(0));
+    Promise.allSettled([services.core.shutdown(), services.vod.stop()]).finally(() => app.exit(0));
   });
 }

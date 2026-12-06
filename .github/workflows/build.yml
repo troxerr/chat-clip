@@ -38,12 +38,12 @@ jobs:
           python-version: "3.12"
 
       - name: Install test media tools
-        run: brew install ffmpeg
+        run: brew install ffmpeg cmake
 
       - name: Fetch Sparkle
         run: ./tools/fetch-sparkle.sh
 
-      - name: Build bundled LGPL FFmpeg + Streamlink
+      - name: Build bundled FFmpeg, Streamlink, and whisper.cpp
         run: ./tools/build-runtime.sh
 
       - name: Tests with bundled runtime
@@ -59,6 +59,8 @@ jobs:
           codesign --verify --deep --strict "mac/build/ClipSpike.app"
           test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/ffmpeg"
           test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/streamlink"
+          test -x "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/whisper-cli"
+          "mac/build/ClipSpike.app/Contents/Resources/runtime/bin/whisper-cli" --help >/dev/null 2>&1
           test -d "mac/build/ClipSpike.app/Contents/Frameworks/Sparkle.framework"
 
       - name: Package unsigned artifact

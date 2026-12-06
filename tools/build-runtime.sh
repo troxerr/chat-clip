@@ -4,11 +4,12 @@ set -euo pipefail
 # Builds the per-architecture runtime embedded in the app:
 #   - FFmpeg 7.1.1, LGPL, static, VideoToolbox/AudioToolbox
 #   - Streamlink 8.6.2, PyInstaller onefile, Python 3.12
-# Then copies both into mac/runtime/<arch>/bin.
+#   - whisper.cpp 1.8.3, statically linked to ggml
+# Then copies them into mac/runtime/<arch>/bin.
 #
 #   ./tools/build-runtime.sh
 #
-# Requires Xcode command-line tools, make, curl, python3.12, and network access.
+# Requires Xcode command-line tools, make, CMake, curl, python3.12, and network access.
 # Set FORCE=1 to rebuild an existing FFmpeg/Streamlink artifact.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,7 +24,7 @@ PYTHON_BIN="${PYTHON:-python3.12}"
 mkdir -p "$BUILD/logs"
 cd "$BUILD"
 
-if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || "${FORCE:-0}" == "1" ]]; then
+if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || ! -x "$BUILD/ffmpeg-install/bin/ffprobe" || "${FORCE:-0}" == "1" ]]; then
   if [[ ! -f "$BUILD/ffmpeg.tar.xz" || "${FORCE:-0}" == "1" ]]; then
     echo "Downloading FFmpeg $FFMPEG_VERSION…"
     curl -L --fail --max-time 180 -o "$BUILD/ffmpeg.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
@@ -79,7 +80,27 @@ fi
 "$BUILD/ffmpeg-install/bin/ffmpeg" -version >/dev/null
 
 FFMPEG_BIN="$BUILD/ffmpeg-install/bin/ffmpeg" \
+FFPROBE_BIN="$BUILD/ffmpeg-install/bin/ffprobe" \
 STREAMLINK_BIN="$BUILD/streamlink-dist/streamlink" \
 "$ROOT/tools/prepare-runtime.sh"
+
+WHISPER_VERSION="1.8.3"
+WHISPER_SHA256="870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a"
+WHISPER_BUILD="$BUILD/whisper-$WHISPER_VERSION"
+if [[ ! -x "$WHISPER_BUILD/build/bin/whisper-cli" || "${FORCE:-0}" == "1" ]]; then
+  command -v cmake >/dev/null || { echo "Install CMake to build whisper.cpp." >&2; exit 1; }
+  mkdir -p "$WHISPER_BUILD/src"
+  curl -Lf --max-time 120 -o "$WHISPER_BUILD/source.tar.gz" \
+    "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v$WHISPER_VERSION"
+  echo "$WHISPER_SHA256  $WHISPER_BUILD/source.tar.gz" | shasum -a 256 -c -
+  tar -xf "$WHISPER_BUILD/source.tar.gz" -C "$WHISPER_BUILD/src" --strip-components=1
+  cmake -S "$WHISPER_BUILD/src" -B "$WHISPER_BUILD/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.5 \
+    -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF \
+    -DGGML_METAL=OFF -DGGML_OPENMP=OFF
+  cmake --build "$WHISPER_BUILD/build" --target whisper-cli --parallel 4
+fi
+cp "$WHISPER_BUILD/build/bin/whisper-cli" "$ROOT/mac/runtime/$ARCH/bin/"
+"$ROOT/mac/runtime/$ARCH/bin/whisper-cli" --help >/dev/null 2>&1
 
 echo "Runtime ready for $ARCH at $ROOT/mac/runtime/$ARCH"

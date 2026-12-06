@@ -27,7 +27,7 @@ STREAMLINK_BIN=/path/to/self-contained-streamlink \
 ./tools/prepare-runtime.sh
 ```
 
-`tools/build-runtime.sh` downloads FFmpeg 7.1.1, builds it LGPL/static with VideoToolbox and AudioToolbox, builds Streamlink with PyInstaller, and installs both under `mac/runtime/<arch>`.
+`tools/build-runtime.sh` downloads FFmpeg 7.1.1, builds it LGPL/static with VideoToolbox and AudioToolbox, builds Streamlink with PyInstaller, and builds whisper.cpp with CMake. It installs all three under `mac/runtime/<arch>`.
 
 - Build the app with vendor OAuth clients so **Connect** works:
   ```sh

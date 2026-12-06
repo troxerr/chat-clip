@@ -283,4 +283,49 @@ test("VOD titles prefer nearby speech, scrub muted words, and fall back to VOD c
   assert.equal(clipTitle({ ...context, actionOffset: 1 }), "We won the final round");
   assert.equal(titleSlug(clipTitle({ ...context, actionOffset: 90 })), "ranked-playoffs");
   assert.equal(titleSlug("Win: second round? <ranked>/playoffs."), "win-second-round-ranked-playoffs");
+  assert.equal(titleSlug("Are you stealing stacks again the pressure on he’s got"), "are-you-stealing-stacks-again");
+});
+
+
+test("desktop manual selection ignores other clips and validates word indices", async () => {
+  const { PassThrough } = require("node:stream");
+  const { desktopTranscriptInput } = require("../lib/vod-edit");
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const events = [];
+  const selectWords = desktopTranscriptInput({
+    input, signal: controller.signal, emit: (type, event) => events.push({ type, ...event }),
+    cancel: () => controller.abort(new Error("cancelled"))
+  });
+  const reply = (requestId, indices) =>
+    input.write(JSON.stringify({ type: "vod-mute-selection", requestId, indices }) + "\n");
+  const words = [{ text: "again", start: 0, end: 0.5 }, { text: "again", start: 1, end: 1.5 }];
+  const first = selectWords(words, { index: 1, at: 25, duration: 3 });
+  assert.equal(events[0].type, "vod-transcript");
+  assert.deepEqual(events[0].words, words);
+  const firstId = events[0].requestId;
+  reply("old", [0]);
+  reply(firstId, [2]);
+  reply(firstId, [1]);
+  assert.deepEqual([...await first], [1]);
+  const second = selectWords(words, { index: 2, at: 50, duration: 3 });
+  reply(firstId, [0]);
+  reply(events[1].requestId, []);
+  assert.deepEqual([...await second], []);
+  const third = selectWords(words, { index: 3, at: 75, duration: 3 });
+  input.end();
+  await assert.rejects(third, /cancelled/);
+});
+
+test("desktop cancel works while the engine is waiting for transcript selection", async () => {
+  const { PassThrough } = require("node:stream");
+  const { desktopTranscriptInput } = require("../lib/vod-edit");
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const selectWords = desktopTranscriptInput({
+    input, signal: controller.signal, emit() {}, cancel: () => controller.abort(new Error("cancelled"))
+  });
+  const selection = selectWords([{ text: "word", start: 0, end: 0.5 }], {});
+  input.write('{"type":"cancel"}\n');
+  await assert.rejects(selection, /cancelled/);
 });
