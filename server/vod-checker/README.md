@@ -42,8 +42,8 @@ scan deadline or exceed an offset page's capacity. Synthetic samples never call
 Twitch. Fresh scans, cache misses, and Redis operations count toward provider usage.
 
 Scans count unique chatters and reacting viewers in five-second windows. Adjacent
-qualifying windows merge within 40 seconds of the first qualifying window. The
-result cache is versioned so older rankings are refreshed on the next scan. Cancelling a request stops in-flight Twitch work
+qualifying windows merge within 40 seconds of the first qualifying window. Window scans use separate cache keys. Existing full-VOD share links continue to
+load their saved results until they expire. Cancelling a request stops in-flight Twitch work
 when the runtime delivers the disconnect. POST clients that send
 `Accept: application/x-ndjson` receive progress events and a final result with a
 `status` field for a fresh scan. The lease expires on its own if the

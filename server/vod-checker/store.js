@@ -23,7 +23,7 @@ return 1
 function createStore(env = process.env) {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
-  const key = (type, id) => `clipspike:vod:${type === 'result' ? 'v3' : 'v1'}:${type}:${id}`;
+  const key = (type, id) => `clipspike:vod:${type === 'result' && id.includes(':') ? 'v3' : 'v1'}:${type}:${id}`;
   if (url && token) {
     async function run(...command) {
       const response = await fetch(url, {
