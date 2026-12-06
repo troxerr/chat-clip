@@ -41,6 +41,7 @@ const children = new Set();
 const temporary = new Set();
 const cancellation = new AbortController();
 let stopping = false;
+let pendingModel;
 let feedbackSession = null;
 
 // Logs session-end once (normal finish or cancel) and announces a review when due.
@@ -56,7 +57,7 @@ function endFeedbackSession(details = {}) {
 
 const bundledRuntimeBin = path.join(__dirname, "runtime", "bin");
 if (fs.existsSync(bundledRuntimeBin)) {
-  process.env.PATH = bundledRuntimeBin + ":" + (process.env.PATH || "");
+  process.env.PATH = [bundledRuntimeBin, process.env.PATH].filter(Boolean).join(path.delimiter);
 }
 
 function parseArgs(argv) {
@@ -77,6 +78,7 @@ function parseArgs(argv) {
     else if (arg === "--hook-text") { options.hook = true; options.hookText = String(value() || "").trim(); }
     else if (arg === "--captions") options.captions = true;
     else if (arg === "--mute") options.mute = value();
+    else if (arg === "--desktop") options.desktop = true;
     else if (arg === "--pre") options.pre = Math.max(0, Number(value()) || 0);
     else if (arg === "--post") options.post = Math.max(1, Number(value()) || 1);
     else if (!options.url) options.url = arg;
@@ -120,6 +122,7 @@ function shutdown(code = 0) {
     child.kill("SIGKILL");
   }));
   closed.push(killReframes());
+  if (pendingModel) closed.push(pendingModel.catch(() => {}));
   // Give child handles a chance to close before removing files, especially on Windows.
   let timer;
   Promise.race([Promise.all(closed), new Promise(resolve => { timer = setTimeout(resolve, 1500); })])
@@ -152,7 +155,7 @@ function run(command, args, { onStdoutLine, timeoutMs = 180_000 } = {}) {
     let stdout = "";
     let child;
     try {
-      child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     } catch (error) {
       resolve({ code: -1, stdout: "", stderr: error.message });
       return;
@@ -379,24 +382,26 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, word
   };
 }
 
-async function prepareTranscript({ required, wantCaptions }) {
+async function prepareTranscript({ required, wantCaptions, desktop }) {
   const whisperPath = captions.findWhisper();
   const model = captions.modelPath();
-  if (!required && !wantCaptions) {
+  if (!required && !wantCaptions && !desktop) {
     return whisperPath && captions.modelReady(model) ? { whisperPath, model } : null;
   }
   if (!whisperPath) throw new Error("Transcription needs whisper.cpp (whisper-cli on PATH).");
   if (!captions.modelReady(model)) emit("caption-model-progress", { fraction: 0, bytes: 0, total: 0 });
-  const result = await captions.ensureModel({
+  pendingModel = captions.ensureModel({
     file: model,
+    signal: cancellation.signal,
     onProgress: (progress) => emit("caption-model-progress", { ...progress, fraction: round(progress.fraction) })
   });
+  const result = await pendingModel.finally(() => { pendingModel = undefined; });
   cancellation.signal.throwIfAborted();
   if (!result.ok) throw new Error(`Could not prepare the speech model: ${result.error}`);
   return { whisperPath, model: result.path };
 }
 
-async function editSpeech({ input, workDir, transcript, mute, duration, index, at }) {
+async function editSpeech({ input, workDir, transcript, mute, selectWords, duration, index, at }) {
   if (!transcript) return { words: [], selected: new Set() };
   emit("caption-progress", { index, stage: "transcribing", at });
   let result;
@@ -422,8 +427,8 @@ async function editSpeech({ input, workDir, transcript, mute, duration, index, a
     words.forEach((word, position) => {
       if (vodEdit.isProfane(word.text)) selected.add(position);
     });
-  } else if (mute === "manual") {
-    selected = await vodEdit.chooseWords(words);
+  } else if (mute === "manual" && words.length) {
+    selected = await selectWords(words, { index, at, duration });
   }
   const intervals = vodEdit.muteIntervals(words, selected, duration);
   if (!intervals.length) return { words, selected, input };
@@ -532,7 +537,8 @@ async function main() {
   if (options.mute !== "off" && (options.scanOnly || options.full)) {
     return fatal("Word muting is available for clip exports. Remove --scan-only or --full.");
   }
-  if (options.mute === "manual" && (EVENTS || !process.stdin.isTTY || !process.stdout.isTTY)) {
+  if (options.desktop && !EVENTS) return fatal("Desktop VOD export needs JSON events.");
+  if (options.mute === "manual" && !options.desktop && (EVENTS || !process.stdin.isTTY || !process.stdout.isTTY)) {
     return fatal("Manual word muting requires an interactive terminal.");
   }
   const parsed = parseVodUrl(options.url);
@@ -542,6 +548,9 @@ async function main() {
   }
   const major = Number(process.versions.node.split(".")[0]);
   if (major < 22) return fatal(`Node 22 or newer is required (found ${process.versions.node}).`);
+  const selectWords = options.desktop
+    ? vodEdit.desktopTranscriptInput({ input: process.stdin, emit, signal: cancellation.signal, cancel: () => shutdown(130) })
+    : (words) => vodEdit.chooseWords(words);
   const needsVideo = !options.scanOnly;
   if (!have("ffmpeg", ["-version"]) && needsVideo) return fatal("Missing ffmpeg. Install it with: brew install ffmpeg");
   if (!have("ffprobe", ["-version"]) && needsVideo) return fatal("Missing FFprobe. Install the full FFmpeg package.");
@@ -678,7 +687,7 @@ async function main() {
   let transcript;
   try {
     if (scan.moments.length) {
-      transcript = await prepareTranscript({ required: options.mute !== "off", wantCaptions: overlayPlan.captions });
+      transcript = await prepareTranscript({ required: options.mute !== "off", wantCaptions: overlayPlan.captions, desktop: options.desktop });
     }
   } catch (error) {
     if (options.mute !== "off") return fatal(error.message);
@@ -711,7 +720,7 @@ async function main() {
     let speech;
     try {
       speech = await editSpeech({
-        input: staged, workDir, transcript, mute: options.mute, duration, index: saved + 1, at: moment.at
+        input: staged, workDir, transcript, mute: options.mute, selectWords, duration, index: saved + 1, at: moment.at
       });
     } catch (error) {
       removeTemporary(workDir);
@@ -839,7 +848,7 @@ async function main() {
         id: metadata.id,
         channel,
         createdAt: metadata.createdAt,
-        reason: `VOD ${formatTimestamp(moment.at)} · ${moment.reason}`,
+        reason: `VOD ${formatTimestamp(moment.at)} · ${title}`,
         provider: "local",
         localPath: primary,
         remotePath: null,

@@ -62,6 +62,7 @@ One JSON object per line. Every event has `type` and `at` (ISO timestamp). `back
 | `vod-info` | The VOD was looked up | `channelName`, `title`, `lengthSeconds`, `url`, `version` |
 | `vod-download-progress` | Video download | `fraction`, `path`, `done`, `bytes` |
 | `vod-chat-progress` | Chat replay download | `fraction`, `comments`, `done`, `path` |
+| `vod-transcript` | Desktop export is waiting for word selections | `requestId`, `words`, `index`, `at`, `duration` |
 | `vod-review-progress` | Reviewing candidate audio | `index`, `total` |
 | `vod-moments` | Moment selection finished | `total`, `strong`, `moments`, `activity`, `windowSec`, `incomplete` |
 | `caption-model-progress` | The captions model is downloading | `fraction`, `bytes`, `total` |
@@ -89,3 +90,13 @@ On macOS and Linux the signals still work. Windows hosts must use stdin commands
 | `0` | Stopped normally |
 | `1` | Fatal runtime error (a `fatal` event was emitted) |
 | `2` | Bad arguments or setup (invalid channel, Kick relay not paired) |
+
+
+Desktop VOD jobs start with `--desktop` and JSON events enabled. The app writes
+one JSON object followed by a newline to the job’s stdin. Reply to
+`vod-transcript` with
+`{"type":"vod-mute-selection","requestId":"…","indices":[0,4]}`.
+Indices are zero based and refer to that transcript only. An empty array
+exports without manual mutes. Send `{"type":"cancel"}` to stop the job
+or close stdin if the app exits. The CLI’s interactive manual mode still
+uses numbered terminal input.

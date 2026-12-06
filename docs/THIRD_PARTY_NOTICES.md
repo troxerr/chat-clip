@@ -94,3 +94,32 @@ Public emote metadata and images are fetched from `7tv.io`/`cdn.7tv.app`; no cod
 ## Trademarks
 
 Twitch, TikTok, Dropbox, Google Drive, and Lemon Squeezy are trademarks of their respective owners. ClipSpike is not affiliated with or endorsed by them.
+
+
+## whisper.cpp (macOS and Windows)
+
+ClipSpike uses whisper.cpp 1.8.3 for on-device VOD transcription. Its source
+and release assets are available at <https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.3>.
+The English speech model downloads on first use.
+
+MIT License
+
+Copyright (c) 2023-2024 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

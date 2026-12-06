@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Downloads the LGPL FFmpeg and portable Streamlink that ship with the Windows app.
+  Downloads LGPL FFmpeg, portable Streamlink, and whisper.cpp that ship with the Windows app.
 
 .DESCRIPTION
   Pins live in tools/runtime-win.json (release tag, asset name, SHA-256).
@@ -103,6 +103,33 @@ $slDest = Join-Path $Dest "streamlink"
 if (Test-Path $slDest) { Remove-Item -Recurse -Force $slDest }
 Copy-Item -Path $slTop -Destination $slDest -Recurse -Force
 if (-not (Test-Path (Join-Path $slDest "bin\streamlink.exe"))) { throw "Expected runtime\streamlink\bin\streamlink.exe." }
+
+# Build with a static MSVC runtime so the installer and portable app can
+# transcribe on clean Windows machines without a separate redistributable.
+$whisperVersion = "1.8.3"
+$whisperHash = "870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a"
+$whisperArchive = Join-Path $work "whisper-$whisperVersion.tar.gz"
+$whisperSource = Join-Path $work "whisper-$whisperVersion-src"
+$whisperBuild = Join-Path $work "whisper-$whisperVersion-build"
+$whisperBinary = Join-Path $whisperBuild "bin\Release\whisper-cli.exe"
+if (-not (Test-Path $whisperBinary)) {
+  Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v$whisperVersion" -OutFile $whisperArchive
+  if ((Get-FileHash -Algorithm SHA256 -Path $whisperArchive).Hash.ToLower() -ne $whisperHash) {
+    throw "whisper.cpp source checksum did not match the pinned value."
+  }
+  New-Item -ItemType Directory -Force -Path $whisperSource | Out-Null
+  tar -xf $whisperArchive -C $whisperSource --strip-components=1
+  if ($LASTEXITCODE -ne 0) { throw "Could not extract whisper.cpp." }
+  cmake -S $whisperSource -B $whisperBuild -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+    -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF `
+    -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_AVX_VNNI=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF
+  if ($LASTEXITCODE -ne 0) { throw "Could not configure whisper.cpp. Check that CMake and Visual Studio C++ Build Tools are installed." }
+  cmake --build $whisperBuild --config Release --target whisper-cli --parallel 4
+  if ($LASTEXITCODE -ne 0) { throw "Could not build whisper.cpp." }
+}
+Copy-Item -Path $whisperBinary -Destination $binDest -Force
+& (Join-Path $binDest "whisper-cli.exe") --help
+if ($LASTEXITCODE -ne 0) { throw "The bundled whisper.cpp executable could not launch." }
 
 Write-Host "Runtime ready in $Dest"
 if ($env:GITHUB_STEP_SUMMARY) {

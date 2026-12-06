@@ -6,7 +6,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const call = (name, ...args) => ipcRenderer.invoke("hd:call", name, ...args);
-const EVENTS = new Set(["capture", "clips", "navigate", "notice", "update"]);
+const EVENTS = new Set(["capture", "clips", "navigate", "notice", "update", "vod"]);
 
 contextBridge.exposeInMainWorld("hd", {
   getState: () => call("getState"),
@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld("hd", {
   saveHighlight: () => call("saveHighlight"),
   exportSample: () => call("sample.export"),
   markMissed: () => call("markMissed"),
+  vod: {
+    start: (value) => call("vod.start", {
+      url: String(value.url), start: String(value.start), end: String(value.end),
+      mute: String(value.mute), captions: Boolean(value.captions)
+    }),
+    select: (requestId, indices) => call("vod.select", requestId, indices),
+    stop: () => call("vod.stop")
+  },
   clips: {
     list: () => call("clips.list"),
     preview: (id) => call("clips.preview", String(id)),

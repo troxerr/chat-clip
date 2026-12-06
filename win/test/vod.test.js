@@ -1,0 +1,60 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter, once } = require("node:events");
+const { PassThrough } = require("node:stream");
+const { VodExport, vodArguments } = require("../main/vod");
+
+const input = { url: "https://www.twitch.tv/videos/2950929448", start: "24:37", end: "25:13", mute: "manual", captions: true };
+
+test("desktop export validates a Twitch range and uses the shared renderer switches", () => {
+  assert.deepEqual(vodArguments(input), [
+    "2950929448", "--clip-range", "--start", "1477", "--end", "1513", "--mute", "manual", "--desktop", "--captions"
+  ]);
+  assert.throws(() => vodArguments({ ...input, url: "--full" }), /Twitch VOD/);
+  assert.throws(() => vodArguments({ ...input, end: "0" }), /later end/);
+  assert.throws(() => vodArguments({ ...input, mute: "--desktop" }), /muting option/);
+});
+
+test("the Windows bridge sends individual word indices and publishes the saved filename", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const job = new VodExport({ root: "app", spawnImpl: (_exe, args, options) => {
+    assert.match(args[0], /vod\.cjs$/);
+    assert.equal(options.env.ELECTRON_RUN_AS_NODE, "1");
+    return child;
+  } });
+  assert.equal(job.start(input).running, true);
+  child.stdout.write(JSON.stringify({ type: "vod-transcript", requestId: "first", words: [
+    { text: "word", start: 0 }, { text: "word", start: 1 }
+  ] }) + "\n");
+  assert.equal(job.state.pending.requestId, "first");
+  assert.throws(() => job.select("old", [1]), /no longer active/);
+  assert.throws(() => job.select("first", [2]), /current transcript/);
+  job.select("first", [1]);
+  assert.deepEqual(JSON.parse(child.stdin.read().toString()), { type: "vod-mute-selection", requestId: "first", indices: [1] });
+  const saved = once(job, "saved");
+  child.stdout.write('{"type":"clip-saved","metadata":{"file":"stealing-stacks.mp4","id":"clip"}}\n');
+  await saved;
+  child.emit("close", 0);
+  assert.equal(job.running, false);
+  assert.equal(job.state.status, "Saved stealing-stacks.mp4");
+});
+
+test("the Windows bridge cancels without accepting a late selection", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const job = new VodExport({ root: "app", spawnImpl: () => child });
+  job.start(input);
+  const stopped = job.stop();
+  assert.equal(job.state.cancelling, true);
+  assert.deepEqual(JSON.parse(child.stdin.read().toString()), { type: "cancel" });
+  child.stdout.write('{"type":"vod-transcript","requestId":"late","words":[{"text":"word"}]}\n');
+  assert.equal(job.state.pending, null);
+  child.emit("close", 130);
+  await stopped;
+  assert.equal(job.state.status, "Export cancelled.");
+});

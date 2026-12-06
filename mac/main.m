@@ -203,7 +203,9 @@ static NSString *const kConfigTemplate =
 @property BOOL reframeEnabled;
 @property BOOL quitting;
 @property(strong) NSTask *vodTask;
-@property(strong) NSMutableString *vodStdoutBuffer;
+@property(strong) NSMutableData *vodStdoutBuffer;
+@property(strong) NSFileHandle *vodInput;
+@property(strong) NSAlert *vodTranscriptSheet;
 @property BOOL vodEvents;
 @property BOOL vodCancelled;
 @property BOOL vodFatal;
@@ -2470,31 +2472,101 @@ static NSString *HDByteString(unsigned long long bytes) {
   if (self.stdoutBuffer.length > 65536) [self.stdoutBuffer setString:@""];
 }
 
-- (void)consumeVodStdout:(NSString *)text {
-  if (!text.length) return;
-  if (!self.vodStdoutBuffer) self.vodStdoutBuffer = [NSMutableString string];
-  [self.vodStdoutBuffer appendString:text];
-  NSRange newline;
-  while ((newline = [self.vodStdoutBuffer rangeOfString:@"\n"]).location != NSNotFound) {
-    NSString *line = [self.vodStdoutBuffer substringToIndex:newline.location];
-    [self.vodStdoutBuffer deleteCharactersInRange:NSMakeRange(0, newline.location + 1)];
+- (void)consumeVodStdout:(NSData *)data {
+  if (!data.length) return;
+  [self.vodStdoutBuffer appendData:data];
+  const char *bytes = self.vodStdoutBuffer.bytes;
+  NSUInteger consumed = 0;
+  while (consumed < self.vodStdoutBuffer.length) {
+    const char *newline = memchr(bytes + consumed, '\n', self.vodStdoutBuffer.length - consumed);
+    if (!newline) break;
+    NSUInteger length = (NSUInteger)(newline - bytes) - consumed;
+    NSString *line = [[NSString alloc] initWithBytes:bytes + consumed length:length encoding:NSUTF8StringEncoding];
+    consumed += length + 1;
     if (!line.length) continue;
-    [self appendLogLine:[NSString stringWithFormat:@"vod event: %@", line.length > 2000 ? [line substringToIndex:2000] : line]];
+    // Transcript text is only needed by the selection sheet.
+    if (![line hasPrefix:@"{\"type\":\"vod-transcript\""]) {
+      [self appendLogLine:[NSString stringWithFormat:@"vod event: %@", line.length > 2000 ? [line substringToIndex:2000] : line]];
+    }
     self.vodEvents = YES;
     [self handleEventLine:line];
     self.vodEvents = NO;
   }
-  // vod-moments carries the whole activity curve, so allow a bigger partial line than live.
-  if (self.vodStdoutBuffer.length > 8 * 1024 * 1024) [self.vodStdoutBuffer setString:@""];
+  [self.vodStdoutBuffer replaceBytesInRange:NSMakeRange(0, consumed) withBytes:NULL length:0];
+  if (self.vodStdoutBuffer.length > 8 * 1024 * 1024) [self.vodStdoutBuffer setLength:0];
+}
+
+- (void)showVodTranscript:(NSDictionary *)event {
+  NSArray<NSDictionary *> *words = event[@"words"];
+  NSString *requestId = event[@"requestId"];
+  NSTask *task = self.vodTask;
+  if (self.vodTranscriptSheet || !task.running || !words.count || !requestId.length) return;
+  NSAlert *sheet = [NSAlert new];
+  self.vodTranscriptSheet = sheet;
+  sheet.messageText = @"Choose Words to Mute";
+  sheet.informativeText = @"Select individual words from this clip’s transcript.";
+  [sheet addButtonWithTitle:@"Export Clip"];
+  [sheet addButtonWithTitle:@"Cancel Export"].keyEquivalent = @"\e";
+  const CGFloat width = 430, rowHeight = 24;
+  const CGFloat height = words.count * rowHeight;
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, width, MIN(288, height))];
+  scroll.hasVerticalScroller = YES;
+  scroll.borderType = NSBezelBorder;
+  NSView *list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width - 20, height)];
+  NSMutableArray<NSButton *> *choices = [NSMutableArray arrayWithCapacity:words.count];
+  [words enumerateObjectsUsingBlock:^(NSDictionary *word, NSUInteger index, BOOL *stop) {
+    NSString *title = [NSString stringWithFormat:@"%.2fs · %@", [word[@"start"] doubleValue], word[@"text"]];
+    NSButton *checkbox = [NSButton checkboxWithTitle:title target:nil action:nil];
+    checkbox.frame = NSMakeRect(6, height - rowHeight * (index + 1), width - 28, rowHeight);
+    checkbox.toolTip = title;
+    if (choices.lastObject) choices.lastObject.nextKeyView = checkbox;
+    [choices addObject:checkbox];
+    [list addSubview:checkbox];
+  }];
+  scroll.documentView = list;
+  [scroll.contentView scrollToPoint:NSMakePoint(0, MAX(0, height - scroll.contentView.bounds.size.height))];
+  [scroll reflectScrolledClipView:scroll.contentView];
+  sheet.accessoryView = scroll;
+  sheet.window.initialFirstResponder = choices.firstObject;
+  [self.window makeKeyAndOrderFront:nil];
+  self.telemetry.stringValue = @"Choose words to mute.";
+  __weak typeof(self) weakSelf = self;
+  [sheet beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+    if (weakSelf.vodTranscriptSheet != sheet) return;
+    weakSelf.vodTranscriptSheet = nil;
+    if (weakSelf.vodTask != task || !task.running) return;
+    if (response != NSAlertFirstButtonReturn) {
+      [weakSelf findHighlights:nil];
+      return;
+    }
+    NSMutableArray<NSNumber *> *indices = [NSMutableArray array];
+    [choices enumerateObjectsUsingBlock:^(NSButton *checkbox, NSUInteger index, BOOL *stop) {
+      if (checkbox.state == NSControlStateValueOn) [indices addObject:@(index)];
+    }];
+    NSDictionary *selection = @{@"type": @"vod-mute-selection", @"requestId": requestId, @"indices": indices};
+    NSMutableData *line = [[NSJSONSerialization dataWithJSONObject:selection options:0 error:nil] mutableCopy];
+    [line appendBytes:"\n" length:1];
+    NSError *error = nil;
+    if (![weakSelf.vodInput writeData:line error:&error]) {
+      weakSelf.lastError = error.localizedDescription ?: @"The export is no longer accepting transcript selections.";
+      [task terminate];
+      return;
+    }
+    weakSelf.telemetry.stringValue = @"Rendering the MP4…";
+  }];
 }
 
 // VOD-only events. Returns YES when the event was fully handled here.
 - (BOOL)handleVodEvent:(NSString *)type event:(NSDictionary *)event {
+  if ([type isEqualToString:@"vod-transcript"]) {
+    [self showVodTranscript:event];
+    return YES;
+  }
   if ([type isEqualToString:@"vod-info"]) {
     NSString *channel = [event[@"channelName"] isKindOfClass:[NSString class]] && [event[@"channelName"] length] ? event[@"channelName"] : [event[@"channel"] description];
     NSString *title = [event[@"title"] isKindOfClass:[NSString class]] ? event[@"title"] : @"";
     self.status.stringValue = title.length ? [NSString stringWithFormat:@"%@ · %@", channel ?: @"Twitch", title] : (channel ?: @"Twitch VOD");
-    self.telemetry.stringValue = @"Reading chat…";
+    self.telemetry.stringValue = self.ui.vodExactRangeCheckbox.state == NSControlStateValueOn ? @"Downloading the selected clip…" : @"Reading chat…";
     [self.ui setSessionState:HDSessionStateLive status:self.status.stringValue];
     return YES;
   }
@@ -2506,13 +2578,13 @@ static NSString *HDByteString(unsigned long long bytes) {
   if ([type isEqualToString:@"vod-download-progress"]) return YES;
   if ([type isEqualToString:@"caption-model-progress"]) {
     if ([event[@"done"] boolValue]) {
-      self.telemetry.stringValue = @"Captions model ready";
+      self.telemetry.stringValue = @"Speech model ready";
     } else {
       NSInteger percent = (NSInteger)llround([event[@"fraction"] doubleValue] * 100);
       double megabytes = [event[@"total"] doubleValue] / 1e6;
       self.telemetry.stringValue = megabytes > 0
-        ? [NSString stringWithFormat:@"Downloading captions model… %ld%% of %.0f MB (one time)", (long)MAX(0, MIN(100, percent)), megabytes]
-        : @"Downloading captions model (one time)…";
+        ? [NSString stringWithFormat:@"Downloading the speech model… %ld%% of %.0f MB (one time)", (long)MAX(0, MIN(100, percent)), megabytes]
+        : @"Downloading the speech model (one time)…";
     }
     return YES;
   }
@@ -2526,10 +2598,15 @@ static NSString *HDByteString(unsigned long long bytes) {
     }
     return YES;
   }
+  if ([type isEqualToString:@"vod-review-progress"]) {
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Reviewing moment %@ of %@…", event[@"index"], event[@"total"]];
+    return YES;
+  }
   if ([type isEqualToString:@"vod-moments"]) {
     NSArray *moments = [event[@"moments"] isKindOfClass:[NSArray class]] ? event[@"moments"] : @[];
     self.vodMomentCount = moments.count;
-    self.telemetry.stringValue = [NSString stringWithFormat:@"Found %ld moment%@", (long)moments.count, moments.count == 1 ? @"" : @"s"];
+    NSString *coverage = [event[@"incomplete"] boolValue] ? @" · Incomplete replay chat" : @"";
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Found %ld moment%@%@", (long)moments.count, moments.count == 1 ? @"" : @"s", coverage];
     return YES;
   }
   if ([type isEqualToString:@"clip-requested"]) {
@@ -2538,10 +2615,14 @@ static NSString *HDByteString(unsigned long long bytes) {
     [self logUsageEvent:@"clip-requested" details:@{@"reason": [event[@"reason"] description] ?: @"", @"source": @"vod"}];
     return YES;
   }
+  if ([type isEqualToString:@"clip-failed"]) {
+    self.lastError = [event[@"error"] description];
+    return NO;
+  }
   if ([type isEqualToString:@"vod-done"]) {
     NSInteger saved = [event[@"saved"] integerValue];
     self.telemetry.stringValue = [NSString stringWithFormat:@"Done · %ld clip%@", (long)saved, saved == 1 ? @"" : @"s"];
-    if (!saved) self.status.stringValue = self.vodMomentCount ? @"No clips were saved." : @"Chat didn't spike anywhere in that range.";
+    if (!saved && !self.lastError.length) self.status.stringValue = self.vodMomentCount ? @"No clips were saved." : @"Chat didn't spike anywhere in that range.";
     self.lastClipButton.enabled = self.lastClipPath.length > 0;
     [self logUsageEvent:@"vod-done" details:@{@"saved": @(saved), @"moments": @(self.vodMomentCount)}];
     return YES;
@@ -2747,7 +2828,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSInteger total = MAX(self.vodMomentCount, self.vodSaved);
     self.telemetry.stringValue = self.vodSaved < total
       ? [NSString stringWithFormat:@"Saving clip %ld of %ld", (long)self.vodSaved + 1, (long)total]
-      : [NSString stringWithFormat:@"Saved clip %ld of %ld", (long)self.vodSaved, (long)total];
+      : [NSString stringWithFormat:@"Saved %@", self.lastClipPath.lastPathComponent ?: @"MP4"];
   }
   if ([type isEqualToString:@"free-tier"] || [type isEqualToString:@"clip-saved"]) [self refreshPlanNote];
   [self.ui updateSummaryWithClips:self.clipCount queue:self.queuedCount storage:self.storageLabel trial:self.trialDays];
@@ -2974,8 +3055,17 @@ static NSString *HDByteString(unsigned long long bytes) {
     return;
   }
 
+  BOOL exact = self.ui.vodExactRangeCheckbox.state == NSControlStateValueOn;
+  if (exact && (!startText.length || !endText.length)) {
+    self.status.stringValue = @"Enter both Start and End to export an exact range.";
+    return;
+  }
   NSInteger top = [self.ui vodTopCount];
-  NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:script, link, @"--top", [NSString stringWithFormat:@"%ld", (long)top], nil];
+  NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:script, link, @"--top", [NSString stringWithFormat:@"%ld", (long)top], @"--desktop", nil];
+  if (exact) [arguments addObject:@"--clip-range"];
+  NSInteger mute = self.ui.vodMuteControl.selectedSegment;
+  NSString *muteMode = mute == 2 ? @"manual" : (mute == 1 ? @"auto" : @"off");
+  [arguments addObjectsFromArray:@[@"--mute", muteMode]];
   if (startText.length) [arguments addObjectsFromArray:@[@"--start", startText]];
   if (endText.length) [arguments addObjectsFromArray:@[@"--end", endText]];
   if (self.ui.vodCaptionsCheckbox.state == NSControlStateValueOn) [arguments addObject:@"--captions"];
@@ -3000,16 +3090,19 @@ static NSString *HDByteString(unsigned long long bytes) {
   NSPipe *stderrPipe = [NSPipe pipe];
   task.standardOutput = stdoutPipe;
   task.standardError = stderrPipe;
-  self.vodStdoutBuffer = [NSMutableString string];
+  NSPipe *stdinPipe = [NSPipe pipe];
+  task.standardInput = stdinPipe;
+  self.vodStdoutBuffer = [NSMutableData data];
   self.lastError = nil;
 
   __weak typeof(self) weakSelf = self;
+  __weak NSTask *weakVodTask = task;
   stdoutPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
     NSData *data = handle.availableData;
     if (!data.length) return;
-    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    if (!text) return;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf consumeVodStdout:text]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (weakSelf.vodTask && weakSelf.vodTask == weakVodTask) [weakSelf consumeVodStdout:data];
+    });
   };
   stderrPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
     NSData *data = handle.availableData;
@@ -3023,6 +3116,10 @@ static NSString *HDByteString(unsigned long long bytes) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (weakSelf.vodTask != finished) return;
       weakSelf.vodTask = nil;
+      weakSelf.vodInput = nil;
+      NSAlert *sheet = weakSelf.vodTranscriptSheet;
+      weakSelf.vodTranscriptSheet = nil;
+      if (sheet.window.sheetParent) [weakSelf.window endSheet:sheet.window returnCode:NSModalResponseAbort];
       weakSelf.caffeinate = nil;
       weakSelf.ui.vodButton.enabled = YES;
       [weakSelf.ui setVodRunning:NO];
@@ -3049,13 +3146,14 @@ static NSString *HDByteString(unsigned long long bytes) {
     return;
   }
   self.vodTask = task;
+  self.vodInput = stdinPipe.fileHandleForWriting;
   self.vodCancelled = NO;
   self.vodFatal = NO;
   self.vodMomentCount = 0;
   self.vodRequested = 0;
   self.vodSaved = 0;
   self.clipCount = 0;
-  [self logUsageEvent:@"vod-start" details:@{@"top": @(top), @"start": startText, @"end": endText}];
+  [self logUsageEvent:@"vod-start" details:@{@"top": @(top), @"start": startText, @"end": endText, @"mute": muteMode}];
   [self.ui setVodRunning:YES];
   self.status.stringValue = @"Looking up the VOD…";
   self.telemetry.stringValue = @"";

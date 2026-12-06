@@ -49,7 +49,8 @@ if [[ "${1:-}" == "--check" ]]; then
     fail "Developer ID signing identity not installed"
   fi
   [[ -n "$NOTARY_PROFILE" || ( -n "${APPLE_API_KEY_PATH:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_ISSUER_ID:-}" ) || ( -n "${APPLE_ID:-}" && -n "${TEAM_ID:-}" && -n "${APP_PASSWORD:-}" ) ]] && pass "notary credentials configured" || fail "NOTARY_PROFILE or Apple ID credentials not configured"
-  [[ -x "$ROOT/mac/runtime/$ARCH/bin/ffmpeg" ]] && pass "bundled FFmpeg ($ARCH)" || fail "bundled FFmpeg missing for $ARCH (run tools/build-runtime.sh)"
+  [[ -x "$ROOT/mac/runtime/$ARCH/bin/ffmpeg" && -x "$ROOT/mac/runtime/$ARCH/bin/ffprobe" ]] && pass "bundled FFmpeg ($ARCH)" || fail "bundled FFmpeg or FFprobe missing for $ARCH (run tools/build-runtime.sh)"
+  [[ -x "$ROOT/mac/runtime/$ARCH/bin/whisper-cli" ]] && pass "bundled whisper.cpp ($ARCH)" || fail "bundled whisper.cpp missing for $ARCH (run tools/build-runtime.sh)"
   [[ -x "$ROOT/mac/runtime/$ARCH/bin/streamlink" ]] && pass "bundled Streamlink ($ARCH)" || fail "bundled Streamlink missing for $ARCH"
   [[ -d "$APP_DIR/Contents/Frameworks/Sparkle.framework" ]] && pass "Sparkle framework embedded" || fail "Sparkle framework missing"
   [[ "$(plist SUFeedURL)" == https://* && "$(plist SUFeedURL)" != *localhost* && "$(plist SUFeedURL)" != *127.0.0.1* ]] && pass "SUFeedURL is a public HTTPS URL" || fail "SUFeedURL missing, not HTTPS, or local"
@@ -116,6 +117,11 @@ fi
 
 if [[ ! -d "$APP_DIR" ]]; then
   echo "Build the app first: npm run build:mac" >&2
+  exit 1
+fi
+
+if [[ ! -x "$APP_DIR/Contents/Resources/runtime/bin/whisper-cli" ]]; then
+  echo "Build and bundle whisper.cpp before signing the app (run tools/build-runtime.sh, then mac/build.sh)." >&2
   exit 1
 fi
 
