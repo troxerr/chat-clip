@@ -20,6 +20,16 @@ Development uses a JSON file in the OS temp directory by default. Set
 4. Deploy the API and publish the GitHub Pages site. Verify a live scan, then open
    its shared URL in a second browser and confirm the saved result loads.
 
+Set `GEMINI_API_KEY` in Vercel using a Google AI Studio project on the free
+tier. The checker uses Gemini 3.1 Flash-Lite and silently skips the note if
+Google's quota is exhausted.
+Each fresh scan with spikes sends up to three sets of aggregate chat metrics to
+Google's Gemini API. The request omits chat messages, usernames, video titles,
+and VOD IDs. Google may use free-tier requests to improve its products.
+The four-second timeout keeps the scan usable during provider outages. Cached
+scans reuse their saved note, if present. For release verification, use a fresh
+VOD scan and confirm the note also appears at the shared URL.
+
 `GET /api/vod?v=12345` only reads the cache. Successful GET responses can be
 served by the CDN for 60 seconds. `POST /api/vod` accepts
 `{"vod":"12345"}` and checks the cache before claiming a scan. Redis stores

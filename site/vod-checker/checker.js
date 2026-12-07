@@ -203,6 +203,10 @@ function render(data, moveFocus) {
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
   select('coverage').hidden = !data.incomplete;
   select('coverage').textContent = data.incomplete ? 'Twitch capped some dense chat pages. Spike counts may be incomplete.' : '';
+  const reviewNote = select('ai-review-note');
+  reviewNote.hidden = !data.aiReviewNote;
+  select('ai-review-disclosure').hidden = reviewNote.hidden;
+  reviewNote.textContent = data.aiReviewNote ? `AI review note (based on chat activity) · ${data.aiReviewNote}` : '';
   select('axis-start').textContent = timestamp(data.scanStart ?? 0);
   select('duration').textContent = timestamp(data.scanEnd ?? data.duration);
   select('copy-status').textContent = '';
