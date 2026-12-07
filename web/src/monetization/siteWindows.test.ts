@@ -35,12 +35,13 @@ describe('site/windows.html', () => {
 })
 
 describe('ClipSpike landing pages', () => {
-  it('links the viewer and creator paths and puts the trial before checkout', () => {
+  it('leads with the VOD checker and keeps the Windows trial before checkout', () => {
     expect(home).toContain('href="/app/clips/"')
     expect(home).toContain('href="/capture.html"')
-    expect(home).toContain('class="btn primary" href="windows.html"')
+    expect(home).toContain('class="btn primary" href="/vod-checker/"')
+    expect(home).toContain('href="windows.html" data-funnel="homepage_download"')
     expect(home).toContain(`href="${publicOffer.checkoutUrl}" data-checkout="homepage"`)
-    expect(home.indexOf('class="btn primary" href="windows.html"'))
+    expect(home.indexOf('href="windows.html" data-funnel="homepage_download"'))
       .toBeLessThan(home.indexOf(`href="${publicOffer.checkoutUrl}"`))
   })
 
