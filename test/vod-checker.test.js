@@ -254,3 +254,46 @@ test('window discovery skips the quota and distinct starts read their own saved 
   assert.deepEqual(claims, ['12345:0', '12345:3']);
   assert.deepEqual(reviewed, [0, 3]);
 });
+
+test('QA requires a valid credential and has a separate five-scan daily allowance', async t => {
+  const { EventEmitter } = require('node:events');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { createHandler } = require('../api/vod');
+  const { createStore } = require('../server/vod-checker/store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipspike-qa-test-'));
+  const originalToken = process.env.VOD_QA_TOKEN;
+  const token = 'a'.repeat(64);
+  process.env.VOD_QA_TOKEN = token;
+  t.after(() => {
+    if (originalToken === undefined) delete process.env.VOD_QA_TOKEN;
+    else process.env.VOD_QA_TOKEN = originalToken;
+    fs.rmSync(dir, { recursive: true });
+  });
+  const store = createStore({ VOD_CACHE_FILE: path.join(dir, 'quota.json') });
+  const handler = createHandler({
+    getStore: () => store,
+    prepare: async () => ({ vod, start: 0, end: vod.lengthSeconds }),
+    scanVod: async id => ({ vodId: id, spikes: [] })
+  });
+  async function request(id, authorization, ip = '127.0.0.1') {
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST', url: '/api/vod', body: { vod: String(id) },
+      headers: authorization === undefined ? {} : { authorization },
+      socket: { remoteAddress: ip }
+    });
+    const res = Object.assign(new EventEmitter(), { setHeader() {}, end() {} });
+    await handler(req, res);
+    return res.statusCode;
+  }
+  assert.equal(await request(10000, 'Bearer ' + 'b'.repeat(64)), 401);
+  for (const id of [10000, 10001]) assert.equal(await request(id), 200);
+  assert.equal(await request(10002), 429);
+  for (const id of [10002, 10003, 10004, 10005, 10006]) {
+    assert.equal(await request(id, 'Bearer ' + token), 200);
+  }
+  assert.equal(await request(10007, 'Bearer ' + token, '127.0.0.2'), 429);
+  assert.equal(await request(10007), 429);
+  assert.equal(await request(10007, undefined, '127.0.0.2'), 200);
+});

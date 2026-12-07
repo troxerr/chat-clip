@@ -38,6 +38,12 @@ scan slots. Starting a new chat scan counts toward the limit. Checking the VOD l
 midnight UTC. The public response includes the waveform, total count, and top
 three ranked peaks. Locked cards use generic labels.
 
+For production QA, set `VOD_QA_TOKEN` to a secret 64-character lowercase hex
+token. A POST with its bearer credential uses a shared pool of five fresh scans
+per UTC day. The pool is independent of the public IP quota. Inject the header
+only on the scan POST in the QA client. Keep the token out of page scripts and
+URLs. Requests with invalid bearer credentials receive HTTP 401.
+
 For a VOD longer than five hours, the first POST returns a window-selection
 response with `windowRequired`, `duration`, and `maxStart`. The next POST includes
 `start`, the start of the selected five-hour window in whole seconds. Include
