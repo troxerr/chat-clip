@@ -20,6 +20,14 @@ Development uses a JSON file in the OS temp directory by default. Set
 4. Deploy the API and publish the GitHub Pages site. Verify a live scan, then open
    its shared URL in a second browser and confirm the saved result loads.
 
+Set `OPENAI_API_KEY` and `VOD_AI_MODEL` in the Vercel project to enable AI review
+notes. Choose a Responses API text model that supports a small output budget.
+Each fresh scan with spikes sends up to three sets of aggregate chat metrics to
+OpenAI. The request omits chat messages, usernames, video titles, and VOD IDs.
+The four-second timeout keeps the scan usable during provider outages. Cached
+scans reuse their saved note, if present. For release verification, use a fresh
+VOD scan and confirm the note also appears at the shared URL.
+
 `GET /api/vod?v=12345` only reads the cache. Successful GET responses can be
 served by the CDN for 60 seconds. `POST /api/vod` accepts
 `{"vod":"12345"}` and checks the cache before claiming a scan. Redis stores

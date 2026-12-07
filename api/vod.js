@@ -4,6 +4,7 @@ const { parseVodUrl } = require('../lib/twitch-vod');
 const { createStore } = require('../server/vod-checker/store');
 const { publicResult } = require('../server/vod-checker/detect');
 const { prepareScan, scan, ScanError } = require('../server/vod-checker/fetcher');
+const { addReviewNote } = require('../server/vod-checker/ai-review');
 
 function createHandler({ getStore = createStore, scanVod = scan, prepare = prepareScan } = {}) {
   return async function handler(req, res) {
@@ -101,6 +102,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           onProgress?.({ stage: 'metadata' });
           cancel.signal.throwIfAborted();
           result = await scanVod(id, { signal: cancel.signal, onProgress, window });
+          await addReviewNote(result, { signal: cancel.signal });
         } finally {
           res.off('close', onClose);
           req.off('error', onClose);
