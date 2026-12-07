@@ -7,7 +7,7 @@ const makeResult = () => ({
   title: 'Private fixture title',
   vodId: '12345',
   spikes: Array.from({ length: 5 }, () => ({
-    seconds: 60, start: 50, end: 80, chattersPerMinute: 120, score: 3, keywords: ['PRIVATE']
+    seconds: 60, start: 50, end: 80, chattersPerMinute: 120, score: 3, clipRequests: 2, keywords: ['PRIVATE']
   }))
 });
 
@@ -20,7 +20,7 @@ test('AI sends only aggregate data for visible spikes and adds a completed note'
       assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent');
       assert.equal(options.headers['x-goog-api-key'], 'test-key');
       assert.deepEqual(JSON.parse(body.contents[0].parts[0].text).spikes, [1, 2, 3].map(rank => ({
-        rank, seconds: 60, clipLength: 30, chattersPerMinute: 120, score: 3
+        rank, seconds: 60, clipLength: 30, chattersPerMinute: 120, score: 3, clipRequests: 2
       })));
       return Response.json({
         candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Preview spike 1 first.' }] } }]

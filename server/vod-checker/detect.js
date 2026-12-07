@@ -31,25 +31,31 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
     const neighbors = buckets.slice(Math.max(0, index - baselineRadius), Math.max(0, index - 2))
       .concat(buckets.slice(index + 3, index + baselineRadius + 1));
     let reactions = 0;
-    let clipRequests = 0;
-    for (const message of windows[index].values()) {
+    const requesters = new Set();
+    for (const [user, message] of windows[index]) {
       if (message.reaction) reactions += 1;
-      if (message.clipRequest) clipRequests += 1;
+      if (message.clipRequest) requesters.add(user);
     }
-    const result = evaluateReaction({ history: neighbors, participants: count, reactions, clipRequests, settings });
+    const result = evaluateReaction({ history: neighbors, participants: count, reactions, settings });
     if (!result.vodCandidate) continue;
     const previous = groups.at(-1);
     const peak = { index, count, score: result.zScore, rank: result.rank };
     if (previous && continuesBurst(previous, index, bucketSeconds, mergeSeconds)) {
       previous.lastIndex = index;
-      previous.clipRequests = Math.max(previous.clipRequests, clipRequests);
+      for (const user of requesters) previous.requesters.add(user);
       if (peak.rank > previous.peak.rank) previous.peak = peak;
     } else {
-      groups.push({ firstIndex: index, lastIndex: index, clipRequests, peak });
+      groups.push({ firstIndex: index, lastIndex: index, requesters, peak });
     }
   }
 
-  const rank = group => burstRank(group.peak.rank, (group.lastIndex - group.firstIndex + 1) * bucketSeconds, group.clipRequests);
+  const rank = group => {
+    const duration = (group.lastIndex - group.firstIndex + 1) * bucketSeconds;
+    // Independent requests corroborate a highlight. One viewer cannot remove
+    // the short-burst penalty or stack credit by repeating the request.
+    const corroboration = Math.min(3, Math.max(0, group.requesters.size - 1));
+    return burstRank(group.peak.rank, duration, corroboration) + corroboration * 0.5;
+  };
   const spikes = groups.sort((a, b) => rank(b) - rank(a) || a.peak.index - b.peak.index).slice(0, 15).map(group => {
     const terms = new Map();
     for (const window of windows.slice(group.firstIndex, group.lastIndex + 1)) {
@@ -81,6 +87,7 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
       start: start + range.start,
       end: start + range.end,
       score: Math.round(group.peak.score * 10) / 10,
+      clipRequests: group.requesters.size,
       chattersPerMinute: group.peak.count * 60 / bucketSeconds,
       // One eligible representative message per chatter for older clients.
       messagesPerMinute: group.peak.count * 60 / bucketSeconds,
