@@ -21,6 +21,7 @@ let windowChoice;
 function showStatus(message, error = false) {
   select('status').textContent = message;
   select('status').toggleAttribute('data-error', error);
+  select('scan-recovery').hidden = !error;
 }
 
 function timestamp(seconds, twitch = false, forceHours = false) {
@@ -196,7 +197,7 @@ function trimControls(data, spike, index) {
   return controls;
 }
 
-function render(data, moveFocus) {
+function render(data, moveFocus, source = 'sample') {
   active = data;
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
@@ -213,21 +214,20 @@ function render(data, moveFocus) {
   select('copy').hidden = !data.spikes.length;
   select('spikes').replaceChildren(...data.spikes.map((spike, index) => {
     const card = element('article', '', 'checker-card');
-    const time = element('h3', '');
-    if (data.vodId) {
-      const link = element('a', timestamp(spike.seconds));
-      link.href = twitchLink(data.vodId, spike.seconds);
-      time.append(link);
-    } else {
-      time.textContent = timestamp(spike.seconds);
-    }
+    const time = element('h3', timestamp(spike.seconds));
     const words = element('p', '', 'checker-keywords');
     words.append(...spike.keywords.map(word => element('span', word)));
     if (!spike.keywords.length) words.textContent = 'No repeated terms';
     card.append(element('p', `Spike #${index + 1}`), time,
       element('p', paceLabel(spike), 'checker-badge'), words);
-    if (data.vodId) card.append(trimControls(data, spike, index));
-    else {
+    if (data.vodId) {
+      if (spike.clipRequests >= 2) card.append(element('p', `${spike.clipRequests} viewers asked for a clip`));
+      const watch = element('a', 'Watch on Twitch', 'checker-cut');
+      watch.href = twitchLink(data.vodId, spike.seconds);
+      watch.setAttribute('aria-label', `Watch spike ${index + 1} on Twitch at ${timestamp(spike.seconds)}`);
+      watch.addEventListener('click', () => track('vod_timestamp_opened', { source }));
+      card.append(watch, trimControls(data, spike, index));
+    } else {
       const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
       cut.href = '/windows.html';
       cut.dataset.funnel = 'vod_spike_auto_cut';
@@ -306,7 +306,7 @@ cancel.addEventListener('click', () => {
 
 async function readScan(response, controller) {
   if (!response.headers.get('content-type')?.startsWith('application/x-ndjson')) {
-    return { ok: response.ok, data: await response.json() };
+    return { ok: response.ok, status: response.status, data: await response.json() };
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let pendingLine = '';
@@ -319,7 +319,7 @@ async function readScan(response, controller) {
       pendingLine = lines.pop();
       for (const line of lines) {
         const { progress, status, ...data } = JSON.parse(line);
-        if (!progress) return { ok: status === 200, data };
+        if (!progress) return { ok: status === 200, status, streamed: true, data };
         if (pending !== controller) return { ok: false, data: {} };
         if (progress.stage === 'metadata') showStatus('Checking Twitch replay availability…');
         if (progress.stage === 'chat') showStatus(`Reading chat replay… ${Math.round(progress.fraction * 100)}%`);
@@ -348,9 +348,11 @@ async function load(value, fresh, start) {
       ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
-    const { ok, data } = await readScan(response, controller);
+    const { ok, status, streamed, data } = await readScan(response, controller);
     if (pending !== controller) return;
     if (!ok) {
+      const reasons = { 400: 'invalid_input', 404: fresh ? 'replay_unavailable' : 'cache_miss', 409: 'scan_in_progress', 422: 'replay_unavailable', 429: 'daily_limit', 504: 'timeout' };
+      track('vod_scan_failed', { reason: reasons[status] ?? 'service_unavailable', source: fresh ? 'live' : 'cached' });
       showStatus(data.error || 'The scan could not be loaded. Try again later.', true);
       return;
     }
@@ -365,10 +367,15 @@ async function load(value, fresh, start) {
     if (data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.scanStart);
     if (fresh) updateUrl('v', data.vodId, start);
     showStatus('');
-    render(data, fresh);
+    const source = streamed ? 'live' : 'cached';
+    render(data, fresh, source);
+    track('vod_scan_complete', { source, highlights: data.spikes.length ? 'found' : 'none' });
   } catch (error) {
-    if (pending === controller) showStatus(error.name === 'TimeoutError'
-      ? 'The scan timed out. Try again later.' : 'Could not reach the spike finder. Try again later.', true);
+    if (pending === controller) {
+      const timedOut = error.name === 'TimeoutError';
+      track('vod_scan_failed', { reason: timedOut ? 'timeout' : 'network', source: fresh ? 'live' : 'cached' });
+      showStatus(timedOut ? 'The scan timed out. Try again later.' : 'Could not reach the spike finder. Try again later.', true);
+    }
   } finally {
     if (pending === controller) {
       setPending(undefined);
@@ -380,12 +387,19 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const value = input.value.trim();
   if (!/^[0-9]{5,18}$/.test(value) && !/^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/videos\/[0-9]{5,18}\/?(?:[?#].*)?$/i.test(value)) {
+    track('vod_scan_failed', { reason: 'invalid_input', source: 'live' });
     showStatus('Enter a Twitch VOD URL or numeric VOD ID.', true);
     input.focus();
     return;
   }
   track('vod_scan_click');
   load(value, true, windowChoice ? readWindowStart() : undefined);
+});
+
+select('another-vod').addEventListener('click', () => {
+  reset();
+  input.value = '';
+  input.focus();
 });
 
 document.querySelectorAll('[data-sample]').forEach(button => button.addEventListener('click', () => {
