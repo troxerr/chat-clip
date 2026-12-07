@@ -7,7 +7,7 @@ const lockSeconds = 75;
 const claimScript = `
 if redis.call('EXISTS', KEYS[1]) == 1 then return 'cached' end
 if redis.call('EXISTS', KEYS[2]) == 1 then return 'running' end
-if tonumber(redis.call('GET', KEYS[3]) or '0') >= 2 then return 'limited' end
+if tonumber(redis.call('GET', KEYS[3]) or '0') >= tonumber(ARGV[4]) then return 'limited' end
 redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
 redis.call('INCR', KEYS[3])
 redis.call('EXPIRE', KEYS[3], ARGV[3])
@@ -38,8 +38,8 @@ function createStore(env = process.env) {
     }
     return {
       async get(id) { return JSON.parse(await run('GET', key('result', id))); },
-      claim(id, visitor, lease, ttl) {
-        return run('EVAL', claimScript, 3, key('result', id), key('lock', id), key('quota', visitor), lease, lockSeconds, ttl);
+      claim(id, visitor, lease, ttl, limit = 2) {
+        return run('EVAL', claimScript, 3, key('result', id), key('lock', id), key('quota', visitor), lease, lockSeconds, ttl, limit);
       },
       finish(id, lease, result) {
         return run('EVAL', finishScript, 2, key('result', id), key('lock', id), lease,
@@ -64,14 +64,14 @@ function createStore(env = process.env) {
   const entry = (value, ttl) => ({ value, expires: Date.now() + ttl * 1000 });
   return {
     get(id) { return read()[key('result', id)]?.value ?? null; },
-    claim(id, visitor, lease, ttl) {
+    claim(id, visitor, lease, ttl, limit = 2) {
       const data = read();
       const lock = key('lock', id);
       const quota = key('quota', visitor);
       if (data[key('result', id)]) return 'cached';
       if (data[lock]) return 'running';
       const used = data[quota]?.value ?? 0;
-      if (used >= 2) return 'limited';
+      if (used >= limit) return 'limited';
       data[lock] = entry(lease, lockSeconds);
       data[quota] = entry(used + 1, ttl);
       write(data);

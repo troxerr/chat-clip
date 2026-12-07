@@ -1,4 +1,4 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const { isIP } = require('node:net');
 const { parseVodUrl } = require('../lib/twitch-vod');
 const { createStore } = require('../server/vod-checker/store');
@@ -27,7 +27,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       res.statusCode = 204;
       return res.end();
     }
@@ -46,6 +46,14 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (start !== undefined && (!Number.isSafeInteger(start) || start < 0)) {
         return send(400, { error: 'Enter a valid window start in whole seconds.' });
       }
+      const authorization = req.headers.authorization;
+      const qaToken = process.env.VOD_QA_TOKEN;
+      const presented = typeof authorization === 'string' && /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
+      const qa = req.method === 'POST' && presented && /^[a-f0-9]{64}$/.test(qaToken ?? '') &&
+        timingSafeEqual(Buffer.from(presented), Buffer.from(qaToken));
+      if (req.method === 'POST' && authorization !== undefined && !qa) {
+        return send(401, { error: 'Invalid QA credential.' });
+      }
       const scanKey = start === undefined ? id : `${id}:${start}`;
       const store = getStore();
       const cached = await store.get(scanKey);
@@ -60,7 +68,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       const now = Date.now();
       const day = Math.floor(now / 86_400_000);
       const remaining = Math.ceil(((day + 1) * 86_400_000 - now) / 1000);
-      const visitor = createHash('sha256').update(`${day}:${ip}`).digest('hex');
+      const visitor = qa ? `qa:${day}` : createHash('sha256').update(`${day}:${ip}`).digest('hex');
       const lease = randomUUID();
       const work = (async () => {
         const cancel = new AbortController();
@@ -88,10 +96,10 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           const window = await prepare(id, start, { signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(10_000)]) });
           cancel.signal.throwIfAborted();
           if (window.windowRequired) return send(200, window);
-          const claim = await store.claim(scanKey, visitor, lease, remaining);
+          const claim = await store.claim(scanKey, visitor, lease, remaining, qa ? 5 : 2);
           if (claim === 'limited') {
             res.setHeader('Retry-After', remaining);
-            return send(429, { error: 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
+            return send(429, { error: qa ? 'The QA allowance of 5 new scans resets at midnight UTC.' : 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
           }
           if (claim === 'cached') {
             const result = await store.get(scanKey);
