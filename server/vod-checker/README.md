@@ -20,10 +20,12 @@ Development uses a JSON file in the OS temp directory by default. Set
 4. Deploy the API and publish the GitHub Pages site. Verify a live scan, then open
    its shared URL in a second browser and confirm the saved result loads.
 
-Set `OPENAI_API_KEY` and `VOD_AI_MODEL` in the Vercel project to enable AI review
-notes. Choose a Responses API text model that supports a small output budget.
+Enable Vercel OIDC and set `VOD_AI_MODEL` to an AI Gateway model ID such as
+`openai/gpt-4.1-nano`. The API uses the deployment's OIDC token to authenticate
+with AI Gateway. Use the Gateway's free allowance for public testing.
 Each fresh scan with spikes sends up to three sets of aggregate chat metrics to
-OpenAI. The request omits chat messages, usernames, video titles, and VOD IDs.
+the model through Vercel AI Gateway. The request omits chat messages, usernames,
+video titles, and VOD IDs.
 The four-second timeout keeps the scan usable during provider outages. Cached
 scans reuse their saved note, if present. For release verification, use a fresh
 VOD scan and confirm the note also appears at the shared URL.

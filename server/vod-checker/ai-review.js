@@ -1,6 +1,7 @@
 async function addReviewNote(result, { signal, env = process.env, request = fetch } = {}) {
-  const { OPENAI_API_KEY: key, VOD_AI_MODEL: model } = env;
-  if (!key || !model || !result.spikes.length || signal?.aborted) return;
+  const { VERCEL_OIDC_TOKEN: token, VOD_AI_MODEL: configuredModel } = env;
+  if (!token || !configuredModel || !result.spikes.length || signal?.aborted) return;
+  const model = configuredModel === 'gpt-4.1-nano' ? 'openai/gpt-4.1-nano' : configuredModel;
 
   const spikes = result.spikes.slice(0, 3).map((spike, index) => ({
     rank: index + 1,
@@ -12,9 +13,9 @@ async function addReviewNote(result, { signal, env = process.env, request = fetc
 
   const deadline = AbortSignal.timeout(4_000);
   try {
-    const response = await request('https://api.openai.com/v1/responses', {
+    const response = await request('https://ai-gateway.vercel.sh/v1/responses', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
       body: JSON.stringify({
         model,

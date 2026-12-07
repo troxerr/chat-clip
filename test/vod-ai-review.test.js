@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { addReviewNote } = require('../server/vod-checker/ai-review');
 
-const env = { OPENAI_API_KEY: 'test-key', VOD_AI_MODEL: 'test-model' };
+const env = { VERCEL_OIDC_TOKEN: 'test-token', VOD_AI_MODEL: 'gpt-4.1-nano' };
 const makeResult = () => ({
   title: 'Private fixture title',
   vodId: '12345',
@@ -17,7 +17,9 @@ test('AI sends only aggregate data for visible spikes and adds a completed note'
     env,
     request: async (url, options) => {
       const body = JSON.parse(options.body);
-      assert.equal(url, 'https://api.openai.com/v1/responses');
+      assert.equal(url, 'https://ai-gateway.vercel.sh/v1/responses');
+      assert.equal(options.headers.Authorization, 'Bearer test-token');
+      assert.equal(body.model, 'openai/gpt-4.1-nano');
       assert.equal(body.store, false);
       assert.deepEqual(JSON.parse(body.input).spikes, [1, 2, 3].map(rank => ({
         rank, seconds: 60, clipLength: 30, chattersPerMinute: 120, score: 3
