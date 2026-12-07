@@ -201,6 +201,7 @@ test('window discovery skips the quota and distinct starts read their own saved 
   const { createHandler } = require('../api/vod');
   const cache = new Map();
   const claims = [];
+  const reviewed = [];
   const handler = createHandler({
     prepare: async (_, start) => start === undefined
       ? { vodId: vod.id, duration: 19_000, maxStart: 1000, windowRequired: true }
@@ -210,7 +211,11 @@ test('window discovery skips the quota and distinct starts read their own saved 
       claim: async key => { claims.push(key); return 'claimed'; },
       finish: async (key, _, result) => { cache.set(key, result); }
     }),
-    scanVod: async (_, { window }) => ({ vodId: vod.id, scanStart: window.start, spikes: [] })
+    scanVod: async (_, { window }) => ({ vodId: vod.id, scanStart: window.start, spikes: [{ seconds: window.start }] }),
+    review: async result => {
+      reviewed.push(result.scanStart);
+      result.aiReviewNote = `Review the spike at ${result.scanStart} seconds.`;
+    }
   });
   async function request(method, start) {
     const req = Object.assign(new EventEmitter(), {
@@ -229,10 +234,13 @@ test('window discovery skips the quota and distinct starts read their own saved 
   assert.equal((await request('POST')).value.windowRequired, true);
   assert.deepEqual(claims, []);
   assert.equal((await request('POST', 0.5)).status, 400);
-  assert.equal((await request('POST', 0)).value.scanStart, 0);
+  const initial = await request('POST', 0);
+  assert.equal(initial.value.scanStart, 0);
+  assert.equal(initial.value.aiReviewNote, 'Review the spike at 0 seconds.');
   assert.equal((await request('POST', 3)).value.scanStart, 3);
-  assert.equal((await request('GET', 0)).value.scanStart, 0);
+  assert.deepEqual(await request('GET', 0), initial);
   assert.equal((await request('GET', 3)).value.scanStart, 3);
   assert.equal((await request('GET')).status, 404);
   assert.deepEqual(claims, ['12345:0', '12345:3']);
+  assert.deepEqual(reviewed, [0, 3]);
 });
