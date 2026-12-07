@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=4">
-  <script type="module" src="/vod-checker/checker.js?v=6"></script>
+  <script type="module" src="/vod-checker/checker.js?v=7"></script>
   <script src="/analytics.js" defer></script>
   <script type="application/ld+json">
 {
@@ -91,11 +91,11 @@
           </label>
           <small id="scan-window-note" aria-live="polite"></small>
         </fieldset>
-        <small id="limits">Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
+        <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       </form>
       <div class="checker-samples">
-        <span>Try a Sample VOD</span>
-        <button type="button" data-sample="ranked">Ranked match</button>
+        <button type="button" data-sample="ranked">Try a sample</button>
+        <span>Simulated chat replay</span>
         <button type="button" data-sample="speedrun">Speedrun</button>
         <button type="button" data-sample="tournament">Tournament final</button>
       </div>
@@ -103,6 +103,10 @@
       <div class="checker-scan-status">
         <p id="status" role="status" aria-live="polite"></p>
         <button id="cancel" type="button" hidden>Cancel scan</button>
+      </div>
+      <div id="scan-recovery" class="checker-samples" hidden>
+        <button type="button" data-sample="ranked">Try a sample</button>
+        <button id="another-vod" type="button">Use another VOD</button>
       </div>
       <noscript>Enable JavaScript to scan Twitch VODs and view samples.</noscript>
     </section>
