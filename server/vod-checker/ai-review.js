@@ -18,7 +18,7 @@ async function addReviewNote(result, { signal, env = process.env, request = fetc
       signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
       body: JSON.stringify({
         generationConfig: { maxOutputTokens: 100, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
-        systemInstruction: { parts: [{ text: 'Help a Twitch editor decide which ranked chat spike to preview first. In one plain-text sentence under 220 characters, reference a spike by rank and explain the choice using the supplied chat metrics. The score reflects how unusual chat activity was relative to nearby windows. Pace is extrapolated from a short window. Never guess what happened in the video. Use no markdown or links.' }] },
+        systemInstruction: { parts: [{ text: 'Help a Twitch editor decide which listed chat spike to preview first. In one plain-text sentence under 220 characters, reference a spike by rank and explain the choice using the supplied chat metrics. The score reflects how unusual chat activity was relative to nearby windows. Pace is extrapolated from a short window. Limit comparisons to the listed spikes. Never guess what happened in the video. Use no markdown or links.' }] },
         contents: [{ parts: [{ text: JSON.stringify({ coverageIncomplete: Boolean(result.incomplete), spikes }) }] }]
       })
     });
