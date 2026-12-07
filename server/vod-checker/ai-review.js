@@ -7,6 +7,7 @@ async function addReviewNote(result, { signal, env = process.env, request = fetc
     seconds: spike.seconds,
     clipLength: spike.end - spike.start,
     chattersPerMinute: spike.chattersPerMinute,
+    clipRequests: spike.clipRequests,
     score: spike.score
   }));
 

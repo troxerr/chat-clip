@@ -54,6 +54,16 @@ test('nearby bursts merge and retain peak velocity, both keywords and the tail',
   assert.equal(publicResult({ ...result, spikes: Array(5).fill(spike) }).spikes.length, 3);
 });
 
+test('clip selection favors independent requests over one viewer repeating across windows', () => {
+  const chatter = [...baseline(2)];
+  for (const offset of [75, 80, 255, 260]) {
+    chatter.push(...windowAt(offset, 8, 'NO WAY LULW', 'fan'));
+    chatter.push({ offset, text: 'clip this', user: offset === 260 ? 'another-viewer' : 'viewer', emotes: [] });
+  }
+  const { spikes } = detect(vod, chatter);
+  assert.deepEqual(spikes.map(spike => [spike.chatSeconds, spike.clipRequests]), [[255, 2], [75, 1]]);
+});
+
 test('a failing Twitch replay slice cancels its in-flight siblings', async () => {
   let cancelled = false;
   const fetchImpl = async (_, { body, signal }) => {
