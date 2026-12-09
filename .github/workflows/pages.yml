@@ -90,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" > "$RUNNER_TEMP/clipspike-releases.json"; then
-            node tools/update-windows-download.mjs "$RUNNER_TEMP/clipspike-releases.json" _site/windows.html
+            node tools/update-windows-download.mjs "$RUNNER_TEMP/clipspike-releases.json" _site/windows.html _site/index.html
           else
             echo "::warning::Could not fetch release metadata. Using the bundled Windows download."
           fi
