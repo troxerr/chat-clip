@@ -67,6 +67,9 @@ typedef NS_ENUM(NSInteger, HDPage) {
 @property(strong) NSTextField *vodStartField;
 @property(strong) NSTextField *vodEndField;
 @property(strong) NSButton *vodCaptionsCheckbox;
+@property(strong) NSButton *vodAIRankCheckbox;
+@property(strong) NSButton *vodVisionCheckbox;
+@property(strong) NSButton *vodAISuggestionButton;
 @property(strong) NSButton *vodExactRangeCheckbox;
 @property(strong) NSSegmentedControl *vodMuteControl;
 @property(strong) NSButton *vodHookCheckbox;

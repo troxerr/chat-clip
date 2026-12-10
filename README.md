@@ -2,9 +2,6 @@
 
 Visit the [ClipSpike website](https://clipspike.com/) or try the free [Twitch VOD Checker](https://clipspike.com/vod-checker/) to find chat spikes and copy highlight timestamps from a public Twitch replay.
 
-Kick live automatic highlights are being integrated. See [Kick setup and live
-validation status](docs/KICK.md) before using the separate Kick-enabled build. Kick capture needs Google Chrome or Chromium installed.
-
 ## Capture Monitor
 
 Open **Monitor…** on Capture (or Command–Shift–M) for live recorder health, chat decisions and per-channel learning. Rate clips with thumbs up/down; right-click for Duplicate / Started Late / Ended Early. **Mark Missed Moment** records a review timestamp. A separate worker logs decisions and tests bounded settings; validated changes apply only on a future capture after enough explicit ratings and later-session validation. Pause or roll back tuning from the monitor. See [Monitoring](docs/MONITORING.md) for evaluation limits, retention and CLI commands.
@@ -110,7 +107,7 @@ The detector samples unique chatters per 5-second window and uses a median/MAD b
 
 Non-secret settings live in `~/.clipspike.json` (or `CLIPSPIKE_CONFIG`). The macOS app stores OAuth refresh tokens (and a legacy Dropbox app secret) in Keychain and clears those secrets from the config after migration. The CLI reads Keychain tokens through `security` by default; set `CLIPSPIKE_KEYCHAIN=0` to force config/env-only credentials.
 
-On Windows, secrets are encrypted with the signed-in user's Windows DPAPI key (through the built-in `powershell.exe`) and saved in `%APPDATA%\ClipSpike\credentials.json`; other Windows users and other PCs cannot decrypt them. Manage them with `node tools/credentials.js set|has|delete|list <name>`. The names the app reads are `dropbox.refresh`, `dropbox.appSecret`, `google.refresh`, `google.clientSecret`, `kick.clientSecret`, `kick.relayToken` and `license.key` (names are case-sensitive). On Windows, `npm run dropbox:auth` and `npm run google:auth` save their tokens in the store and leave those config fields blank; if the store is unavailable they fall back to the 0600 config file with a warning, so a token is never lost. `node tools/credentials.js migrate [--config <file>]` moves secrets already in the config file (including `license.key`) into the store and blanks them there. `set` reads the secret from a hidden prompt or from stdin, and there is no command that prints a secret. Environment variables and the config file still take precedence over the store.
+On Windows, secrets are encrypted with the signed-in user's Windows DPAPI key (through the built-in `powershell.exe`) and saved in `%APPDATA%\ClipSpike\credentials.json`; other Windows users and other PCs cannot decrypt them. Manage them with `node tools/credentials.js set|has|delete|list <name>`. The names the app reads are `dropbox.refresh`, `dropbox.appSecret`, `google.refresh`, `google.clientSecret` and `license.key` (names are case-sensitive). On Windows, `npm run dropbox:auth` and `npm run google:auth` save their tokens in the store and leave those config fields blank; if the store is unavailable they fall back to the 0600 config file with a warning, so a token is never lost. `node tools/credentials.js migrate [--config <file>]` moves secrets already in the config file (including `license.key`) into the store and blanks them there. `set` reads the secret from a hidden prompt or from stdin, and there is no command that prints a secret. Environment variables and the config file still take precedence over the store.
 
 ```json
 {
@@ -222,7 +219,9 @@ npm run build:mac
 open "mac/build/ClipSpike.app"
 ```
 
-`mac/build.sh` compiles the Cocoa wrapper, bundles Node, copies the engine modules and `Contents/Resources/runtime`, generates the app icon, and ad-hoc signs the bundle. Set `NODE_BIN=/path/to/node` to use a specific Node.
+`mac/build.sh` compiles the Cocoa wrapper, packages the engine modules and bundled Node, then checks that the packaged VOD exporter loads. It builds and bundles FFmpeg, FFprobe, Streamlink, and whisper.cpp if the runtime is missing. The first runtime build needs Xcode command-line tools, CMake, Python 3.12, and network access. Set `NODE_BIN=/path/to/node` to use a specific Node.
+
+Run `CLIPSPIKE_LOCAL_BUILD=1 ./mac/build.sh` to create the ad-hoc signed `mac/build/ClipSpike Local.app` for local testing. The speech model downloads on first use if it is not already installed.
 
 The app is a single native window with a Capture / Clips / Storage sidebar and a Settings page. Capture is a dense utility view: channel entry, Start/Stop, recorder state, Save/Open actions, a session summary, and recent clips — no dashboard-card grid. Clips supports search and All/Local/Cloud/Queued filters. Storage uses destination cards plus retention controls. License and support actions live under Settings; Getting Started is a sheet.
 
@@ -275,6 +274,36 @@ ARCH=x86_64 APP="mac/build/ClipSpike x86_64.app" FORMAT=zip ./tools/package-unsi
 ```
 
 `FORMAT=dmg` uses `hdiutil` and requires an unsandboxed terminal/CI runner. The apps are ad-hoc signed for local use and are **not notarized**; a commercial release requires Developer ID signing and notarization.
+
+### Optional AI suggestion for Twitch VODs
+
+Run Ollama locally and install the model with `ollama pull qwen3:4b`. In the
+macOS VOD options, set **Top moments** to 3 and enable **Suggest one extra clip
+with local AI** before clicking **Find Highlights**. The option is off by default.
+
+To preview three picks in the terminal without exporting clips, run the same
+scan with and without `--ai-rank`.
+
+```sh
+node vod.cjs <VOD_ID> --scan-only --top 3
+node vod.cjs <VOD_ID> --scan-only --top 3 --ai-rank
+```
+
+ClipSpike keeps the requested number of standard picks. Ollama considers
+unselected moments among the top 20 spike candidates using sampled chat and
+available local Whisper transcripts. It can suggest one extra moment for
+review. The macOS **Review AI suggestion on Twitch** button opens the VOD
+near that moment. The CLI prints the link and reason. The suggestion does
+not count toward exports. An unavailable model or an empty shortlist
+leaves the standard picks available.
+
+For the Mac vision beta, run `ollama pull qwen3.5:9b` and enable
+**Suggest an extra clip with vision (Beta)** in VOD options. The beta uses
+the standard three picks and evaluates remaining candidates with three
+frames, chat, and local Whisper transcription. Candidates whose media
+cannot be processed are skipped. **Review vision suggestion on Twitch**
+opens the extra candidate as a preview. The terminal equivalent is
+`node vod.cjs <VOD_ID> --scan-only --ai-vision`.
 
 ## Privacy and limitations
 

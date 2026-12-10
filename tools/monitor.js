@@ -27,7 +27,7 @@ function formatReport(report) {
 function main(argv = process.argv.slice(2)) {
   const dir = feedback.feedbackDir();
   const input = argv.find(arg => !arg.startsWith("--")) || "";
-  const channel = policy.channelKey(input.startsWith("kick--") ? input : parseSource(input).key);
+  const channel = policy.channelKey(parseSource(input).key);
   if (argv.includes("--pause")) policy.writeJson(path.join(dir, "monitoring", "preferences.json"), { autoTune: false });
   if (argv.includes("--resume")) policy.writeJson(path.join(dir, "monitoring", "preferences.json"), { autoTune: true });
   if (argv.includes("--rollback")) policy.rollback(dir, channel);

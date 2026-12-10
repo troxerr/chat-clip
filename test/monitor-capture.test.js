@@ -22,7 +22,6 @@ function captureHarness(t, inputSource = "example") {
     process: { argv: ["node", "background.cjs", inputSource], env: { CLIPSPIKE_OUTPUT: dir },
       on: (signal, fn) => { signals[signal] = fn; }, stdout: { on() {}, write() {} }, stderr: { write() {} } },
     require(name) {
-      if (name === "./lib/kick-chat.js") return { ...localRequire(name), relaySettings: () => ({ url: "http://127.0.0.1:8765", token: "test" }) };
       if (name === "./lib/appconfig.js") return { readConfig: () => ({ config: {}, path: "test" }), reframeSettings: () => ({}), storageSettings: () => ({ mode: "local" }) };
       if (name === "./lib/storage/index.js") return { createStorageProvider: () => ({}), storageLabel: () => "Local" };
       if (name === "./lib/jobstore.js") return { createJobStore: () => ({ stateDir: dir }) };
@@ -53,33 +52,51 @@ test("live sampler records high-reaction windows during an export without captur
   assert.equal(h.run("viewers.size"), 0);
 });
 
-test("Kick chat drives the actual capture sampler and keeps its own channel identity", async t => {
-  const h = captureHarness(t, "https://kick.com/example");
-  h.run(`viewers.clear(); reactors.clear(); messageCount = 0;`);
-  const { normalizeKickMessage } = require("../lib/kick-chat.js");
-  for (let i = 0; i < 40; i++) {
-    const event = normalizeKickMessage({ message_id: `m-${i}`, created_at: new Date().toISOString(), content: "KEKW lol",
-      sender: { user_id: i + 100 }, broadcaster: { user_id: 1, channel_slug: "example" } }, "example");
-    h.run(`handleChatEvent(${JSON.stringify(event)});`);
+test("Twitch live and VOD select the same peak and cut for adjacent reactions", async t => {
+  const h = captureHarness(t, "https://www.twitch.tv/example");
+  const { scanChat } = require("../lib/vodscan.js");
+  const { highlightBounds } = require("../dist/reactions.js");
+  const comments = [];
+  for (let offset = 35; offset < 95; offset += 5) {
+    for (let i = 0; i < 10; i++) comments.push({ offset, user: "regular" + i, text: "hello" });
   }
-  await h.context.captureTick();
-  assert.equal(h.run("pending.trigger"), "auto");
-  assert.equal(h.run("channel"), "kick--example");
-  assert.equal(h.run("streamSource.platform"), "kick");
-  assert.match(h.run("output"), /kick[\\/]example$/);
+  h.run("viewers.clear(); reactors.clear(); messageCount = 0;");
+  for (const [offset, text] of [[95, "lol"], [100, "clip this"], [110, "clip that"]]) {
+    for (let i = 0; i < 20; i++) {
+      const user = "viewer" + i;
+      comments.push({ offset, user, text });
+      h.run('handleChatLine(":' + user + '!user@localhost PRIVMSG #example :' + text + '");');
+    }
+    if (offset === 100) h.run('handleChatLine(":VIEWER0!user@localhost PRIVMSG #example :clip this");');
+    h.run("mediaTime = " + (offset + 5));
+    await h.context.captureTick();
+    if (offset === 100) await h.context.captureTick();
+  }
+  const scan = scanChat(comments, { start: 35, end: 120, minGapSec: 1 });
+  const [first, second] = scan.moments;
+  assert.equal(scan.total, 2);
+  assert.equal(first.at, 105);
+  assert.equal(second.at, 115);
+  const bounds = highlightBounds({
+    first: first.reactionStart, last: first.reactionEnd, peak: first.at, windowSec: scan.windowSec
+  });
+  assert.deepEqual([h.run("pending.start"), h.run("pending.end")], [bounds.start, bounds.end]);
+  assert.equal(h.run("pending.center"), 100);
+  assert.equal(h.run("pending.burst.peak"), 105);
+  assert.equal(h.run("pending.burst.last"), 105);
+  assert.equal(h.records.filter(r => r.kind === "window")[1].clipRequests, 20);
+  assert.equal(h.run("channel"), "example");
+  assert.equal(h.run("streamSource.platform"), "twitch");
 });
 
-test("Kick command clipping accepts moderators and ignores ordinary viewers", t => {
-  const h = captureHarness(t, "kick:example");
-  const { normalizeKickMessage } = require("../lib/kick-chat.js");
-  const payload = { message_id: "viewer", created_at: new Date().toISOString(), content: "!clip",
-    sender: { user_id: 100 }, broadcaster: { user_id: 1, channel_slug: "example" } };
-  h.run(`handleChatEvent(${JSON.stringify(normalizeKickMessage(payload, "example"))});`);
+test("Twitch command clipping still accepts moderators and ignores ordinary viewers", t => {
+  const h = captureHarness(t);
+  h.run('handleChatLine(":viewer!user@localhost PRIVMSG #example :!clip");');
   assert.equal(h.run("pending"), null);
-  payload.message_id = "mod";
-  payload.sender.identity = { badges: [{ type: "moderator" }] };
-  h.run(`handleChatEvent(${JSON.stringify(normalizeKickMessage(payload, "example"))});`);
+  h.run('handleChatLine("@badges=moderator/1;mod=1 :mod!user@localhost PRIVMSG #example :!clip");');
   assert.equal(h.run("pending.trigger"), "command");
+  assert.equal(h.run("pending.start"), 85);
+  assert.equal(h.run("pending.end"), 115);
 });
 
 test("a slow export cannot hold the chat sampler open", async t => {

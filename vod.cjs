@@ -8,6 +8,7 @@ require("./lib/migrate.js").runMigration();
 //
 //   node vod.cjs <vod link> [--top 15] [--start 1:00:00] [--end 2:30:00]
 //                           [--scan-only] [--full] [--sensitivity 1] [--gap 300]
+//                           [--ai-rank | --ai-vision]
 //                           [--hook] [--hook-text "TEXT"] [--captions] [--mute off|auto|manual]
 //
 // With CLIPSPIKE_EVENTS=1 it writes the same JSONL event protocol as the
@@ -24,6 +25,7 @@ const { validateVideo } = require("./lib/media-probe.js");
 const { withEncoderFallback, videoEncoderArgs } = require("./lib/encoder.js");
 const { highlightBounds } = require("./dist/reactions.js");
 const { scanChat } = require("./lib/vodscan.js");
+const { MAX_CANDIDATES, VISION_MODEL, checkModel, checkVisionModel, suggestVodMoment } = require("./lib/vod-rank.js");
 const { readConfig, reframeSettings, storageSettings } = require("./lib/appconfig.js");
 const { createJobStore } = require("./lib/jobstore.js");
 const { reframeClip, killAll: killReframes } = require("./lib/reframe.js");
@@ -57,6 +59,8 @@ function endFeedbackSession(details = {}) {
 }
 
 const bundledRuntimeBin = path.join(__dirname, "runtime", "bin");
+const useLocalVodMedia = process.platform === "win32" ||
+  (process.platform === "darwin" && fs.existsSync(path.join(bundledRuntimeBin, "ffmpeg")));
 if (fs.existsSync(bundledRuntimeBin)) {
   process.env.PATH = [bundledRuntimeBin, process.env.PATH].filter(Boolean).join(path.delimiter);
 }
@@ -71,6 +75,8 @@ function parseArgs(argv) {
     else if (arg === "--start") options.start = parseTimestamp(value());
     else if (arg === "--end") options.end = parseTimestamp(value());
     else if (arg === "--scan-only") options.scanOnly = true;
+    else if (arg === "--ai-rank") options.aiRank = true;
+    else if (arg === "--ai-vision") options.aiVision = true;
     else if (arg === "--full") options.full = true;
     else if (arg === "--clip-range") options.clipRange = true;
     else if (arg === "--sensitivity") options.sensitivity = Number(value());
@@ -84,6 +90,7 @@ function parseArgs(argv) {
     else if (arg === "--post") options.post = Math.max(1, Number(value()) || 1);
     else if (!options.url) options.url = arg;
   }
+  if (options.aiVision && !options.clipRange) options.top = 3;
   return options;
 }
 
@@ -95,9 +102,17 @@ function emit(type, data = {}) {
   if (type === "vod-info") console.log(`${data.channelName}: “${data.title}” (${formatTimestamp(data.lengthSeconds)})`);
   else if (type === "vod-chat-progress" && data.done) console.log(`Chat replay: ${data.comments} messages.`);
   else if (type === "vod-review-progress") console.log(`Reviewing moment ${data.index} of ${data.total}…`);
+  else if (type === "vod-ai-progress") console.log(`Reviewing extra candidate ${data.index} of ${data.total} with Ollama…`);
+  else if (type === "vod-ai-status") console.log(data.message);
+  else if (type === "vod-ai-suggestion") {
+    console.log(`${data.aiReview.framesUsed ? "Vision" : "AI"} suggestion at ${formatTimestamp(data.offset)} (spike #${data.aiReview.spikeRank}, ${data.aiReview.score}/100)`);
+    console.log(`  ${data.aiReview.reason}\n  ${data.url}`);
+  }
   else if (type === "vod-moments") {
     console.log(`Found ${data.moments.length} moment${data.moments.length === 1 ? "" : "s"} (${data.strong} would have triggered live).`);
-    for (const moment of data.moments) console.log(`  ${formatTimestamp(moment.at)}  ${moment.strong ? "★" : " "} ${moment.reason}  (score ${moment.score})`);
+    for (const moment of data.moments) {
+      console.log(`  ${formatTimestamp(moment.at)}  ${moment.strong ? "★" : " "} ${moment.reason}  (score ${moment.score})`);
+    }
   } else if (type === "clip-saved") console.log(`Saved ${data.path}`);
   else if (type === "vod-download-progress" && data.done) console.log(`Saved full VOD to ${data.path}`);
   else if (type === "clip-failed") console.error(`Clip failed at ${formatTimestamp(data.at)}: ${data.error}`);
@@ -261,8 +276,8 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
   try {
     let input = playlist;
     let seek = start;
-    if (accurate && process.platform === "win32") {
-      if (!playlist) throw new Error("Could not resolve Twitch’s playlist for an accurate Windows VOD export.");
+    if (accurate && useLocalVodMedia) {
+      if (!playlist) throw new Error("Could not resolve Twitch’s playlist for an accurate VOD export.");
       fs.mkdirSync(mediaDir);
       temporary.add(mediaDir);
       ({ input, seek } = await localVodRange({
@@ -492,6 +507,53 @@ async function reviewVodMoments(scan, { playlist, start, end, options, whisperPa
   return selectReviewedMoments(ranked, options.top);
 }
 
+async function readRankingEvidence(moment, { scan, playlist, start, end, options, whisperPath, model }) {
+  if (!playlist || !whisperPath || !captions.modelReady(model)) return null;
+  const bounds = momentBounds(moment, scan.windowSec, { start, end, pre: options.pre, post: options.post });
+  const audioStart = Math.max(bounds.start, moment.actionAt - 20);
+  const duration = Math.min(45, bounds.end - audioStart);
+  if (duration <= 0) return null;
+  let dir;
+  try {
+    dir = overlays.makeOverlayDir();
+    temporary.add(dir);
+    const localMedia = useLocalVodMedia || options.aiVision;
+    const media = localMedia
+      ? await localVodRange({ playlist, start: audioStart, duration, folder: dir,
+        signal: options.aiVision
+          ? AbortSignal.any([cancellation.signal, AbortSignal.timeout(25_000)])
+          : cancellation.signal })
+      : { input: playlist, seek: audioStart };
+    const result = await captions.transcribeClip({
+      run: (command, args) => run(command, args, { timeoutMs: 45_000 }),
+      whisperPath, model, input: media.input, workDir: dir, wordTimings: false,
+      start: media.seek, duration,
+      inputArgs: localMedia ? ["-allowed_extensions", "ALL"] : ["-rw_timeout", "15000000"]
+    });
+    const transcript = (result.json?.transcription || []).map(segment => segment.text).join(" ").trim();
+    if (!options.aiVision) return { transcript };
+    if (!result.ok) return null;
+    const frames = [];
+    for (const fraction of [0.2, 0.5, 0.8]) {
+      const file = path.join(dir, "review.jpg");
+      const frame = await run("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-allowed_extensions", "ALL",
+        "-ss", String(media.seek + duration * fraction), "-i", media.input,
+        "-vf", "scale=640:-2", "-frames:v", "1", "-q:v", "4", "-update", "1", file
+      ], { timeoutMs: 22_000 });
+      if (frame.code !== 0 || !fs.existsSync(file) || !fs.statSync(file).size) return null;
+      frames.push(fs.readFileSync(file).toString("base64"));
+      fs.unlinkSync(file);
+    }
+    return { transcript, frames };
+  } catch {
+    cancellation.signal.throwIfAborted();
+    return null;
+  } finally {
+    if (dir) removeTemporary(dir);
+  }
+}
+
 async function trimToSpokenOpening({ input, actionOffset, duration }) {
   const whisperPath = captions.findWhisper();
   const model = captions.modelPath();
@@ -563,6 +625,7 @@ async function main() {
     ? vodEdit.desktopTranscriptInput({ input: process.stdin, emit, signal: cancellation.signal, cancel: () => shutdown(130) })
     : (words) => vodEdit.chooseWords(words);
   const needsVideo = !options.scanOnly;
+  const aiRequested = (options.aiRank || options.aiVision) && !options.clipRange && options.top > 0;
   if (!have("ffmpeg", ["-version"]) && needsVideo) return fatal("Missing ffmpeg. Install it with: brew install ffmpeg");
   if (!have("ffprobe", ["-version"]) && needsVideo) return fatal("Missing FFprobe. Install the full FFmpeg package.");
   if (!have("streamlink", ["--version"]) && needsVideo) return fatal("Missing streamlink. Install it with: brew install streamlink");
@@ -604,8 +667,9 @@ async function main() {
   fs.mkdirSync(vodFolder, { recursive: true });
 
   // Resolve the playlist once, in parallel with the chat download.
-  const playlistPromise = needsVideo
-    ? (process.platform === "win32" || ffmpegSupportsHttps()
+  const canReviewMedia = needsVideo || (aiRequested && have("ffmpeg", ["-version"]) && have("streamlink", ["--version"]));
+  const playlistPromise = canReviewMedia
+    ? (useLocalVodMedia || ffmpegSupportsHttps()
       ? run("streamlink", ["--stream-url", vodUrl, "best"]).then((result) => {
         const url = (result.stdout || "").trim().split("\n").pop();
         return result.code === 0 && /^https?:\/\//.test(url) ? url : null;
@@ -638,9 +702,9 @@ async function main() {
   let emoteNames = [];
   let scan;
   let incomplete = false;
-  const whisperPath = !options.scanOnly && !options.clipRange && options.top > 0 ? captions.findWhisper() : null;
+  const whisperPath = aiRequested || (!options.scanOnly && !options.clipRange && options.top > 0) ? captions.findWhisper() : null;
   const model = whisperPath ? captions.modelPath() : null;
-  const reviewSpeech = model && captions.modelReady(model);
+  const reviewSpeech = !options.scanOnly && options.top > 0 && model && captions.modelReady(model);
   if (options.clipRange) {
     scan = { moments: [{ at: start, reason: "Selected VOD range", topEmotes: [] }] };
   } else {
@@ -667,7 +731,7 @@ async function main() {
     emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
 
     emoteNames = await fetchEmoteNames(info.channelId).catch(() => []);
-    scan = scanChat(comments, {
+    const scanOptions = {
       emotes: emoteNames,
       start: chatStart,
       reportFrom: start,
@@ -676,8 +740,63 @@ async function main() {
       incomplete,
       minGapSec: options.gap,
       settings: Number.isFinite(options.sensitivity) ? { sensitivity: options.sensitivity } : {}
-    });
-    if (options.scanOnly) emitVodMoments(scan);
+    };
+    scan = scanChat(comments, scanOptions);
+    if (!options.scanOnly) {
+      const playlist = await playlistPromise;
+      scan.moments = reviewSpeech && playlist
+        ? await reviewVodMoments(scan, { playlist, start, end, options, whisperPath, model })
+        : selectReviewedMoments(scan.moments, options.top);
+      scan.total = scan.moments.length;
+    }
+    emitVodMoments(scan);
+
+    if (aiRequested && scan.moments.length) {
+      try {
+        const expanded = scanChat(comments, { ...scanOptions, limit: MAX_CANDIDATES });
+        let speechModel = model;
+        let playlist;
+        const suggestion = await suggestVodMoment(scan.moments, expanded.moments, comments, {
+          signal: cancellation.signal,
+          check: async (signal) => {
+            await (options.aiVision ? checkVisionModel : checkModel)(signal);
+            playlist = await playlistPromise;
+            if (playlist && whisperPath && !captions.modelReady(model)) {
+              try {
+                speechModel = (await prepareTranscript({ wantCaptions: true })).model;
+              } catch {
+                signal.throwIfAborted();
+              }
+            }
+          },
+          onProgress: (index, total) => emit("vod-ai-progress", { index, total }),
+          readEvidence: async moment => {
+            const evidence = await readRankingEvidence(moment, {
+              scan: expanded, playlist, start, end, options, whisperPath, model: speechModel
+            });
+            return evidence ?? (options.aiVision ? null : { transcript: "" });
+          }
+        });
+        if (suggestion) {
+          const bounds = momentBounds(suggestion, expanded.windowSec, { start, end, pre: options.pre, post: options.post });
+          emit("vod-ai-suggestion", {
+            offset: suggestion.at,
+            url: `${vodUrl}?t=${clipStamp(bounds.start)}`,
+            aiReview: suggestion.aiReview
+          });
+        } else {
+          emit("vod-ai-status", { applied: false, message: options.aiVision
+            ? "No extra vision suggestion available. The beta needs accessible video and audio for a candidate."
+            : "No additional spike candidates to review." });
+        }
+      } catch (error) {
+        cancellation.signal.throwIfAborted();
+        emit("vod-ai-status", { applied: false,
+          message: error.name === "TimeoutError"
+            ? "Ollama timed out while reviewing the candidate."
+            : `AI suggestion unavailable. Check that Ollama is running with ${options.aiVision ? VISION_MODEL : "qwen3:4b"} installed.` });
+      }
+    }
 
   }
 
@@ -687,13 +806,6 @@ async function main() {
   }
 
   const playlist = await playlistPromise;
-  if (!options.clipRange) {
-    scan.moments = reviewSpeech && playlist
-      ? await reviewVodMoments(scan, { playlist, start, end, options, whisperPath, model })
-      : selectReviewedMoments(scan.moments, options.top);
-    scan.total = scan.moments.length;
-    emitVodMoments(scan);
-  }
   const overlayPlan = planOverlays(options, reframeConfig);
   let transcript;
   try {

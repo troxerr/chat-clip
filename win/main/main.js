@@ -10,7 +10,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { exportClip } = require("../../lib/exporter.js");
 const { resolveEncoder } = require("../../lib/encoder.js");
-const { reframeSettings } = require("../../lib/appconfig.js");
+const { reframeSettings, VALID_LAYOUTS } = require("../../lib/appconfig.js");
 const { app, BrowserWindow, Menu, ipcMain, shell, nativeTheme, dialog, Notification, protocol } = require("electron");
 
 const platform = require("../../lib/platform.js");
@@ -90,7 +90,7 @@ function createServices() {
     ...baseSettings,
     get: () => ({ ...baseSettings.get(), exportLayout: reframeSettings(readCfg()).layout }),
     set(changes) {
-      if (["blur", "split"].includes(changes.exportLayout)) {
+      if (VALID_LAYOUTS.has(changes.exportLayout)) {
         const config = readCfg();
         writeCfg({ ...config, reframe: { ...config.reframe, layout: changes.exportLayout } });
       }
@@ -143,7 +143,7 @@ function main() {
 
   function createWindow() {
     win = new BrowserWindow({
-      width: 1100, height: 720, minWidth: 760, minHeight: 560,
+      width: 1100, height: 720, minWidth: 300, minHeight: 340,
       title: "ClipSpike",
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#15131a" : "#f6f5fb",
       webPreferences: {

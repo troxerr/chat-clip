@@ -29,7 +29,7 @@ Every `CLIPSPIKE_*` variable also accepts its former `CHATCLIP_*` and `HIGHLIGHT
 
 ## Events (stdout)
 
-One JSON object per line. Every event has `type` and `at` (ISO timestamp). `background.cjs` also adds `platform` (`twitch` or `kick`). Unknown fields should be ignored; new ones may be added.
+One JSON object per line. Every event has `type` and `at` (ISO timestamp). `background.cjs` also adds `platform: "twitch"`. Unknown fields should be ignored; new ones may be added.
 
 ### Recorder (`background.cjs`)
 
@@ -62,12 +62,17 @@ One JSON object per line. Every event has `type` and `at` (ISO timestamp). `back
 | `vod-info` | The VOD was looked up | `channelName`, `title`, `lengthSeconds`, `url`, `version` |
 | `vod-download-progress` | Video download | `fraction`, `path`, `done`, `bytes` |
 | `vod-chat-progress` | Chat replay download | `fraction`, `comments`, `done`, `path` |
-| `vod-transcript` | Desktop export is waiting for word selections | `requestId`, `words`, `index`, `at`, `duration` |
+| `vod-transcript` | Desktop export is waiting for individual word selections | `requestId`, `words` (text and clip-relative start/end), `index`, `at`, `duration` |
 | `vod-review-progress` | Reviewing candidate audio | `index`, `total` |
+| `vod-ai-progress` | Reviewing an unselected VOD candidate with Ollama | `index`, `total` |
+| `vod-ai-status` | No extra suggestion was available | `applied`, `message` |
+| `vod-ai-suggestion` | One extra review candidate is available | `offset` (seconds), `url`, `aiReview` |
 | `vod-moments` | Moment selection finished | `total`, `strong`, `moments`, `activity`, `windowSec`, `incomplete` |
 | `caption-model-progress` | The captions model is downloading | `fraction`, `bytes`, `total` |
 | `caption-progress` | Captioning one moment | `index`, `stage` (`transcribing`, `transcribed`), `at`, `cues`, `seconds` |
 | `vod-done` | The run finished | `saved`, `total`, `folder`, `chat` |
+
+The suggestion carries an `aiReview` object with `score`, `reason`, `transcriptUsed`, `spikeRank`, and `rank` (rank among the AI-reviewed candidates). Ranks are one-based. Vision suggestions also include `framesUsed` (3). The normal `vod-moments` list and export counts cover the standard picks.
 
 ## Commands (stdin, `background.cjs` with `CLIPSPIKE_COMMANDS=1`)
 
@@ -89,7 +94,7 @@ On macOS and Linux the signals still work. Windows hosts must use stdin commands
 |---|---|
 | `0` | Stopped normally |
 | `1` | Fatal runtime error (a `fatal` event was emitted) |
-| `2` | Bad arguments or setup (invalid channel, Kick relay not paired) |
+| `2` | Bad arguments or setup (invalid channel) |
 
 
 Desktop VOD jobs start with `--desktop` and JSON events enabled. The app writes
