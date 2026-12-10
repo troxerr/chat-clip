@@ -50,3 +50,10 @@ ClipSpike for Windows <version>
 - Data lives in %APPDATA%\ClipSpike and is kept on uninstall.
 - Known issues / changes: ...
 ```
+# Paid pilot readiness
+
+- [ ] Have two testers independently download the public installer on clean Windows 11 x64, verify the publisher, record any SmartScreen prompt, and open a test clip. Record the version installed and where each tester needed help.
+- [ ] Run three permitted Twitch sessions with low, medium, and high chat activity. Allow the detector to learn a baseline before evaluating it. For each session, record the date, build, stream length, observed chatter range and threshold, automatic triggers, clips the creator would keep, and timestamps from **Mark missed moment**. Record zero results explicitly.
+- [ ] On a sandbox-configured Windows build, verify capture during the trial and confirm a new capture is blocked after trial expiry. Buy with Polar sandbox credentials, activate the delivered key, reopen the app, and save and open another clip.
+
+Begin outreach after both testers open a clip without coaching, at least one creator would keep an automatic clip, and the sandbox key restores capture after expiry and restart.

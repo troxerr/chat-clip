@@ -39,8 +39,8 @@ const SHOTS = [
     }
     await context.close();
   }
-  // Smallest supported window.
-  const small = await browser.newContext({ viewport: { width: 760, height: 560 } });
+  // Leave room for native chrome at the 300 × 340 window minimum.
+  const small = await browser.newContext({ viewport: { width: 284, height: 300 } });
   const sp = await small.newPage();
   sp.on("pageerror", (e) => problems.push(`small pageerror: ${e.message}`));
   await sp.goto(index + "?stub&scene=watching&ack&page=capture");

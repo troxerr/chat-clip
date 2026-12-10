@@ -24,7 +24,9 @@ PYTHON_BIN="${PYTHON:-python3.12}"
 mkdir -p "$BUILD/logs"
 cd "$BUILD"
 
-if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || ! -x "$BUILD/ffmpeg-install/bin/ffprobe" || "${FORCE:-0}" == "1" ]]; then
+ffmpeg="$BUILD/ffmpeg-install/bin/ffmpeg"
+if [[ ! -x "$ffmpeg" || ! -x "$BUILD/ffmpeg-install/bin/ffprobe" || "${FORCE:-0}" == "1" ]] ||
+  ! "$ffmpeg" -hide_banner -protocols 2>/dev/null | grep -Fx "  https" >/dev/null; then
   if [[ ! -f "$BUILD/ffmpeg.tar.xz" || "${FORCE:-0}" == "1" ]]; then
     echo "Downloading FFmpeg $FFMPEG_VERSION…"
     curl -L --fail --max-time 180 -o "$BUILD/ffmpeg.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
@@ -41,7 +43,7 @@ if [[ ! -x "$BUILD/ffmpeg-install/bin/ffmpeg" || ! -x "$BUILD/ffmpeg-install/bin
     --disable-gpl --disable-nonfree --disable-autodetect --disable-x86asm \
     --disable-doc --disable-debug --disable-ffplay \
     --enable-static --disable-shared \
-    --enable-videotoolbox --enable-audiotoolbox \
+    --enable-videotoolbox --enable-audiotoolbox --enable-securetransport \
     > "$BUILD/logs/ffmpeg-configure.log" 2>&1
   make -j4 > "$BUILD/logs/ffmpeg-make.log" 2>&1
   make install >> "$BUILD/logs/ffmpeg-make.log" 2>&1

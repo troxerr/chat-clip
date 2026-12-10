@@ -210,6 +210,7 @@ static NSString *const kConfigTemplate =
 @property BOOL vodCancelled;
 @property BOOL vodFatal;
 @property NSInteger vodMomentCount;
+@property(strong) NSURL *vodAISuggestionURL;
 @property NSInteger vodRequested;
 @property NSInteger vodSaved;
 @property(copy) NSString *lastClipId;
@@ -1061,9 +1062,9 @@ static NSString *HDByteString(unsigned long long bytes) {
 - (void)runMonitorCommand:(NSString *)option {
   if (self.monitorTask) return;
   NSString *name = [self.channel.stringValue.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:@"^([a-z0-9_]{1,25}|kick:[a-z0-9_-]{1,25}|(https?://)?(www\\.)?(twitch\\.tv/[a-z0-9_]{1,25}|kick\\.com/[a-z0-9_-]{1,25})/?)$" options:0 error:nil];
+  NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:@"^([a-z0-9_]{1,25}|(https?://)?(www\\.|m\\.)?twitch\\.tv/[a-z0-9_]{1,25}/?)$" options:0 error:nil];
   if (![pattern firstMatchInString:name options:0 range:NSMakeRange(0, name.length)]) {
-    self.monitorHealth.stringValue = @"Enter a Twitch username or Kick channel URL on Capture to view its learning report.";
+    self.monitorHealth.stringValue = @"Learning reports cover Twitch channels only. Enter a live Twitch channel on Capture.";
     return;
   }
   NSString *resource = NSBundle.mainBundle.resourcePath;
@@ -1924,6 +1925,43 @@ static NSString *HDByteString(unsigned long long bytes) {
   [self writeConfig:config];
 }
 
+- (BOOL)recordingPermissionAcknowledged {
+  id appSettings = [self loadConfig][@"app"];
+  if (![appSettings isKindOfClass:NSDictionary.class]) return NO;
+  return [appSettings[@"permissionVersion"] isEqual:@1] &&
+    [appSettings[@"permissionAt"] isKindOfClass:NSString.class] &&
+    [appSettings[@"permissionAt"] length] > 0;
+}
+
+- (BOOL)saveRecordingPermissionCompletingOnboarding:(BOOL)completeOnboarding {
+  NSMutableDictionary *config = [self loadConfig];
+  if (config) {
+    id appSettings = config[@"app"];
+    NSMutableDictionary *settings = [appSettings isKindOfClass:NSDictionary.class]
+      ? [appSettings mutableCopy] : [NSMutableDictionary dictionary];
+    settings[@"permissionVersion"] = @1;
+    settings[@"permissionAt"] = [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]];
+    config[@"app"] = settings;
+    if (completeOnboarding) config[@"onboardingComplete"] = @YES;
+    if ([self writeConfig:config]) return YES;
+  }
+  [self alert:@"Could not save recording permission" info:@"ClipSpike could not save your acknowledgement in its settings file. Check that the file is readable and writable, then try again."];
+  return NO;
+}
+
+- (BOOL)confirmRecordingPermissionForChannel:(NSString *)channel {
+  if ([self recordingPermissionAcknowledged]) return YES;
+
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = @"Confirm recording permission";
+  alert.informativeText = [NSString stringWithFormat:@"Confirm that you have permission to record %@ and will follow Twitch’s terms and the streamer’s wishes.", channel];
+  [alert addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
+  [alert addButtonWithTitle:@"Confirm and Start Capture"].keyEquivalent = @"";
+  alert.window.defaultButtonCell = nil;
+  if ([alert runModal] != NSAlertSecondButtonReturn) return NO;
+  return [self saveRecordingPermissionCompletingOnboarding:NO];
+}
+
 - (void)showOnboarding:(id)sender {
   if (self.ui) { [self.ui presentOnboarding]; return; }
   if (!self.onboardingWindow) {
@@ -2014,9 +2052,9 @@ static NSString *HDByteString(unsigned long long bytes) {
     [self alert:@"Enter a Twitch username" info:@"Use the channel name from the URL, for example twitch.tv/your_channel."];
     return;
   }
+  if (![self saveRecordingPermissionCompletingOnboarding:YES]) return;
   self.channel.stringValue = name;
   [[NSUserDefaults standardUserDefaults] setObject:name forKey:@"channel"];
-  [self markOnboardingComplete];
   if (self.ui) [self.ui dismissOnboarding];
   else [self.onboardingWindow close];
   if (self.ui && self.ui.onboardingStoragePopup.indexOfSelectedItem > 0) {
@@ -2602,6 +2640,30 @@ static NSString *HDByteString(unsigned long long bytes) {
     self.telemetry.stringValue = [NSString stringWithFormat:@"Reviewing moment %@ of %@…", event[@"index"], event[@"total"]];
     return YES;
   }
+  if ([type isEqualToString:@"vod-ai-progress"]) {
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Reviewing extra candidate %@ of %@…", event[@"index"], event[@"total"]];
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-ai-status"]) {
+    self.telemetry.stringValue = [event[@"message"] description];
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-ai-suggestion"]) {
+    NSString *link = [event[@"url"] isKindOfClass:NSString.class] ? event[@"url"] : nil;
+    NSURL *url = link.length ? [NSURL URLWithString:link] : nil;
+    if ([url.scheme isEqualToString:@"https"] && [url.host isEqualToString:@"www.twitch.tv"]) {
+      self.vodAISuggestionURL = url;
+      NSButton *button = self.ui.vodAISuggestionButton;
+      button.target = self;
+      button.action = @selector(openVodAISuggestion:);
+      NSDictionary *review = [event[@"aiReview"] isKindOfClass:NSDictionary.class] ? event[@"aiReview"] : nil;
+      button.title = [review[@"framesUsed"] isKindOfClass:NSNumber.class]
+        ? @"Review vision suggestion on Twitch" : @"Review AI suggestion on Twitch";
+      button.toolTip = [review[@"reason"] isKindOfClass:NSString.class] ? review[@"reason"] : nil;
+      button.hidden = NO;
+    }
+    return YES;
+  }
   if ([type isEqualToString:@"vod-moments"]) {
     NSArray *moments = [event[@"moments"] isKindOfClass:[NSArray class]] ? event[@"moments"] : @[];
     self.vodMomentCount = moments.count;
@@ -2866,10 +2928,11 @@ static NSString *HDByteString(unsigned long long bytes) {
   }
 
   NSString *name = [[self.channel.stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-  if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"([a-z0-9_]{1,25}|kick:[a-z0-9_-]{1,25}|(https?://)?(www\\.)?(twitch\\.tv/[a-z0-9_]{1,25}|kick\\.com/[a-z0-9_-]{1,25})/?)"] evaluateWithObject:name]) {
-    self.status.stringValue = @"Enter a Twitch username or a live Twitch / Kick channel URL.";
+  if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"([a-z0-9_]{1,25}|(https?://)?(www\\.|m\\.)?twitch\\.tv/[a-z0-9_]{1,25}/?)"] evaluateWithObject:name]) {
+    self.status.stringValue = @"ClipSpike records Twitch channels only. Enter a Twitch username or live Twitch channel URL.";
     return;
   }
+  if (![self confirmRecordingPermissionForChannel:name]) return;
 
   NSString *resource = NSBundle.mainBundle.resourcePath;
   NSString *background = [resource stringByAppendingPathComponent:@"background.cjs"];
@@ -3060,9 +3123,12 @@ static NSString *HDByteString(unsigned long long bytes) {
     self.status.stringValue = @"Enter both Start and End to export an exact range.";
     return;
   }
-  NSInteger top = [self.ui vodTopCount];
+  BOOL vision = !exact && self.ui.vodVisionCheckbox.state == NSControlStateValueOn;
+  NSInteger top = vision ? 3 : [self.ui vodTopCount];
   NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:script, link, @"--top", [NSString stringWithFormat:@"%ld", (long)top], @"--desktop", nil];
   if (exact) [arguments addObject:@"--clip-range"];
+  else if (vision) [arguments addObject:@"--ai-vision"];
+  else if (self.ui.vodAIRankCheckbox.state == NSControlStateValueOn) [arguments addObject:@"--ai-rank"];
   NSInteger mute = self.ui.vodMuteControl.selectedSegment;
   NSString *muteMode = mute == 2 ? @"manual" : (mute == 1 ? @"auto" : @"off");
   [arguments addObjectsFromArray:@[@"--mute", muteMode]];
@@ -3150,6 +3216,8 @@ static NSString *HDByteString(unsigned long long bytes) {
   self.vodCancelled = NO;
   self.vodFatal = NO;
   self.vodMomentCount = 0;
+  self.vodAISuggestionURL = nil;
+  self.ui.vodAISuggestionButton.hidden = YES;
   self.vodRequested = 0;
   self.vodSaved = 0;
   self.clipCount = 0;
@@ -3170,6 +3238,10 @@ static NSString *HDByteString(unsigned long long bytes) {
   if (!self.task.running) return;
   kill(self.task.processIdentifier, SIGUSR2);
   self.status.stringValue = @"Saving the last 30 seconds…";
+}
+
+- (void)openVodAISuggestion:(id)sender {
+  if (self.vodAISuggestionURL) [[NSWorkspace sharedWorkspace] openURL:self.vodAISuggestionURL];
 }
 
 - (void)openLastClip:(id)sender {
@@ -3641,27 +3713,27 @@ static NSString *HDByteString(unsigned long long bytes) {
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-  if (self.vodTask.running && !self.task.running) {
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Still finding highlights.";
-    alert.informativeText = @"Cancel the VOD scan and quit ClipSpike?";
-    [alert addButtonWithTitle:@"Cancel Scan and Quit"];
-    [alert addButtonWithTitle:@"Keep Running"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return NO;
-    self.quitting = YES;
-    [self.vodTask terminate];
-  }
-  if (self.task.running) {
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Capture is still running.";
-    alert.informativeText = @"Stop recording and quit ClipSpike?";
-    [alert addButtonWithTitle:@"Stop and Quit"];
-    [alert addButtonWithTitle:@"Keep Running"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return NO;
-    self.quitting = YES;
-    [self.task terminate];
-  }
-  return YES;
+  if (!self.task.running && !self.vodTask.running) return YES;
+
+  // An active-job window close is a quit request. Keep the window open until
+  // AppKit has asked the application delegate and committed to termination.
+  [NSApp terminate:sender];
+  return NO;
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)application {
+  BOOL capturing = self.task.running;
+  if (!capturing && !self.vodTask.running) return NSTerminateNow;
+
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = capturing ? @"Capture is still running." : @"Still finding highlights.";
+  alert.informativeText = capturing ? @"Stop recording and quit ClipSpike?" : @"Cancel the VOD scan and quit ClipSpike?";
+  NSButton *quit = [alert addButtonWithTitle:capturing ? @"Stop and Quit" : @"Cancel Scan and Quit"];
+  NSButton *keepRunning = [alert addButtonWithTitle:@"Keep Running"];
+  quit.keyEquivalent = @"";
+  keepRunning.keyEquivalent = @"\e";
+  alert.window.defaultButtonCell = nil;
+  return [alert runModal] == NSAlertFirstButtonReturn ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)application {

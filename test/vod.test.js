@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("../lib/twitch-vod.js");
 const { scanChat } = require("../lib/vodscan.js");
+const { rankVodMoments, suggestVodMoment } = require("../lib/vod-rank.js");
 const { parseArgs, clipStamp } = require("../vod.cjs");
 
 function jsonResponse(body, status = 200) {
@@ -38,6 +39,8 @@ test("parseArgs reads options", () => {
   assert.equal(options.start, 600);
   assert.equal(options.end, 3600);
   assert.equal(options.scanOnly, true);
+  assert.equal(options.aiRank, undefined);
+  assert.equal(parseArgs(["--ai-rank", "123456"]).aiRank, true);
   assert.equal(options.full, false);
 });
 
@@ -123,6 +126,111 @@ function syntheticChat({ length = 1800, spikes = [] }) {
   }
   return comments;
 }
+
+test("AI ranking can promote a smaller spike using chat and transcript context", async () => {
+  const comments = syntheticChat({ spikes: [600, 1200] });
+  comments.push(...Array.from({ length: 30 }, (_, i) => ({
+    offset: 602, user: `raider${i}`, text: "RAID HYPE KEKW", emotes: ["KEKW"]
+  })));
+  comments.push({ offset: 1202, user: "private-user", text: "That punchline landed", emotes: [] });
+  const { moments } = scanChat(comments);
+  const spikeRank = [...moments].sort((a, b) => b.rank - a.rank);
+  assert.ok(spikeRank[0].at < 700);
+
+  const ranked = await rankVodMoments(moments, comments, {
+    signal: new AbortController().signal,
+    readTranscript: async moment => moment.at < 700 ? "" : "Why did my duo bring a fishing rod to the tournament?",
+    review: async candidate => {
+      assert.equal(JSON.stringify(candidate).includes("private-user"), false);
+      if (!candidate.transcript) return { score: 15, reason: "Raid hype" };
+      assert.ok(candidate.chat.includes("That punchline landed"));
+      return { score: 90, reason: "Clear setup and payoff" };
+    }
+  });
+  assert.deepEqual(ranked.map(moment => moment.at), spikeRank.map(moment => moment.at).reverse());
+  assert.deepEqual(ranked[0].aiReview, {
+    score: 90, reason: "Clear setup and payoff", rank: 1, spikeRank: 2, transcriptUsed: true
+  });
+  assert.equal(ranked[1].aiReview.transcriptUsed, false);
+  assert.ok(moments.every(moment => !moment.aiReview));
+});
+
+test("AI ranking retains spike order on ties and leaves candidates beyond the review cap in spike order", async () => {
+  const moments = Array.from({ length: 22 }, (_, rank) => ({ at: rank * 300, rank }));
+  const ranked = await rankVodMoments(moments, [], {
+    signal: new AbortController().signal,
+    readTranscript: async () => "",
+    review: async () => ({ score: 50, reason: "Unclear" })
+  });
+  assert.deepEqual(ranked.map(moment => moment.rank), moments.map(moment => moment.rank).reverse());
+  assert.equal(ranked.filter(moment => moment.aiReview).length, 20);
+});
+
+test("AI ranking rejects an invalid model response without mutating the baseline", async () => {
+  const moment = { at: 600, rank: 1 };
+  await assert.rejects(rankVodMoments([moment], [], {
+    signal: new AbortController().signal,
+    readTranscript: async () => "",
+    review: async () => ({ score: 101, reason: "Invalid score" })
+  }), /invalid ranking/);
+  assert.equal(moment.aiReview, undefined);
+});
+
+test("AI suggests only the best extra moment and leaves the standard picks alone", async () => {
+  const candidates = [5, 4, 3, 2, 1].map(rank => ({ at: rank * 300, rank }));
+  const primary = candidates.slice(0, 3);
+  const reads = [];
+  const progress = [];
+  const suggestion = await suggestVodMoment(primary, candidates, [], {
+    signal: new AbortController().signal,
+    check: async () => {},
+    readTranscript: async moment => {
+      reads.push(moment.at);
+      return String(moment.rank);
+    },
+    onProgress: (index, total) => progress.push([index, total]),
+    review: async candidate => ({ score: 100 - Number(candidate.transcript), reason: "Payoff" })
+  });
+  assert.deepEqual(reads, [600, 300]);
+  assert.deepEqual(progress, [[1, 2], [2, 2]]);
+  assert.equal(suggestion.at, 300);
+  assert.equal(suggestion.aiReview.spikeRank, 5);
+  assert.deepEqual(primary, [{ at: 1500, rank: 5 }, { at: 1200, rank: 4 }, { at: 900, rank: 3 }]);
+});
+
+test("an exhausted shortlist returns no suggestion without calling Ollama", async () => {
+  const candidates = [{ at: 600, rank: 1 }];
+  assert.equal(await suggestVodMoment(candidates, candidates, [], {
+    check: () => assert.fail("The model should not be needed")
+  }), undefined);
+});
+
+test("the vision beta fixes the standard pick count at three", () => {
+  assert.equal(parseArgs(["123456", "--ai-vision", "--top", "10"]).top, 3);
+  assert.equal(parseArgs(["123456", "--ai-rank", "--top", "10"]).top, 10);
+});
+
+test("vision review sends three frames and text to local Ollama and skips missing evidence", async t => {
+  const frames = ["frame-one", "frame-two", "frame-three"];
+  const requests = t.mock.method(globalThis, "fetch", async (url, request) => {
+    assert.equal(url, "http://127.0.0.1:11434/api/chat");
+    const body = JSON.parse(request.body);
+    assert.equal(body.model, "qwen3.5:9b");
+    assert.equal(body.format, undefined);
+    assert.deepEqual(body.messages[1].images, frames);
+    assert.deepEqual(JSON.parse(body.messages[1].content), { chat: ["great play"], transcript: "The payoff" });
+    return new Response(JSON.stringify({ message: { content: '{"score":75,"reason":"Clear payoff"}' } }));
+  });
+  const moments = [{ at: 5, rank: 2 }, { at: 10, rank: 1, reactionStart: 10, reactionEnd: 15 }];
+  const suggestion = await suggestVodMoment([], moments, [{ offset: 10, text: "great play" }], {
+    signal: new AbortController().signal,
+    check: async () => {},
+    readEvidence: async moment => moment.at === 10 ? { transcript: "The payoff", frames } : null
+  });
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(suggestion.at, 10);
+  assert.equal(suggestion.aiReview.framesUsed, 3);
+});
 
 test("scanChat finds spikes and ignores quiet chat", () => {
   const comments = syntheticChat({ spikes: [600, 1200] });
