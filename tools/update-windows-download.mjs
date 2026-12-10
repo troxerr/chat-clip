@@ -18,13 +18,17 @@ export function windowsReleaseVersion(releases) {
   return candidates.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
 }
 
+// windows.html states its bundled version in text; the homepage only in its structured data.
+export function withWindowsVersion(page, version) {
+  const fallbackVersion = /(?:The Windows trial is version |"softwareVersion": ")(\d+\.\d+\.\d+)/.exec(page)?.[1]
+  if (!fallbackVersion) throw new Error('Windows download page is missing its fallback version')
+  return page.replaceAll(fallbackVersion, version)
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , releasesPath, pagePath] = process.argv
+  const [, , releasesPath, ...pagePaths] = process.argv
   const version = windowsReleaseVersion(JSON.parse(readFileSync(releasesPath, 'utf8')).flat())
   if (version) {
-    const page = readFileSync(pagePath, 'utf8')
-    const fallbackVersion = /The Windows trial is version (\d+\.\d+\.\d+)\./.exec(page)?.[1]
-    if (!fallbackVersion) throw new Error('Windows download page is missing its fallback version')
-    writeFileSync(pagePath, page.replaceAll(fallbackVersion, version))
+    for (const pagePath of pagePaths) writeFileSync(pagePath, withWindowsVersion(readFileSync(pagePath, 'utf8'), version))
   }
 }
