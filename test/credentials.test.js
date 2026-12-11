@@ -274,3 +274,41 @@ test("a missing secret is not a read failure, and a throwing reporter cannot bre
     store.set("license.key", "v");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a damaged store is set aside, not silently overwritten, before a write", () => {
+  const { dir, store } = make();
+  try {
+    const file = path.join(dir, "credentials.json");
+    fs.writeFileSync(file, "{ not json");
+    store.set("dropbox.refresh", "new-token");
+    assert.equal(store.get("dropbox.refresh"), "new-token");
+    const backups = fs.readdirSync(dir).filter((name) => name.startsWith("credentials.json.damaged-"));
+    assert.equal(backups.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, backups[0]), "utf8"), "{ not json");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("saving one secret keeps the others", () => {
+  const { dir, store } = make();
+  try {
+    store.set("license.key", "KEY-1");
+    store.set("dropbox.refresh", "token");
+    assert.equal(store.get("license.key"), "KEY-1");
+    assert.deepEqual(store.list(), ["dropbox.refresh", "license.key"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a store that cannot be read makes a write fail instead of dropping the other secrets", () => {
+  const { dir, store } = make();
+  try {
+    fs.mkdirSync(path.join(dir, "credentials.json")); // readFileSync fails with EISDIR
+    assert.throws(() => store.set("license.key", "KEY-1"), /could not be read/);
+    assert.ok(fs.statSync(path.join(dir, "credentials.json")).isDirectory());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
