@@ -197,8 +197,56 @@ function trimControls(data, spike, index) {
   return controls;
 }
 
+const viewerBeta = select('viewer-beta');
+const viewerPreference = 'clipspike.viewer-beta';
+const ratingKey = slug => 'clipspike.viewer-rating.' + slug;
+const sessionRatings = new Map();
+try { viewerBeta.checked = localStorage.getItem(viewerPreference) === '1'; } catch {}
+viewerBeta.addEventListener('change', () => {
+  try { localStorage.setItem(viewerPreference, viewerBeta.checked ? '1' : '0'); } catch {}
+});
+
+function renderViewer(data) {
+  const clip = data.viewerSuggestion;
+  const valid = Boolean(data.vodId && typeof clip?.slug === 'string' && /^[a-zA-Z0-9_-]+$/.test(clip.slug) &&
+    Number.isFinite(clip.start) && Number.isFinite(clip.end) && clip.start >= 0 && clip.end > clip.start);
+  const message = {
+    'not-found': 'No extra viewer clip was found in this replay range.',
+    'unavailable': 'Viewer nominations are temporarily unavailable.',
+    'insufficient-spikes': 'The viewer beta needs three chat spikes before it suggests an extra clip.'
+  }[data.viewerStatus];
+  const status = select('viewer-status');
+  status.hidden = !message;
+  status.textContent = message ?? '';
+  select('viewer-suggestion').hidden = !valid;
+  const link = select('viewer-link');
+  if (!valid) {
+    link.removeAttribute('href');
+    return;
+  }
+  link.href = 'https://clips.twitch.tv/' + clip.slug;
+  select('viewer-title').textContent = clip.title ?? '';
+  select('viewer-range').textContent = timestamp(clip.start) + '–' + timestamp(clip.end) + ' in the VOD';
+  let rating = sessionRatings.get(clip.slug);
+  try { rating ??= localStorage.getItem(ratingKey(clip.slug)); } catch {}
+  select('viewer-keep').setAttribute('aria-pressed', rating === 'keep');
+  select('viewer-skip').setAttribute('aria-pressed', rating === 'skip');
+  select('viewer-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Ratings stay in this browser.';
+}
+
+for (const rating of ['keep', 'skip']) {
+  select('viewer-' + rating).addEventListener('click', () => {
+    const clip = active?.viewerSuggestion;
+    if (!clip) return;
+    sessionRatings.set(clip.slug, rating);
+    try { localStorage.setItem(ratingKey(clip.slug), rating); } catch {}
+    renderViewer(active);
+  });
+}
+
 function render(data, moveFocus, source = 'sample') {
   active = data;
+  renderViewer(data);
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
@@ -250,6 +298,7 @@ function render(data, moveFocus, source = 'sample') {
 function setPending(controller) {
   pending = controller;
   submit.disabled = Boolean(controller);
+  viewerBeta.disabled = Boolean(controller);
   cancel.hidden = !controller;
 }
 
@@ -340,14 +389,16 @@ async function load(value, fresh, start) {
   setPending(controller);
   showStatus(fresh ? 'Checking chat replay… A new scan may take up to a minute.' : 'Loading the saved scan…');
   const url = new URL(api);
+  const viewer = viewerBeta.checked;
   if (!fresh) {
     url.searchParams.set('v', value);
+    if (viewer) url.searchParams.set('viewer', '1');
     if (start !== undefined) url.searchParams.set('start', start);
   }
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(viewer && { viewer }) }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
     const { ok, status, streamed, data } = await readScan(response, controller);

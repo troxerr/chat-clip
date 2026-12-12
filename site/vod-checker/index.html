@@ -84,6 +84,7 @@
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
+        <label class="checker-viewer-option"><input type="checkbox" id="viewer-beta"> Add one viewer-nominated clip (Beta)</label>
         <fieldset id="scan-window" class="checker-trim" hidden disabled>
           <legend>Choose a five-hour scan window</legend>
           <label>Start time (H:MM:SS)
@@ -129,6 +130,18 @@
       <p class="fine" id="ai-review-disclosure" hidden>Google Gemini generates this note from aggregate chat activity.</p>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
+      <p id="viewer-status" role="status" hidden></p>
+      <section class="checker-card checker-viewer-card" id="viewer-suggestion" hidden aria-labelledby="viewer-heading">
+        <h2 id="viewer-heading">Viewer-nominated clip</h2>
+        <p id="viewer-title"></p>
+        <p id="viewer-range"></p>
+        <div class="checker-viewer-actions">
+          <a class="checker-cut" id="viewer-link" target="_blank" rel="noopener noreferrer">Review on Twitch</a>
+          <button type="button" id="viewer-keep" aria-pressed="false">Keep</button>
+          <button type="button" id="viewer-skip" aria-pressed="false">Skip</button>
+        </div>
+        <small id="viewer-rating" role="status"></small>
+      </section>
       <p class="fine">Copy the result link to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>

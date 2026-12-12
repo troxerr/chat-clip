@@ -53,3 +53,11 @@
 .checker-trim input { box-sizing: border-box; width: 100%; padding-inline: .45rem; }
 .checker-trim small, .checker-trim button { grid-column: 1 / -1; }
 .checker-trim button:disabled { cursor: not-allowed; }
+
+.checker-viewer-option { display: flex; gap: .55rem; align-items: center; margin: .8rem 0; }
+.checker-viewer-option input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.checker-viewer-card { margin-top: 1rem; }
+.checker-viewer-card h2 { margin: 0; }
+.checker-viewer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.checker-viewer-actions button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#viewer-status, #viewer-range, #viewer-rating { color: var(--muted); }

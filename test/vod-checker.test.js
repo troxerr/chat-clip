@@ -325,3 +325,54 @@ test('QA requires a valid credential and has a separate five-scan daily allowanc
   assert.equal(await request(10007), 429);
   assert.equal(await request(10007, undefined, '127.0.0.2'), 200);
 });
+
+test('viewer beta enriches the same three picks without AI and keeps the cached scan reusable', async () => {
+  const { EventEmitter } = require('node:events');
+  const { createHandler } = require('../api/vod');
+  const spikes = [30, 70, 110, 150].map(seconds => ({ seconds, start: seconds - 10, end: seconds + 10 }));
+  const base = { vodId: '12345', duration: 360, scanStart: 0, scanEnd: 360, spikes };
+  let cache;
+  let lookups = 0;
+  const handler = createHandler({
+    prepare: async () => ({ vod, start: 0, end: vod.lengthSeconds }),
+    getStore: () => ({
+      get: async () => cache,
+      claim: async () => 'claimed',
+      finish: async (_, __, result) => { cache = result; }
+    }),
+    scanVod: async () => ({ ...base }),
+    nominate: async (id, { start, end, fixed, signal }) => {
+      lookups++;
+      assert.equal(id, '12345');
+      assert.equal(start, 0);
+      assert.equal(end, 360);
+      assert.deepEqual(fixed, spikes.slice(0, 3).map(({ start, end }) => ({ start, end })));
+      assert.equal(signal.aborted, false);
+      if (lookups === 2) throw Error('Twitch unavailable');
+      return { slug: 'Test-ViewerClip', title: 'The comeback', start: 200, end: 225, nominators: 2 };
+    },
+    review: async () => assert.fail('Viewer beta should skip the AI pass')
+  });
+  async function invoke(method, query, body) {
+    const req = Object.assign(new EventEmitter(), {
+      method, url: '/api/vod' + query, body,
+      headers: {}, socket: { remoteAddress: '127.0.0.1' }
+    });
+    let data;
+    const res = Object.assign(new EventEmitter(), { setHeader() {}, end(chunk) { data = JSON.parse(chunk); } });
+    await handler(req, res);
+    assert.equal(res.statusCode, 200);
+    return data;
+  }
+  const opted = await invoke('POST', '', { vod: '12345', viewer: true });
+  assert.deepEqual(opted.spikes, spikes.slice(0, 3));
+  assert.deepEqual(opted.viewerSuggestion, { slug: 'Test-ViewerClip', title: 'The comeback', start: 200, end: 225 });
+  assert.deepEqual(cache, base);
+  const standard = await invoke('GET', '?v=12345');
+  assert.deepEqual(standard.spikes, opted.spikes);
+  assert.equal(standard.viewerSuggestion, undefined);
+  assert.equal(lookups, 1);
+  const fallback = await invoke('GET', '?v=12345&viewer=1');
+  assert.equal(fallback.viewerStatus, 'unavailable');
+  assert.deepEqual(fallback.spikes, opted.spikes);
+});

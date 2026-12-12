@@ -11,6 +11,18 @@ represent simulated chat activity. Live scans require Twitch connectivity.
 Development uses a JSON file in the OS temp directory by default. Set
 `VOD_CACHE_FILE` to choose a different backing file for a single server process.
 
+## Viewer nominations beta
+
+Enable **Add one viewer-nominated clip (Beta)** in the checker. The three
+ranked chat spikes stay in place. ClipSpike looks up one non-overlapping
+viewer clip in the same VOD window and routes it to Twitch for review.
+Keep and Skip are stored in the current browser.
+
+Pass `"viewer": true` in a POST or `viewer=1` on a cached GET to request
+`viewerSuggestion` or `viewerStatus`. The response can fall back to the
+three spikes when Twitch has no eligible clip or the lookup reaches its
+four-second deadline. The beta uses Twitch metadata and bypasses AI review.
+
 ## Production setup
 
 1. Connect the repository root to a Vercel project using the Other framework preset.

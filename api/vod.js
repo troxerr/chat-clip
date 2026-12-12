@@ -1,13 +1,14 @@
 const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const { isIP } = require('node:net');
-const { parseVodUrl } = require('../lib/twitch-vod');
+const { parseVodUrl, fetchViewerNomination } = require('../lib/twitch-vod');
 const { createStore } = require('../server/vod-checker/store');
 const { publicResult } = require('../server/vod-checker/detect');
 const { prepareScan, scan, ScanError } = require('../server/vod-checker/fetcher');
 const { addReviewNote } = require('../server/vod-checker/ai-review');
 
-function createHandler({ getStore = createStore, scanVod = scan, prepare = prepareScan, review = addReviewNote } = {}) {
+function createHandler({ getStore = createStore, scanVod = scan, prepare = prepareScan, review = addReviewNote, nominate = fetchViewerNomination } = {}) {
   return async function handler(req, res) {
+    const started = performance.now();
     const origin = req.headers.origin;
     let streaming = false;
     const allowed = ['https://clipspike.com', 'https://www.clipspike.com'];
@@ -35,6 +36,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       res.setHeader('Allow', 'GET, POST, OPTIONS');
       return send(405, { error: 'Use GET or POST.' });
     }
+    let betaDeadline;
     try {
       const url = new URL(req.url, 'http://localhost');
       const value = req.method === 'GET' ? url.searchParams.get('v') : req.body?.vod;
@@ -54,12 +56,39 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (req.method === 'POST' && authorization !== undefined && !qa) {
         return send(401, { error: 'Invalid QA credential.' });
       }
+      const viewerBeta = req.method === 'GET' ? url.searchParams.get('viewer') === '1' : req.body?.viewer === true;
+      if (viewerBeta) betaDeadline = AbortSignal.timeout(61_000);
+      async function present(result, requestSignal) {
+        const data = publicResult(result);
+        if (!viewerBeta) return data;
+        delete data.aiReviewNote;
+        delete data.aiSuggestion;
+        if (data.spikes.length < 3) return { ...data, viewerStatus: 'insufficient-spikes' };
+        const remaining = Math.floor(63_000 - (performance.now() - started));
+        if (remaining <= 0 || requestSignal?.aborted || res.destroyed) return { ...data, viewerStatus: 'unavailable' };
+        const timeout = AbortSignal.timeout(Math.min(4_000, remaining));
+        const signal = requestSignal ? AbortSignal.any([timeout, requestSignal]) : timeout;
+        try {
+          const start = data.scanStart ?? 0;
+          const end = data.scanEnd ?? data.duration;
+          const fixed = data.spikes.map(spike => ({
+            start: spike.start ?? Math.max(start, spike.seconds - 20),
+            end: spike.end ?? Math.min(end, spike.seconds + 15)
+          }));
+          const candidate = await nominate(id, { start, end, fixed, signal });
+          if (!candidate) return { ...data, viewerStatus: 'not-found' };
+          const { slug, title, start: clipStart, end: clipEnd } = candidate;
+          return { ...data, viewerSuggestion: { slug, title, start: clipStart, end: clipEnd } };
+        } catch {
+          return { ...data, viewerStatus: 'unavailable' };
+        }
+      }
       const scanKey = start === undefined ? id : `${id}:${start}`;
       const store = getStore();
       const cached = await store.get(scanKey);
       if (cached) {
         if (req.method === 'GET') res.setHeader('Vercel-CDN-Cache-Control', 'public, s-maxage=60');
-        return send(200, publicResult(cached));
+        return send(200, await present(cached));
       }
       if (req.method === 'GET') return send(404, { error: 'There is no cached scan for this VOD. Select Find chat spikes to scan it.' });
 
@@ -72,6 +101,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       const lease = randomUUID();
       const work = (async () => {
         const cancel = new AbortController();
+        const scanSignal = betaDeadline ? AbortSignal.any([cancel.signal, betaDeadline]) : cancel.signal;
         const streamRequested = req.headers.accept === 'application/x-ndjson';
         let lastUpdate = 0;
         const onProgress = streamRequested ? progress => {
@@ -93,7 +123,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
         let claimed = false;
         try {
           cancel.signal.throwIfAborted();
-          const window = await prepare(id, start, { signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(10_000)]) });
+          const window = await prepare(id, start, { signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
           cancel.signal.throwIfAborted();
           if (window.windowRequired) return send(200, window);
           const claim = await store.claim(scanKey, visitor, lease, remaining, qa ? 5 : 2);
@@ -103,21 +133,24 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           }
           if (claim === 'cached') {
             const result = await store.get(scanKey);
-            if (result) return send(200, publicResult(result));
+            if (result) return send(200, await present(result, cancel.signal));
           }
           if (claim !== 'claimed') return send(409, { error: 'This window is already being scanned. Try again in a minute.' });
           claimed = true;
           onProgress?.({ stage: 'metadata' });
           cancel.signal.throwIfAborted();
-          result = await scanVod(id, { signal: cancel.signal, onProgress, window });
-          await review(result, { signal: cancel.signal });
+          result = await scanVod(id, { signal: scanSignal, onProgress, window });
+          if (!viewerBeta) await review(result, { signal: cancel.signal });
         } finally {
           res.off('close', onClose);
           req.off('error', onClose);
           // A partial replay must not be served from the cache as if it were the whole one.
           if (claimed) await store.finish(scanKey, lease, result?.throttled ? undefined : result);
         }
-        if (!res.destroyed) return send(200, publicResult(result));
+        if (!res.destroyed) {
+          const data = await present(result, cancel.signal);
+          if (!res.destroyed) return send(200, data);
+        }
       })();
       // Enqueue before awaiting the Redis claim so a disconnect cannot cut off
       // the asynchronous lease release, including a disconnect during claim.
@@ -125,6 +158,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       return await work;
     } catch (error) {
       if (res.destroyed) return;
+      if (betaDeadline?.aborted) return send(504, { error: 'The chat scan timed out. Try another window or VOD.' });
       if (error instanceof ScanError) return send(error.status, { error: error.message });
       return send(503, { error: 'The spike finder is temporarily unavailable. Try again later.' });
     }
