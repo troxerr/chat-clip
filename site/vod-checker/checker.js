@@ -203,7 +203,9 @@ function render(data, moveFocus, source = 'sample') {
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
   select('coverage').hidden = !data.incomplete;
-  select('coverage').textContent = data.incomplete ? 'Twitch capped some dense chat pages. Spike counts may be incomplete.' : '';
+  select('coverage').textContent = !data.incomplete ? '' : data.throttled
+    ? 'Twitch stopped returning chat during this scan, so some spikes may be missing. Scan again in a few minutes.'
+    : 'Twitch capped some dense chat pages. Spike counts may be incomplete.';
   const reviewNote = select('ai-review-note');
   reviewNote.hidden = !data.aiReviewNote;
   select('ai-review-disclosure').hidden = reviewNote.hidden;

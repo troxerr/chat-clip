@@ -40,16 +40,19 @@ async function scan(id, { signal, onProgress, window } = {}) {
   try {
     const { vod, start, end } = window;
     let incomplete = false;
+    let throttled = false;
     onProgress?.({ stage: 'chat', fraction: 0 });
     const messages = await fetchChat(id, {
       ...options, start, end, workers: 4, maxComments: 250_000,
       onProgress: ({ fraction }) => onProgress?.({ stage: 'chat', fraction }),
-      onDensePage: () => { incomplete = true; }
+      onDensePage: () => { incomplete = true; },
+      onMissingChat: () => { throttled = true; }
     });
+    if (!messages.length && throttled) throw new ScanError(503, 'Twitch returned no chat. It may be limiting requests, so try again in a few minutes. A replay with chat turned off looks the same.');
     if (!messages.length) throw new ScanError(422, 'No public chat replay is available. Chat may be empty, disabled, or subscriber-only.');
     options.signal.throwIfAborted();
     onProgress?.({ stage: 'scoring' });
-    return { ...detect(vod, messages, { start, end }), incomplete };
+    return { ...detect(vod, messages, { start, end }), incomplete: incomplete || throttled, throttled };
   } catch (error) {
     if (signal?.aborted || error instanceof ScanError) throw error;
     if (error.code === 'CHAT_LIMIT') throw new ScanError(422, 'This replay has too much chat to scan on the web. Try the desktop VOD scanner.');
