@@ -39,13 +39,15 @@ export default function Streamers() {
   }
 
   return (
-    <>
-      <h1>Streamers</h1>
-      <p className="meta">
-        The primary streamer is monitored first; if they’re offline, the first live backup (top to bottom) is used.
-      </p>
+    <div className="narrow">
+      <div className="page-head">
+        <h1>Streamers</h1>
+        <p className="lede">
+          The primary streamer is monitored first; if they’re offline, the first live backup (top to bottom) is used.
+        </p>
+      </div>
 
-      <form onSubmit={submit} noValidate aria-label="Add streamer">
+      <form className="add-form" onSubmit={submit} noValidate aria-label="Add streamer">
         <label htmlFor="add-streamer">Add a backup streamer</label>
         <div className="toolbar">
           <input
@@ -129,6 +131,6 @@ export default function Streamers() {
       <button type="button" className="btn btn-ghost" onClick={() => { reset(); setError(null) }}>
         Reset to defaults
       </button>
-    </>
+    </div>
   )
 }
