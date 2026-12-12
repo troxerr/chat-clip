@@ -1,6 +1,7 @@
 // The desktop and web scanners share Twitch's anonymous Client-ID and persisted
 // replay query in lib/twitch-vod.js. Replace this adapter if Twitch changes it.
 const { fetchVodInfo, fetchChat } = require('../../lib/twitch-vod');
+const { fetchEmoteNames } = require('../../lib/emotes');
 const { detect } = require('./detect');
 
 class ScanError extends Error {
@@ -42,6 +43,8 @@ async function scan(id, { signal, onProgress, window } = {}) {
     let incomplete = false;
     let throttled = false;
     onProgress?.({ stage: 'chat', fraction: 0 });
+    // Fetched alongside chat. A failed lookup only means fewer emotes count as reactions.
+    const emoteNames = fetchEmoteNames(vod.channelId, { timeoutMs: 4_000, signal: options.signal }).catch(() => []);
     const messages = await fetchChat(id, {
       ...options, start, end, workers: 4, maxComments: 250_000,
       onProgress: ({ fraction }) => onProgress?.({ stage: 'chat', fraction }),
@@ -52,7 +55,8 @@ async function scan(id, { signal, onProgress, window } = {}) {
     if (!messages.length) throw new ScanError(422, 'No public chat replay is available. Chat may be empty, disabled, or subscriber-only.');
     options.signal.throwIfAborted();
     onProgress?.({ stage: 'scoring' });
-    return { ...detect(vod, messages, { start, end }), incomplete: incomplete || throttled, throttled };
+    const emotes = new Set(await emoteNames);
+    return { ...detect(vod, messages, { start, end, emotes }), incomplete: incomplete || throttled, throttled };
   } catch (error) {
     if (signal?.aborted || error instanceof ScanError) throw error;
     if (error.code === 'CHAT_LIMIT') throw new ScanError(422, 'This replay has too much chat to scan on the web. Try the desktop VOD scanner.');

@@ -21,6 +21,7 @@ const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 
 const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("./lib/twitch-vod.js");
+const { fetchEmoteNames } = require("./lib/emotes.js");
 const { validateVideo } = require("./lib/media-probe.js");
 const { withEncoderFallback, videoEncoderArgs } = require("./lib/encoder.js");
 const { highlightBounds } = require("./dist/reactions.js");
@@ -204,23 +205,6 @@ function run(command, args, { onStdoutLine, timeoutMs = 180_000 } = {}) {
       resolve({ code, stdout, stderr: timedOut ? `${command} timed out. Try a shorter range or retry the download.` : stderr.trim() });
     });
   });
-}
-
-async function fetchEmoteNames(channelId) {
-  const names = [];
-  const urls = ["https://7tv.io/v3/emote-sets/global"];
-  if (channelId) urls.push("https://7tv.io/v3/users/twitch/" + channelId);
-  const results = await Promise.allSettled(urls.map(async (url) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return (data.emote_set || data).emotes || [];
-  }));
-  for (const result of results) {
-    if (result.status !== "fulfilled") continue;
-    for (const emote of result.value) if (emote && emote.name) names.push(emote.name);
-  }
-  return names;
 }
 
 function clipStamp(seconds) {

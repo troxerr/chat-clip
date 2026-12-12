@@ -3,9 +3,11 @@ const { evaluateReaction, isScorableChat, isReaction, isClipRequest, highlightBo
 const bucketSeconds = 5;
 const settings = { warmupWindows: 3 };
 const baselineRadius = 24;
+// Hype the shared reaction list misses. Kept here so live capture is unaffected.
+const hype = /\b(?:let['’]?s\s+go+|holy)\b/i;
 const stop = new Set('THE AND THAT THIS WITH YOU YOUR FOR ARE WAS HAVE JUST ITS BUT NOT FROM WHAT THEY ALL CAN OUT HTTP HTTPS'.split(' '));
 
-function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthSeconds } = {}) {
+function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthSeconds, emotes } = {}) {
   const duration = end - start;
   const windows = Array.from({ length: Math.ceil(duration / bucketSeconds) }, () => new Map());
   for (const message of messages) {
@@ -15,7 +17,7 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
     const window = windows[Math.floor(offset / bucketSeconds)];
     // One representative message per chatter. Prefer a reaction if their
     // first message was ordinary conversation.
-    const reaction = isReaction(text) || Boolean(message.emotes?.length);
+    const reaction = isReaction(text, emotes) || hype.test(text) || Boolean(message.emotes?.length);
     const clipRequest = isClipRequest(text);
     const key = user.toLowerCase();
     const previous = window.get(key);
