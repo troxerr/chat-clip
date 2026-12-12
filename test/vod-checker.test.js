@@ -376,3 +376,37 @@ test('viewer beta enriches the same three picks without AI and keeps the cached 
   assert.equal(fallback.viewerStatus, 'unavailable');
   assert.deepEqual(fallback.spikes, opted.spikes);
 });
+
+// A burst where the reaction is carried only by the given message.
+const reactionBurst = (text) => [...baseline(2), ...windowAt(160, 12, text, 'fan')];
+
+test('a 7TV emote counts as a reaction when its name is known', () => {
+  assert.equal(detect(vod, reactionBurst('xdd')).spikes.length, 0);
+  assert.equal(detect(vod, reactionBurst('xdd'), { emotes: new Set(['xdd']) }).spikes.length, 1);
+});
+
+test('hype phrases count as reactions in the web checker', () => {
+  for (const text of ['LETS GOOO', 'let’s go', 'holy belt']) {
+    assert.equal(detect(vod, reactionBurst(text)).spikes.length, 1, text);
+  }
+  assert.equal(detect(vod, reactionBurst('lets gossip about holidays')).spikes.length, 0);
+});
+
+test('a failed emote lookup does not fail the scan', async (t) => {
+  const { scan } = require('../server/vod-checker/fetcher');
+  const edges = reactionBurst('NO WAY LULW').map((message, index) => ({ node: {
+    id: `m${index}`, contentOffsetSeconds: message.offset,
+    commenter: { login: message.user }, message: { fragments: [{ text: message.text }] }
+  } })).sort((a, b) => a.node.contentOffsetSeconds - b.node.contentOffsetSeconds);
+  let emoteLookups = 0;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (String(url).startsWith('https://7tv.io/')) {
+      emoteLookups += 1;
+      throw new Error('7TV is down');
+    }
+    return Response.json({ data: { video: { comments: { edges, pageInfo: { hasNextPage: true } } } } });
+  });
+  const result = await scan('12345', { window: { vod: { ...vod, channelId: '42' }, start: 0, end: vod.lengthSeconds } });
+  assert.equal(emoteLookups, 2);
+  assert.equal(result.spikes.length, 1);
+});
