@@ -19,49 +19,26 @@ static BOOL HDDark(NSAppearance *appearance) {
   return [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameDarkAqua, NSAppearanceNameAqua]] isEqualToString:NSAppearanceNameDarkAqua];
 }
 
-// Brand tokens: deep violet for actions, soft lavender for selection.
-// Content stays neutral so previews and live/error indicators keep their meaning.
-static NSColor *HDAccent(void) { return HDHex(@"#7042C1"); }
-static NSColor *HDAccentText(void) {
+// Design tokens shared with the web and Windows apps and clipspike.com (docs/DESIGN.md).
+static NSColor *HDDynamic(NSString *light, NSString *dark) {
   return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#CCB5FF") : HDHex(@"#6236AD");
+    return HDHex(HDDark(appearance) ? dark : light);
   }];
 }
-static NSColor *HDSelection(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#332448") : HDHex(@"#EEE6FA");
-  }];
-}
-
-static NSColor *HDInk(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#151318") : HDHex(@"#F7F6FA");
-  }];
-}
-
-static NSColor *HDSurface(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#201D25") : HDHex(@"#FFFFFF");
-  }];
-}
-
-static NSColor *HDHairline(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#39333F") : HDHex(@"#E4DFEA");
-  }];
-}
-
-static NSColor *HDText(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#F4F4F5") : HDHex(@"#111113");
-  }];
-}
-
-static NSColor *HDMuted(void) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    return HDDark(appearance) ? HDHex(@"#B6AFBF") : HDHex(@"#696172");
-  }];
-}
+NSColor *HDInk(void) { return HDDynamic(@"#F5F0FC", @"#0E0E10"); } // window background
+NSColor *HDSurface(void) { return HDDynamic(@"#FFFFFF", @"#18181B"); }
+NSColor *HDRaise(void) { return HDDynamic(@"#EBE0FA", @"#211B2D"); }
+NSColor *HDHairline(void) { return HDDynamic(@"#DACEEC", @"#352B45"); }
+NSColor *HDText(void) { return HDDynamic(@"#21182E", @"#EFEFF1"); }
+NSColor *HDMuted(void) { return HDDynamic(@"#5F536E", @"#ADADB8"); }
+NSColor *HDAccentText(void) { return HDDynamic(@"#5F24B5", @"#BF94FF"); }
+static NSColor *HDFill(void) { return HDHex(@"#9D5CFF"); }
+static NSColor *HDOnFill(void) { return HDHex(@"#10091C"); }
+// Native segmented controls and sliders draw white on their tint, so it has to be deeper than the fill.
+static NSColor *HDControlTint(void) { return HDDynamic(@"#5F24B5", @"#7C45DB"); }
+// Cyan is for thresholds and data only.
+static NSColor *HDData(void) { return HDDynamic(@"#0B6B7A", @"#5CC8D8"); }
+static NSColor *HDBar(void) { return HDDynamic(@"#B7A5D0", @"#5A4A78"); }
 
 // Snapshot dynamic colors under the owning view's appearance before AppKit tints icons.
 static NSColor *HDResolved(NSColor *color, NSAppearance *appearance) {
@@ -70,127 +47,152 @@ static NSColor *HDResolved(NSColor *color, NSAppearance *appearance) {
   return resolved;
 }
 
-static NSColor *HDSpikeViolet(NSAppearance *appearance) {
-  return HDDark(appearance) ? HDHex(@"#9A74E8") : HDHex(@"#7042C1");
-}
+static NSColor *HDGood(void) { return HDDynamic(@"#15613A", @"#7AD9A1"); }
+static NSColor *HDWarn(void) { return HDDynamic(@"#7A4E00", @"#F5C451"); }
+static NSColor *HDLive(void) { return HDDynamic(@"#A3231B", @"#FF9D96"); }
 
-static NSColor *HDGood(void) { return HDHex(@"#10B981"); }
-static NSColor *HDWarn(void) { return HDHex(@"#F59E0B"); }
-static NSColor *HDLive(void) { return HDHex(@"#EF4444"); }
-
-static NSColor *HDLicenseStatusColor(BOOL valid) {
-  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-    if (HDDark(appearance)) return valid ? HDGood() : HDWarn();
-    return valid ? HDHex(@"#087A55") : HDHex(@"#8A5300");
-  }];
+// Bundled fonts are registered by ATSApplicationFontsPath. The system font stands in if one is missing.
+static NSFont *HDVariableFont(NSString *family, CGFloat size, CGFloat weight, CGFloat width) {
+  NSDictionary *axes = @{@0x77676874: @(weight), @0x77647468: @(width)}; // 'wght', 'wdth'
+  NSFontDescriptor *descriptor = [NSFontDescriptor fontDescriptorWithFontAttributes:@{NSFontFamilyAttribute: family, NSFontVariationAttribute: axes}];
+  NSFont *font = [NSFont fontWithDescriptor:descriptor size:size];
+  return [font.familyName isEqualToString:family] ? font : nil;
 }
-
-static NSFont *HDMono(CGFloat size) {
-  NSFont *font = [NSFont fontWithName:@"JetBrainsMono-Regular" size:size];
-  if (!font) font = [NSFont fontWithName:@"GeistMono-Regular" size:size];
-  if (!font) font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
-  return font;
+NSFont *HDSans(CGFloat size, NSFontWeight weight) {
+  CGFloat axis = weight >= NSFontWeightBold ? 700 : weight >= NSFontWeightSemibold ? 600 : weight >= NSFontWeightMedium ? 500 : 400;
+  return HDVariableFont(@"IBM Plex Sans", size, axis, 100) ?: [NSFont systemFontOfSize:size weight:weight];
 }
-
-static NSFont *HDTabular(CGFloat size) {
-  NSFont *mono = [NSFont fontWithName:@"JetBrainsMono-Regular" size:size];
-  if (mono) return mono;
-  return [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightRegular];
+// Page titles only: expanded Archivo, as on the site.
+NSFont *HDDisplay(CGFloat size) {
+  return HDVariableFont(@"Archivo", size, 750, 125) ?: [NSFont systemFontOfSize:size weight:NSFontWeightBold];
 }
+static NSFont *HDMonoWeight(CGFloat size, NSFontWeight weight) {
+  NSString *name = weight >= NSFontWeightSemibold ? @"IBMPlexMono-SemiBold" : weight >= NSFontWeightMedium ? @"IBMPlexMono-Medium" : @"IBMPlexMono-Regular";
+  return [NSFont fontWithName:name size:size] ?: [NSFont monospacedSystemFontOfSize:size weight:weight];
+}
+NSFont *HDMono(CGFloat size) { return HDMonoWeight(size, NSFontWeightRegular); }
 
 static NSTextField *HDLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) {
   NSTextField *field = [NSTextField labelWithString:text ?: @""];
-  field.font = [NSFont systemFontOfSize:size weight:weight];
-  field.textColor = color ?: NSColor.labelColor;
+  field.font = HDSans(size, weight);
+  field.textColor = color ?: HDText();
   field.maximumNumberOfLines = 0;
   field.lineBreakMode = NSLineBreakByWordWrapping;
   return field;
 }
 
 static NSTextField *HDCaption(NSString *text) {
-  return HDLabel(text, 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  return HDLabel(text, 11.5, NSFontWeightRegular, HDMuted());
 }
 
-@interface HDPrimaryButton : NSButton
-- (void)refreshColors;
+// The system's rounded bezel nearly disappears on these surfaces, so fields get the shared input border.
+@interface HDTextField : NSTextField
 @end
-@implementation HDPrimaryButton {
+@implementation HDTextField
+- (void)drawRect:(NSRect)dirtyRect {
+  [super drawRect:dirtyRect];
+  if (!self.bezeled) return;
+  [HDDynamic(@"#897C9F", @"#6F6784") setStroke];
+  [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:6 yRadius:6] stroke];
+}
+@end
+
+static NSButton *HDCheckbox(NSString *title, id target, SEL action) {
+  NSButton *box = [NSButton checkboxWithTitle:title target:target action:action];
+  box.font = HDSans(13, NSFontWeightRegular);
+  return box;
+}
+
+// One drawn style for both button roles, so a page can move its single primary action between them.
+@interface HDActionButton : NSButton
+@property(nonatomic) BOOL primary;
+@end
+@implementation HDActionButton {
   BOOL _hover;
   NSTrackingArea *_tracking;
 }
 - (NSSize)intrinsicContentSize {
   NSSize size = [super intrinsicContentSize];
-  size.width += 24; // Custom drawing needs the native control's horizontal breathing room.
+  size.width += 28; // Custom drawing needs the native control's horizontal breathing room.
   return size;
 }
-- (void)refreshColors {
-  self.wantsLayer = YES;
-  self.layer.cornerRadius = 7;
-  self.contentTintColor = NSColor.whiteColor;
+- (void)setPrimary:(BOOL)primary {
+  _primary = primary;
+  self.font = HDSans(12.5, primary ? NSFontWeightSemibold : NSFontWeightMedium);
   self.needsDisplay = YES;
 }
 - (void)drawRect:(NSRect)dirtyRect {
-  BOOL dark = HDDark(self.effectiveAppearance);
-  NSColor *fill = HDAccent();
-  if (!self.enabled) fill = [HDAccent() colorWithAlphaComponent:dark ? 0.32 : 0.38];
-  else if (self.highlighted) fill = [fill blendedColorWithFraction:0.22 ofColor:NSColor.blackColor];
-  else if (_hover) fill = dark ? [fill blendedColorWithFraction:0.16 ofColor:NSColor.whiteColor] : [fill blendedColorWithFraction:0.12 ofColor:NSColor.blackColor];
+  NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 1.5) xRadius:8 yRadius:8];
+  NSColor *fill, *ink;
+  if (!self.enabled) {
+    fill = self.primary ? HDRaise() : NSColor.clearColor;
+    ink = [HDMuted() colorWithAlphaComponent:0.7];
+  } else if (self.primary) {
+    fill = self.highlighted ? [HDFill() blendedColorWithFraction:0.18 ofColor:NSColor.blackColor] : _hover ? HDHex(@"#B07BFF") : HDFill();
+    ink = HDOnFill();
+  } else {
+    fill = self.highlighted || _hover ? HDRaise() : HDSurface();
+    ink = HDText();
+  }
   [fill setFill];
-  [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0, 1) xRadius:7 yRadius:7] fill];
-  NSDictionary *attributes = @{NSFontAttributeName:self.font, NSForegroundColorAttributeName:self.enabled ? NSColor.whiteColor : [NSColor colorWithWhite:1 alpha:0.7]};
+  [shape fill];
+  if (!self.primary) {
+    [HDHairline() setStroke];
+    shape.lineWidth = 1;
+    [shape stroke];
+  }
+  NSDictionary *attributes = @{NSFontAttributeName:self.font, NSForegroundColorAttributeName:ink};
   NSSize size = [self.title sizeWithAttributes:attributes];
   CGFloat iconSize = self.image ? 13 : 0;
   CGFloat gap = self.image ? 7 : 0;
   CGFloat left = round((self.bounds.size.width - size.width - iconSize - gap) / 2);
   if (self.image) {
     NSImage *source = self.image;
+    NSColor *tint = HDResolved(ink, self.effectiveAppearance);
     NSImage *icon = [NSImage imageWithSize:NSMakeSize(iconSize, iconSize) flipped:NO drawingHandler:^BOOL(NSRect rect) {
       [source drawInRect:rect];
-      [(self.enabled ? NSColor.whiteColor : [NSColor colorWithWhite:1 alpha:0.7]) setFill];
+      [tint setFill];
       NSRectFillUsingOperation(rect, NSCompositingOperationSourceIn);
       return YES;
     }];
-    [icon drawInRect:NSMakeRect(left, round((self.bounds.size.height-iconSize)/2), iconSize, iconSize)];
+    [icon drawInRect:NSMakeRect(left, round((self.bounds.size.height - iconSize) / 2), iconSize, iconSize) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
   }
-  [self.title drawAtPoint:NSMakePoint(left + iconSize + gap, round((self.bounds.size.height-size.height)/2)) withAttributes:attributes];
+  [self.title drawAtPoint:NSMakePoint(left + iconSize + gap, round((self.bounds.size.height - size.height) / 2)) withAttributes:attributes];
   if (self.window.firstResponder == self && NSApp.isActive) {
-    [(dark ? HDHex(@"#CCB5FF") : HDHex(@"#4B2C8A")) setStroke];
-    NSBezierPath *focus = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 1, 2) xRadius:6 yRadius:6];
+    [HDAccentText() setStroke];
+    NSBezierPath *focus = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 1, 1) xRadius:8 yRadius:8];
     focus.lineWidth = 2; [focus stroke];
   }
 }
+- (BOOL)becomeFirstResponder { self.needsDisplay = YES; return [super becomeFirstResponder]; }
+- (BOOL)resignFirstResponder { self.needsDisplay = YES; return [super resignFirstResponder]; }
 - (void)updateTrackingAreas {
   [super updateTrackingAreas];
   if (_tracking) [self removeTrackingArea:_tracking];
   _tracking = [[NSTrackingArea alloc] initWithRect:self.bounds options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil];
   [self addTrackingArea:_tracking];
 }
-- (void)mouseEntered:(NSEvent *)event { _hover = YES; [self refreshColors]; }
-- (void)mouseExited:(NSEvent *)event { _hover = NO; [self refreshColors]; }
-- (void)setEnabled:(BOOL)enabled { [super setEnabled:enabled]; [self refreshColors]; }
-- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; [self refreshColors]; }
+- (void)mouseEntered:(NSEvent *)event { _hover = YES; self.needsDisplay = YES; }
+- (void)mouseExited:(NSEvent *)event { _hover = NO; self.needsDisplay = YES; }
+- (void)setEnabled:(BOOL)enabled { [super setEnabled:enabled]; self.needsDisplay = YES; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 @end
 
+static void HDSetPrimary(NSButton *button, BOOL primary) {
+  if ([button isKindOfClass:HDActionButton.class]) ((HDActionButton *)button).primary = primary;
+}
+
 static NSButton *HDButtonWithSymbol(NSString *title, id target, SEL action, BOOL primary, HDSymbolRole role) {
-  NSButton *button = primary ? [HDPrimaryButton buttonWithTitle:title target:target action:action] : [NSButton buttonWithTitle:title target:target action:action];
+  HDActionButton *button = [HDActionButton buttonWithTitle:title target:target action:action];
   button.controlSize = NSControlSizeRegular;
-  button.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
+  button.bordered = NO;
+  button.focusRingType = NSFocusRingTypeNone;
+  button.primary = primary;
   [button.heightAnchor constraintEqualToConstant:32].active = YES;
   if (role != NSNotFound) {
     button.image = HDSymbolImage(role, 12, NSFontWeightMedium, title);
     button.imagePosition = NSImageLeading;
     button.imageHugsTitle = YES;
-  }
-  if (primary) {
-    button.bezelStyle = NSBezelStyleRounded;
-    button.bordered = NO;
-    button.wantsLayer = YES;
-    [(HDPrimaryButton *)button refreshColors];
-    button.layer.cornerRadius = 7;
-  } else {
-    button.bezelStyle = NSBezelStyleRounded;
-    button.bordered = YES;
-    button.contentTintColor = NSColor.secondaryLabelColor;
   }
   return button;
 }
@@ -235,6 +237,36 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
 - (BOOL)isFlipped { return YES; }
 @end
 
+// Fills the sidebar with the panel colour.
+@interface HDSidebarView : NSView
+@end
+@implementation HDSidebarView
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer {
+  [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
+    self.layer.backgroundColor = HDSurface().CGColor;
+  }];
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+@end
+
+// The library table sits in the same bordered panel as every other list.
+@interface HDListScrollView : NSScrollView
+@end
+@implementation HDListScrollView
+- (void)applyBorder {
+  self.wantsLayer = YES;
+  self.layer.cornerRadius = 12;
+  self.layer.borderWidth = 1;
+  self.layer.masksToBounds = YES;
+  [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
+    self.layer.borderColor = HDHairline().CGColor;
+  }];
+}
+- (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self applyBorder]; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; [self applyBorder]; }
+@end
+
 @interface HDCardView : NSView
 @property BOOL destinationSelected;
 @end
@@ -246,7 +278,7 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
   self = [super initWithFrame:frameRect];
   if (self) {
     self.wantsLayer = YES;
-    self.layer.cornerRadius = 10;
+    self.layer.cornerRadius = 12;
     self.layer.borderWidth = 1;
     [self updateLayerColors];
   }
@@ -258,7 +290,7 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
 }
 - (void)updateLayerColors {
   [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
-    self.layer.backgroundColor = (self.destinationSelected ? HDSelection() : HDSurface()).CGColor;
+    self.layer.backgroundColor = (self.destinationSelected ? HDRaise() : HDSurface()).CGColor;
     self.layer.borderColor = (self.destinationSelected ? HDAccentText() : HDHairline()).CGColor;
     self.layer.borderWidth = self.destinationSelected ? 2 : 1;
   }];
@@ -283,13 +315,13 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
     self.alignment = NSTextAlignmentLeft;
     self.bordered = NO;
     self.bezelStyle = NSBezelStyleInline;
-    self.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
-    self.contentTintColor = NSColor.secondaryLabelColor;
+    self.font = HDSans(12.5, NSFontWeightMedium);
+    self.contentTintColor = HDMuted();
     self.target = target;
     self.action = action;
     self.wantsLayer = YES;
-    self.layer.cornerRadius = 7;
-    [self.heightAnchor constraintEqualToConstant:36].active = YES;
+    self.focusRingType = NSFocusRingTypeNone;
+    [self.heightAnchor constraintEqualToConstant:34].active = YES;
   }
   return self;
 }
@@ -298,19 +330,41 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
   self.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.contentTintColor = HDResolved(selected ? HDAccentText() : HDMuted(), self.effectiveAppearance);
   self.needsDisplay = YES;
-  self.font = [NSFont systemFontOfSize:12.5 weight:selected ? NSFontWeightSemibold : NSFontWeightMedium];
+  self.font = HDSans(12.5, selected ? NSFontWeightSemibold : NSFontWeightMedium);
   self.image = selected ? HDSymbolSelectedImage(_role, 13, NSFontWeightSemibold, self.title)
                         : HDSymbolImage(_role, 13, NSFontWeightMedium, self.title);
 }
 - (void)drawRect:(NSRect)dirtyRect {
+  CGFloat height = NSHeight(self.bounds);
   if (_selected) {
-    [HDSelection() setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:7 yRadius:7] fill];
-    [HDSpikeViolet(self.effectiveAppearance) setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, round(NSHeight(self.bounds) / 2) - 8, 3, 16) xRadius:1.5 yRadius:1.5] fill];
+    [HDRaise() setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:8 yRadius:8] fill];
+    [HDAccentText() setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, round(height / 2) - 8, 3, 16) xRadius:1.5 yRadius:1.5] fill];
   }
-  [super drawRect:dirtyRect];
+  NSImage *source = self.image;
+  if (source) {
+    NSColor *tint = HDResolved(_selected ? HDAccentText() : HDMuted(), self.effectiveAppearance);
+    NSSize size = source.size;
+    NSImage *icon = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+      [source drawInRect:rect];
+      [tint setFill];
+      NSRectFillUsingOperation(rect, NSCompositingOperationSourceIn);
+      return YES;
+    }];
+    [icon drawInRect:NSMakeRect(14 + round((16 - size.width) / 2), round((height - size.height) / 2), size.width, size.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+  }
+  NSDictionary *attributes = @{NSFontAttributeName:self.font, NSForegroundColorAttributeName:_selected ? HDText() : HDMuted()};
+  NSSize text = [self.title sizeWithAttributes:attributes];
+  [self.title drawAtPoint:NSMakePoint(40, round((height - text.height) / 2)) withAttributes:attributes];
+  if (self.window.firstResponder == self && NSApp.isActive) {
+    [HDAccentText() setStroke];
+    NSBezierPath *focus = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 1, 1) xRadius:8 yRadius:8];
+    focus.lineWidth = 2; [focus stroke];
+  }
 }
+- (BOOL)becomeFirstResponder { self.needsDisplay = YES; return [super becomeFirstResponder]; }
+- (BOOL)resignFirstResponder { self.needsDisplay = YES; return [super resignFirstResponder]; }
 - (void)viewDidChangeEffectiveAppearance {
   [super viewDidChangeEffectiveAppearance];
   [self setSelectedAppearance:_selected];
@@ -320,7 +374,8 @@ static NSButton *HDButton(NSString *title, id target, SEL action, BOOL primary) 
 // MARK: - Studio views
 
 static void HDStyleSegmented(NSSegmentedControl *control) {
-  control.selectedSegmentBezelColor = HDAccent();
+  control.selectedSegmentBezelColor = HDControlTint();
+  control.font = HDSans(13, NSFontWeightMedium);
 }
 
 // Draws a capsule with centered text and returns its width.
@@ -361,7 +416,7 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
     self.accessibilityRole = NSAccessibilityImageRole;
     self.accessibilityLabel = @"Live chat pulse";
     self.accessibilityValue = @"Waiting for chat activity";
-    [self.heightAnchor constraintEqualToConstant:88].active = YES;
+    [self.heightAnchor constraintEqualToConstant:104].active = YES;
   }
   return self;
 }
@@ -399,7 +454,6 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
 }
 - (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 - (void)drawRect:(NSRect)dirtyRect {
-  NSAppearance *appearance = self.effectiveAppearance;
   NSRect bounds = self.bounds;
   [HDInk() setFill];
   [[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:8 yRadius:8] fill];
@@ -407,8 +461,8 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
   NSBezierPath *frame = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(bounds, 0.5, 0.5) xRadius:8 yRadius:8];
   frame.lineWidth = 1; [frame stroke];
 
-  NSFont *caption = [NSFont systemFontOfSize:10.5 weight:NSFontWeightSemibold];
-  NSFont *numbers = [NSFont monospacedDigitSystemFontOfSize:10.5 weight:NSFontWeightRegular];
+  NSFont *caption = HDMonoWeight(10, NSFontWeightSemibold);
+  NSFont *numbers = HDMono(10.5);
   CGFloat headerY = NSMaxY(bounds) - 19;
   NSString *title = @"CHAT PULSE";
   NSDictionary *titleAttributes = @{NSFontAttributeName:caption, NSForegroundColorAttributeName:HDMuted(), NSKernAttributeName:@0.6};
@@ -429,11 +483,11 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
 
   // Compact trigger pills: what chat did when the clip fired.
   if (_trigger && _triggerAt && [[NSDate date] timeIntervalSinceDate:_triggerAt] < kHDPulseTriggerLife) {
-    NSFont *pillFont = [NSFont systemFontOfSize:10 weight:NSFontWeightSemibold];
+    NSFont *pillFont = HDSans(10, NSFontWeightSemibold);
     CGFloat x = titleRight + 12;
     CGFloat y = headerY - 2;
     NSString *chatters = [NSString stringWithFormat:@"Clip · %ld chatters", (long)[_trigger[@"participants"] integerValue]];
-    CGFloat w = HDDrawPill(chatters, NSMakePoint(x, y), pillFont, HDSelection(), HDAccentText(), HDLive());
+    CGFloat w = HDDrawPill(chatters, NSMakePoint(x, y), pillFont, HDRaise(), HDAccentText(), HDLive());
     x += w + 5;
     NSUInteger shown = 0;
     for (NSDictionary *emote in _trigger[@"emotes"]) {
@@ -441,7 +495,7 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
       NSString *text = [NSString stringWithFormat:@"%@ ×%ld", emote[@"name"] ?: @"emote", (long)[emote[@"count"] integerValue]];
       CGFloat estimate = [text sizeWithAttributes:@{NSFontAttributeName:pillFont}].width + 18;
       if (x + estimate > rightEdge - 10) break;
-      w = HDDrawPill(text, NSMakePoint(x, y), pillFont, HDSelection(), HDAccentText(), nil);
+      w = HDDrawPill(text, NSMakePoint(x, y), pillFont, HDRaise(), HDAccentText(), nil);
       x += w + 5; shown++;
     }
   }
@@ -455,7 +509,7 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
     [base moveToPoint:NSMakePoint(NSMinX(plot), NSMinY(plot) + 1)]; [base lineToPoint:NSMakePoint(NSMaxX(plot), NSMinY(plot) + 1)];
     CGFloat dash[2] = {3, 3}; [base setLineDash:dash count:2 phase:0]; base.lineWidth = 1; [base stroke];
     NSString *empty = @"Waiting for chat activity…";
-    NSDictionary *attributes = @{NSFontAttributeName:[NSFont systemFontOfSize:11], NSForegroundColorAttributeName:HDMuted()};
+    NSDictionary *attributes = @{NSFontAttributeName:HDSans(11, NSFontWeightRegular), NSForegroundColorAttributeName:HDMuted()};
     NSSize size = [empty sizeWithAttributes:attributes];
     [empty drawAtPoint:NSMakePoint(NSMidX(plot) - size.width / 2, NSMidY(plot) - size.height / 2 + 2) withAttributes:attributes];
     [NSGraphicsContext restoreGraphicsState];
@@ -466,8 +520,6 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
   double yMax = MAX(peak, threshold * 1.25);
   CGFloat slot = NSWidth(plot) / kHDPulseMaxBars;
   CGFloat barWidth = MAX(2, slot - 1.5);
-  NSColor *quiet = [(HDDark(appearance) ? HDHex(@"#CCB5FF") : HDAccent()) colorWithAlphaComponent:0.34];
-  NSColor *spike = HDSpikeViolet(appearance);
   NSUInteger count = _samples.count;
   for (NSUInteger i = 0; i < count; i++) {
     NSDictionary *sample = _samples[i];
@@ -476,8 +528,13 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
     CGFloat height = participants > 0 ? MAX(2, participants / yMax * NSHeight(plot)) : 1;
     CGFloat x = NSMaxX(plot) - (count - i) * slot + (slot - barWidth) / 2;
     BOOL fired = [sample[@"trigger"] boolValue];
-    [(fired ? HDLive() : (sampleThreshold > 0 && participants >= sampleThreshold ? spike : quiet)) setFill];
+    [(fired || (sampleThreshold > 0 && participants >= sampleThreshold) ? HDAccentText() : HDBar()) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, NSMinY(plot), barWidth, height) xRadius:1.5 yRadius:1.5] fill];
+    if (fired) {
+      // The sample that made a clip carries a dot, so it reads without relying on colour alone.
+      [HDText() setFill];
+      [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x + barWidth / 2 - 2, NSMinY(plot) + height + 2, 4, 4)] fill];
+    }
   }
   if (median > 0) {
     CGFloat y = NSMinY(plot) + median / yMax * NSHeight(plot);
@@ -488,11 +545,11 @@ static const NSTimeInterval kHDPulseTriggerLife = 25;
   }
   if (threshold > 0) {
     CGFloat y = round(NSMinY(plot) + threshold / yMax * NSHeight(plot)) + 0.5;
-    [HDAccentText() setStroke];
+    [HDData() setStroke];
     NSBezierPath *line = [NSBezierPath bezierPath];
     [line moveToPoint:NSMakePoint(NSMinX(plot), y)]; [line lineToPoint:NSMakePoint(NSMaxX(plot), y)];
-    CGFloat dash[2] = {5, 3}; [line setLineDash:dash count:2 phase:0];
-    line.lineWidth = 1.25; [line stroke];
+    CGFloat dash[2] = {5, 4}; [line setLineDash:dash count:2 phase:0];
+    line.lineWidth = 1.5; [line stroke];
   }
   [NSGraphicsContext restoreGraphicsState];
 }
@@ -504,9 +561,8 @@ static const CGFloat kHDFacecamRects[4][4] = { // x, y(from top), w, h — mirro
 static NSArray<NSString *> *HDCornerNames(void) { return @[@"top-left", @"top-right", @"bottom-left", @"bottom-right"]; }
 
 static void HDDrawFakeStream(NSRect rect, NSAppearance *appearance) {
-  NSGradient *gradient = [[NSGradient alloc] initWithStartingColor:HDDark(appearance) ? HDHex(@"#2C2540") : HDHex(@"#5A4A86")
-                                                       endingColor:HDDark(appearance) ? HDHex(@"#1A1626") : HDHex(@"#33284F")];
-  [gradient drawInRect:rect angle:-35];
+  [(HDDark(appearance) ? HDHex(@"#2A2140") : HDHex(@"#4A3B74")) setFill];
+  NSRectFill(rect);
   [[NSColor colorWithWhite:1 alpha:0.06] setStroke];
   NSBezierPath *grid = [NSBezierPath bezierPath];
   for (NSInteger i = 1; i < 4; i++) {
@@ -567,7 +623,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSAppearance *appearance = self.effectiveAppearance;
   NSRect bounds = self.bounds;
   BOOL split = [self.layout isEqualToString:@"split"];
-  NSFont *label = [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium];
+  NSFont *label = HDSans(10.5, NSFontWeightMedium);
   NSDictionary *labelAttributes = @{NSFontAttributeName:label, NSForegroundColorAttributeName:HDMuted()};
 
   CGFloat labelBand = 22;
@@ -595,9 +651,9 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
                                kHDFacecamRects[i][2] * srcW, kHDFacecamRects[i][3] * srcH);
       NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:4 yRadius:4];
       if (i == selected) {
-        [[HDHex(@"#CCB5FF") colorWithAlphaComponent:0.28] setFill]; [path fill];
-        HDDrawPerson(rect, [HDHex(@"#EEE6FA") colorWithAlphaComponent:0.9]);
-        [HDHex(@"#CCB5FF") setStroke]; path.lineWidth = 2; [path stroke];
+        [[HDHex(@"#BF94FF") colorWithAlphaComponent:0.28] setFill]; [path fill];
+        HDDrawPerson(rect, [HDHex(@"#EBE0FA") colorWithAlphaComponent:0.9]);
+        [HDHex(@"#BF94FF") setStroke]; path.lineWidth = 2; [path stroke];
       } else {
         [[NSColor colorWithWhite:1 alpha:0.35] setStroke];
         CGFloat dash[2] = {2, 2}; [path setLineDash:dash count:2 phase:0]; path.lineWidth = 1; [path stroke];
@@ -624,19 +680,17 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
     NSRect camRect = NSMakeRect(NSMinX(outRect), NSMaxY(outRect) - camH, outW, camH);
     NSRect gameRect = NSMakeRect(NSMinX(outRect), NSMinY(outRect), outW, outH - camH);
     HDDrawFakeStream(gameRect, appearance);
-    NSGradient *camGradient = [[NSGradient alloc] initWithStartingColor:HDHex(@"#7042C1") endingColor:HDHex(@"#4B2C8A")];
-    [camGradient drawInRect:camRect angle:-60];
-    HDDrawPerson(camRect, [HDHex(@"#EEE6FA") colorWithAlphaComponent:0.92]);
+    [HDHex(@"#5F24B5") setFill];
+    NSRectFill(camRect);
+    HDDrawPerson(camRect, [HDHex(@"#EBE0FA") colorWithAlphaComponent:0.92]);
     [[NSColor colorWithWhite:1 alpha:0.5] setFill];
     NSRectFill(NSMakeRect(NSMinX(outRect), NSMinY(camRect) - 0.5, outW, 1));
-    NSDictionary *tag = @{NSFontAttributeName:[NSFont systemFontOfSize:9.5 weight:NSFontWeightSemibold], NSForegroundColorAttributeName:NSColor.whiteColor};
+    NSDictionary *tag = @{NSFontAttributeName:HDSans(9.5, NSFontWeightSemibold), NSForegroundColorAttributeName:NSColor.whiteColor};
     [[NSString stringWithFormat:@"Facecam %.0f%%", self.camHeightRatio * 100] drawAtPoint:NSMakePoint(NSMinX(outRect) + 7, NSMaxY(outRect) - 16) withAttributes:tag];
     [@"Gameplay" drawAtPoint:NSMakePoint(NSMinX(outRect) + 7, NSMinY(outRect) + 6) withAttributes:tag];
   } else {
-    NSGradient *backdrop = [[NSGradient alloc] initWithStartingColor:HDDark(appearance) ? HDHex(@"#3A2F58") : HDHex(@"#7A68AD")
-                                                         endingColor:HDDark(appearance) ? HDHex(@"#211A33") : HDHex(@"#4A3B74")];
-    [backdrop drawInRect:outRect angle:90];
-    [[NSColor colorWithWhite:0 alpha:0.28] setFill]; NSRectFill(outRect);
+    [(HDDark(appearance) ? HDHex(@"#211B2D") : HDHex(@"#B7A5D0")) setFill];
+    NSRectFill(outRect);
     CGFloat stripH = round(outW * 9.0 / 16.0);
     NSRect strip = NSMakeRect(NSMinX(outRect), NSMidY(outRect) - stripH / 2, outW, stripH);
     HDDrawFakeStream(strip, appearance);
@@ -675,7 +729,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 - (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 - (void)drawRect:(NSRect)dirtyRect {
   NSRect bounds = self.bounds;
-  NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:7 yRadius:7];
+  NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:8 yRadius:8];
   [NSGraphicsContext saveGraphicsState];
   [clip addClip];
   if (self.image && self.image.size.width > 0 && self.image.size.height > 0) {
@@ -685,54 +739,36 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
     NSRect source = NSMakeRect((s.width - crop.width) / 2, (s.height - crop.height) / 2, crop.width, crop.height);
     [self.image drawInRect:bounds fromRect:source operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
   } else {
-    NSGradient *gradient = [[NSGradient alloc] initWithStartingColor:HDDark(self.effectiveAppearance) ? HDHex(@"#2C2540") : HDHex(@"#E4DAF6")
-                                                         endingColor:HDDark(self.effectiveAppearance) ? HDHex(@"#1A1626") : HDHex(@"#CDBFEA")];
-    [gradient drawInRect:bounds angle:-70];
+    [HDRaise() setFill];
+    NSRectFill(bounds);
     NSString *text = self.placeholder ?: @"No preview";
-    NSDictionary *attributes = @{NSFontAttributeName:[NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium], NSForegroundColorAttributeName:HDMuted()};
+    NSDictionary *attributes = @{NSFontAttributeName:HDSans(10.5, NSFontWeightMedium), NSForegroundColorAttributeName:HDMuted()};
     NSSize size = [text sizeWithAttributes:attributes];
     [text drawAtPoint:NSMakePoint(NSMidX(bounds) - size.width / 2, NSMidY(bounds) - size.height / 2) withAttributes:attributes];
   }
   if (self.emoteText.length) {
-    NSGradient *scrim = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithWhite:0 alpha:0.62] endingColor:[NSColor colorWithWhite:0 alpha:0]];
-    [scrim drawInRect:NSMakeRect(0, 0, NSWidth(bounds), 46) angle:90];
+    [[NSColor colorWithWhite:0 alpha:0.66] setFill];
+    NSRectFillUsingOperation(NSMakeRect(0, 0, NSWidth(bounds), 26), NSCompositingOperationSourceOver);
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
     paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
-    [self.emoteText drawInRect:NSMakeRect(8, 6, NSWidth(bounds) - 16, 14) withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:10.5 weight:NSFontWeightSemibold], NSForegroundColorAttributeName:NSColor.whiteColor, NSParagraphStyleAttributeName:paragraph}];
+    [self.emoteText drawInRect:NSMakeRect(8, 6, NSWidth(bounds) - 16, 14) withAttributes:@{NSFontAttributeName:HDSans(10.5, NSFontWeightSemibold), NSForegroundColorAttributeName:NSColor.whiteColor, NSParagraphStyleAttributeName:paragraph}];
   }
   [NSGraphicsContext restoreGraphicsState];
-  NSFont *badge = [NSFont systemFontOfSize:10 weight:NSFontWeightSemibold];
+  NSFont *badge = HDSans(10, NSFontWeightSemibold);
   NSColor *glass = [NSColor colorWithWhite:0 alpha:0.62];
   CGFloat y = NSMaxY(bounds) - 22;
-  if (self.peakText.length) HDDrawPill(self.peakText, NSMakePoint(6, y), badge, glass, NSColor.whiteColor, HDSpikeViolet([NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]));
+  // Badges sit on dark glass in both appearances, so their dots use the dark values.
+  NSAppearance *darkGlass = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  if (self.peakText.length) HDDrawPill(self.peakText, NSMakePoint(6, y), HDMonoWeight(9.5, NSFontWeightMedium), glass, NSColor.whiteColor, HDResolved(HDData(), darkGlass));
   if (self.statusText.length) {
     NSSize size = [self.statusText sizeWithAttributes:@{NSFontAttributeName:badge}];
     CGFloat width = ceil(size.width) + 14 + 11;
-    HDDrawPill(self.statusText, NSMakePoint(NSMaxX(bounds) - 6 - width, y - (self.peakText.length ? 24 : 0)), badge, glass, NSColor.whiteColor, self.statusColor ?: HDGood());
+    HDDrawPill(self.statusText, NSMakePoint(NSMaxX(bounds) - 6 - width, y - (self.peakText.length ? 24 : 0)), badge, glass, NSColor.whiteColor, HDResolved(self.statusColor ?: HDGood(), darkGlass));
   }
   [HDHairline() setStroke];
-  NSBezierPath *border = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(bounds, 0.5, 0.5) xRadius:7 yRadius:7];
+  NSBezierPath *border = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(bounds, 0.5, 0.5) xRadius:8 yRadius:8];
   border.lineWidth = 1; [border stroke];
 }
-@end
-
-@interface HDSidebarTintView : NSView
-@end
-@implementation HDSidebarTintView
-- (CALayer *)makeBackingLayer { return [CAGradientLayer layer]; }
-- (BOOL)wantsUpdateLayer { return YES; }
-- (void)updateLayer {
-  CAGradientLayer *layer = (CAGradientLayer *)self.layer;
-  [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
-    BOOL dark = HDDark(self.effectiveAppearance);
-    NSColor *top = [HDAccent() colorWithAlphaComponent:dark ? 0.22 : 0.10];
-    layer.colors = @[(id)top.CGColor, (id)[HDAccent() colorWithAlphaComponent:0].CGColor];
-  }];
-  layer.startPoint = CGPointMake(0.5, 1);
-  layer.endPoint = CGPointMake(0.5, 0.5);
-}
-- (NSView *)hitTest:(NSPoint)point { return nil; }
-- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 @end
 
 @interface HDUI ()
@@ -799,6 +835,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 @property(strong) NSStackView *vodTopRow;
 @property(strong) NSButton *vodOptionsDisclosure;
 @property BOOL liveRunning;
+@property BOOL licenseEnded;
 @property(strong) HDChatPulseView *chatPulse;
 @property(copy) NSString *summaryBase;
 @property(copy) NSString *planNoteText;
@@ -865,30 +902,18 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   }
   self.window = window;
 
-  // The root stays unpainted so the sidebar's behind-window vibrancy can show through.
+  window.backgroundColor = HDInk();
   NSView *contentRoot = window.contentView;
   NSView *root = [[NSView alloc] initWithFrame:contentRoot.bounds];
   root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [contentRoot addSubview:root];
 
-  NSVisualEffectView *sidebar = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-  sidebar.material = NSVisualEffectMaterialSidebar;
-  sidebar.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-  sidebar.state = NSVisualEffectStateActive;
+  HDSidebarView *sidebar = [[HDSidebarView alloc] initWithFrame:NSZeroRect];
+  sidebar.wantsLayer = YES;
   sidebar.translatesAutoresizingMaskIntoConstraints = NO;
   sidebar.accessibilityLabel = @"Sidebar";
   [root addSubview:sidebar];
   self.sidebar = sidebar;
-  HDSidebarTintView *tint = [[HDSidebarTintView alloc] initWithFrame:NSZeroRect];
-  tint.wantsLayer = YES;
-  tint.translatesAutoresizingMaskIntoConstraints = NO;
-  [sidebar addSubview:tint];
-  [NSLayoutConstraint activateConstraints:@[
-    [tint.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor],
-    [tint.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor],
-    [tint.topAnchor constraintEqualToAnchor:sidebar.topAnchor],
-    [tint.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor]
-  ]];
 
   NSView *content = [[HDCanvasView alloc] initWithFrame:NSZeroRect];
   content.translatesAutoresizingMaskIntoConstraints = NO;
@@ -948,7 +973,9 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [icon.widthAnchor constraintEqualToConstant:28].active = YES;
   [icon.heightAnchor constraintEqualToConstant:28].active = YES;
   [brand addArrangedSubview:icon];
-  [brand addArrangedSubview:HDLabel(@"ClipSpike", 13, NSFontWeightSemibold, NSColor.labelColor)];
+  NSMutableAttributedString *name = [[NSMutableAttributedString alloc] initWithString:@"ClipSpike" attributes:@{NSFontAttributeName:HDDisplay(14), NSForegroundColorAttributeName:HDText()}];
+  [name addAttribute:NSForegroundColorAttributeName value:HDAccentText() range:NSMakeRange(4, 5)];
+  [brand addArrangedSubview:[NSTextField labelWithAttributedString:name]];
   [stack addArrangedSubview:brand]; [stack setCustomSpacing:24 afterView:brand];
   NSArray *items = @[
     @[@"Capture", @(HDSymbolRoleCapture), @(HDPageCapture)],
@@ -970,14 +997,19 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSStackView *status = [NSStackView new]; status.spacing = 7;
   status.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   status.alignment = NSLayoutAttributeCenterY;
-  self.sidebarStatusIcon = HDSymbolImageView(HDSymbolRoleStatusReady, 11, NSColor.secondaryLabelColor, @"Capture status");
-  self.sidebarStatusText = HDLabel(@"Idle", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.sidebarStatusIcon = HDSymbolImageView(HDSymbolRoleStatusReady, 11, HDMuted(), @"Capture status");
+  self.sidebarStatusText = HDLabel(@"Idle", 11, NSFontWeightRegular, HDMuted());
   [status addArrangedSubview:self.sidebarStatusIcon]; [status addArrangedSubview:self.sidebarStatusText];
+  status.edgeInsets = NSEdgeInsetsMake(0, 14, 0, 0);
   [stack addArrangedSubview:status];
-  self.sidebarAccountText = HDLabel(@"", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.sidebarAccountText = HDLabel(@"", 11, NSFontWeightRegular, HDMuted());
+  self.sidebarAccountText.font = HDMono(10.5);
   self.sidebarAccountText.lineBreakMode = NSLineBreakByTruncatingTail;
-  [stack addArrangedSubview:self.sidebarAccountText];
-  [stack setCustomSpacing:12 afterView:self.sidebarAccountText];
+  NSStackView *account = [NSStackView new];
+  account.edgeInsets = NSEdgeInsetsMake(0, 14, 0, 0); // Lines up with the row icons.
+  [account addArrangedSubview:self.sidebarAccountText];
+  [stack addArrangedSubview:account];
+  [stack setCustomSpacing:12 afterView:account];
   HDNavButton *settings = [[HDNavButton alloc] initWithTitle:@"Settings" role:HDSymbolRoleSettings target:self action:@selector(settingsClicked:)];
   settings.tag = HDPageSettings; [self.navButtons addObject:settings];
   [stack addArrangedSubview:settings]; [settings.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
@@ -1034,7 +1066,9 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSStackView *row = [[NSStackView alloc] init];
   row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   row.alignment = NSLayoutAttributeCenterY;
-  [row addArrangedSubview:HDLabel(title, 24, NSFontWeightSemibold, NSColor.labelColor)];
+  NSTextField *heading = HDLabel(title, 24, NSFontWeightSemibold, HDText());
+  heading.font = HDDisplay(24);
+  [row addArrangedSubview:heading];
   return row;
 }
 
@@ -1093,18 +1127,29 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSView *page; NSStackView *stack = [self formPage:&page compact:NO]; self.capturePage = page;
   [stack addArrangedSubview:[self titleRowWithRole:HDSymbolRoleCapture title:@"Capture"]];
 
+  [stack addArrangedSubview:HDLabel(@"Enter a live Twitch channel and start capture. Once video is recording, choose Save highlight now to save a test clip. Open Clips to play your vertical clip.", 13, NSFontWeightRegular, HDMuted())];
+
+  // Trial and purchase notice: a slim line, not a second card competing with the console.
   HDCardView *offer = [self card];
   self.offerCard = offer;
   offer.hidden = YES;
-  NSStackView *offerRow = [self insetStack:offer];
+  NSStackView *offerRow = [NSStackView new];
   offerRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   offerRow.alignment = NSLayoutAttributeCenterY;
   offerRow.spacing = 8;
-  self.offerLabel = HDLabel(@"", 13, NSFontWeightMedium, NSColor.labelColor);
+  offerRow.translatesAutoresizingMaskIntoConstraints = NO;
+  [offer addSubview:offerRow];
+  [NSLayoutConstraint activateConstraints:@[
+    [offerRow.leadingAnchor constraintEqualToAnchor:offer.leadingAnchor constant:14],
+    [offerRow.trailingAnchor constraintEqualToAnchor:offer.trailingAnchor constant:-6],
+    [offerRow.topAnchor constraintEqualToAnchor:offer.topAnchor constant:4],
+    [offerRow.bottomAnchor constraintEqualToAnchor:offer.bottomAnchor constant:-4]
+  ]];
+  self.offerLabel = HDLabel(@"", 12.5, NSFontWeightMedium, HDText());
   self.offerLabel.maximumNumberOfLines = 2;
   self.offerLabel.lineBreakMode = NSLineBreakByWordWrapping;
   [self.offerLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  self.offerBuyButton = HDButton(@"Buy a license", self.target, @selector(buyLicense:), YES);
+  self.offerBuyButton = HDButton(@"Buy a license", self.target, @selector(buyLicense:), NO);
   self.offerKeyButton = HDButton(@"Enter license key", self.target, @selector(showLicense:), NO);
   [offerRow addArrangedSubview:self.offerLabel];
   [offerRow addArrangedSubview:self.offerBuyButton];
@@ -1112,26 +1157,24 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [stack addArrangedSubview:offer];
   [offer.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
 
-  [stack addArrangedSubview:HDLabel(@"Enter a live Twitch channel and start capture. Once video is recording, choose Save highlight now to save a test clip. Open Clips to play your vertical clip.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-
   NSStackView *channelBox = [NSStackView new];
   channelBox.orientation = NSUserInterfaceLayoutOrientationVertical;
   channelBox.alignment = NSLayoutAttributeLeading;
   channelBox.spacing = 8;
-  [channelBox addArrangedSubview:HDLabel(@"Live channel", 11, NSFontWeightSemibold, NSColor.secondaryLabelColor)];
+  [channelBox addArrangedSubview:HDLabel(@"Live channel", 11, NSFontWeightSemibold, HDMuted())];
   NSStackView *input = [NSStackView new];
   input.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   input.alignment = NSLayoutAttributeCenterY;
   input.spacing = 8;
-  self.channelField = [NSTextField textFieldWithString:[[NSUserDefaults standardUserDefaults] stringForKey:@"channel"] ?: @""];
+  self.channelField = [HDTextField textFieldWithString:[[NSUserDefaults standardUserDefaults] stringForKey:@"channel"] ?: @""];
   self.channelField.placeholderString = @"Twitch username or channel URL";
-  self.channelField.font = [NSFont systemFontOfSize:14];
+  self.channelField.font = HDSans(14, NSFontWeightRegular);
   self.channelField.bezelStyle = NSTextFieldRoundedBezel;
+  self.channelField.controlSize = NSControlSizeLarge;
   self.channelField.accessibilityLabel = @"Live channel username or URL";
   self.channelField.target = self;
   self.channelField.action = @selector(channelChanged:);
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(channelChanged:) name:NSControlTextDidChangeNotification object:self.channelField];
-  [self.channelField.heightAnchor constraintEqualToConstant:36].active = YES;
   self.toggleButton = HDButtonWithSymbol(@"Start capture", self.target, @selector(toggleCapture:), YES, HDSymbolRoleRecord);
   [self.toggleButton.widthAnchor constraintEqualToConstant:144].active = YES;
   [input addArrangedSubview:self.channelField];
@@ -1144,30 +1187,37 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.captureModeControl.controlSize = NSControlSizeRegular;
   HDStyleSegmented(self.captureModeControl);
   self.captureModeControl.accessibilityLabel = @"Capture source";
-  self.captureModeControl.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+  self.captureModeControl.font = HDSans(13, NSFontWeightMedium);
   self.captureModeControl.selectedSegment = [[NSUserDefaults standardUserDefaults] integerForKey:@"captureMode"] == 1 ? 1 : 0;
   [stack addArrangedSubview:self.captureModeControl];
 
+  // The console holds the source form, the session state, the meter and its actions.
+  HDCardView *sessionCard = [self card];
+  [stack addArrangedSubview:sessionCard];
+  [sessionCard.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+  NSStackView *sessionContent = [self insetStack:sessionCard];
+  sessionContent.spacing = 12;
+
   self.liveBox = channelBox;
-  [stack addArrangedSubview:channelBox];
-  [channelBox.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+  [sessionContent addArrangedSubview:channelBox];
+  [channelBox.widthAnchor constraintEqualToAnchor:sessionContent.widthAnchor].active = YES;
 
   // VOD mode: one link, one button; everything else sits behind Options.
   NSStackView *vodBox = [NSStackView new];
   vodBox.orientation = NSUserInterfaceLayoutOrientationVertical;
   vodBox.alignment = NSLayoutAttributeLeading;
   vodBox.spacing = 7;
-  [vodBox addArrangedSubview:HDLabel(@"Twitch VOD", 11, NSFontWeightSemibold, NSColor.secondaryLabelColor)];
+  [vodBox addArrangedSubview:HDLabel(@"Twitch VOD", 11, NSFontWeightSemibold, HDMuted())];
   NSStackView *vodInput = [NSStackView new];
   vodInput.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   vodInput.alignment = NSLayoutAttributeCenterY;
   vodInput.spacing = 10;
-  self.vodField = [NSTextField textFieldWithString:@""];
+  self.vodField = [HDTextField textFieldWithString:@""];
   self.vodField.placeholderString = @"Paste a Twitch VOD link";
-  self.vodField.font = [NSFont systemFontOfSize:14];
+  self.vodField.font = HDSans(14, NSFontWeightRegular);
   self.vodField.bezelStyle = NSTextFieldRoundedBezel;
+  self.vodField.controlSize = NSControlSizeLarge;
   self.vodField.accessibilityLabel = @"Twitch VOD URL";
-  [self.vodField.heightAnchor constraintEqualToConstant:36].active = YES;
   self.vodButton = HDButtonWithSymbol(@"Find Highlights", self.target, @selector(findHighlights:), YES, HDSymbolRoleRecord);
   [self.vodButton.widthAnchor constraintEqualToConstant:152].active = YES;
   [vodInput addArrangedSubview:self.vodField];
@@ -1185,7 +1235,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.vodOptionsDisclosure.state = NSControlStateValueOff;
   NSButton *optionsTitle = [NSButton buttonWithTitle:@"Options" target:self action:@selector(vodOptionsTitleClicked:)];
   optionsTitle.bordered = NO;
-  optionsTitle.font = [NSFont systemFontOfSize:12];
+  optionsTitle.font = HDSans(12.5, NSFontWeightMedium);
   [disclosureRow addArrangedSubview:self.vodOptionsDisclosure];
   [disclosureRow addArrangedSubview:optionsTitle];
   [vodBox addArrangedSubview:disclosureRow];
@@ -1197,10 +1247,10 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSStackView *topRow = [NSStackView new];
   topRow.alignment = NSLayoutAttributeCenterY;
   topRow.spacing = 6;
-  NSTextField *topLabel = HDLabel(@"Top moments", 12, NSFontWeightRegular, NSColor.labelColor);
+  NSTextField *topLabel = HDLabel(@"Top moments", 12, NSFontWeightRegular, HDText());
   [topLabel.widthAnchor constraintEqualToConstant:90].active = YES;
-  self.vodTopValue = [NSTextField textFieldWithString:@"15"];
-  self.vodTopValue.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
+  self.vodTopValue = [HDTextField textFieldWithString:@"15"];
+  self.vodTopValue.font = HDMonoWeight(12, NSFontWeightRegular);
   self.vodTopValue.alignment = NSTextAlignmentRight;
   self.vodTopValue.target = self;
   self.vodTopValue.action = @selector(vodTopTyped:);
@@ -1221,18 +1271,18 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSStackView *rangeRow = [NSStackView new];
   rangeRow.alignment = NSLayoutAttributeCenterY;
   rangeRow.spacing = 6;
-  NSTextField *startLabel = HDLabel(@"Start", 12, NSFontWeightRegular, NSColor.labelColor);
+  NSTextField *startLabel = HDLabel(@"Start", 12, NSFontWeightRegular, HDText());
   [startLabel.widthAnchor constraintEqualToConstant:90].active = YES;
-  self.vodStartField = [NSTextField textFieldWithString:@""];
+  self.vodStartField = [HDTextField textFieldWithString:@""];
   self.vodStartField.placeholderString = @"h:mm:ss";
   self.vodStartField.accessibilityLabel = @"Start time";
-  self.vodStartField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
+  self.vodStartField.font = HDMonoWeight(12, NSFontWeightRegular);
   [self.vodStartField.widthAnchor constraintEqualToConstant:84].active = YES;
-  NSTextField *endLabel = HDLabel(@"End", 12, NSFontWeightRegular, NSColor.labelColor);
-  self.vodEndField = [NSTextField textFieldWithString:@""];
+  NSTextField *endLabel = HDLabel(@"End", 12, NSFontWeightRegular, HDText());
+  self.vodEndField = [HDTextField textFieldWithString:@""];
   self.vodEndField.placeholderString = @"h:mm:ss";
   self.vodEndField.accessibilityLabel = @"End time";
-  self.vodEndField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
+  self.vodEndField.font = HDMonoWeight(12, NSFontWeightRegular);
   [self.vodEndField.widthAnchor constraintEqualToConstant:84].active = YES;
   [rangeRow addArrangedSubview:startLabel];
   [rangeRow addArrangedSubview:self.vodStartField];
@@ -1240,13 +1290,13 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [rangeRow addArrangedSubview:self.vodEndField];
   [self.vodOptionsBox addArrangedSubview:rangeRow];
   [self.vodOptionsBox addArrangedSubview:HDCaption(@"Leave Start and End empty to scan the whole VOD.")];
-  self.vodExactRangeCheckbox = [NSButton checkboxWithTitle:@"Export this exact range" target:self action:@selector(vodRangeChanged:)];
+  self.vodExactRangeCheckbox = HDCheckbox(@"Export this exact range", self, @selector(vodRangeChanged:));
   [self.vodOptionsBox addArrangedSubview:self.vodExactRangeCheckbox];
-  self.vodAIRankCheckbox = [NSButton checkboxWithTitle:@"Suggest one extra clip with local AI" target:self action:@selector(vodOverlayChanged:)];
+  self.vodAIRankCheckbox = HDCheckbox(@"Suggest one extra clip with local AI", self, @selector(vodOverlayChanged:));
   self.vodAIRankCheckbox.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"vodAIRank"] ? NSControlStateValueOn : NSControlStateValueOff;
   self.vodAIRankCheckbox.toolTip = @"Uses chat and available transcripts. Requires Ollama with qwen3:4b.";
   [self.vodOptionsBox addArrangedSubview:self.vodAIRankCheckbox];
-  self.vodVisionCheckbox = [NSButton checkboxWithTitle:@"Suggest an extra clip with vision (Beta)" target:self action:@selector(vodOverlayChanged:)];
+  self.vodVisionCheckbox = HDCheckbox(@"Suggest an extra clip with vision (Beta)", self, @selector(vodOverlayChanged:));
   self.vodVisionCheckbox.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"vodVisionBeta"] ? NSControlStateValueOn : NSControlStateValueOff;
   self.vodVisionCheckbox.toolTip = @"Keeps the top three picks and uses three frames, chat, and a local transcript for one extra suggestion. Requires Ollama with qwen3.5:9b.";
   [self.vodOptionsBox addArrangedSubview:self.vodVisionCheckbox];
@@ -1255,27 +1305,28 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSStackView *muteRow = [NSStackView new];
   muteRow.alignment = NSLayoutAttributeCenterY;
   muteRow.spacing = 8;
-  [muteRow addArrangedSubview:HDLabel(@"Mute spoken words", 12, NSFontWeightRegular, NSColor.labelColor)];
+  [muteRow addArrangedSubview:HDLabel(@"Mute spoken words", 12, NSFontWeightRegular, HDText())];
   self.vodMuteControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Off", @"Automatic", @"Select Words"]
                                                        trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
   self.vodMuteControl.selectedSegment = 0;
+  HDStyleSegmented(self.vodMuteControl);
   self.vodMuteControl.accessibilityLabel = @"Mute spoken words";
   [self.vodMuteControl setToolTip:@"Mute recognized English profanity" forSegment:1];
   [self.vodMuteControl setToolTip:@"Choose individual words from the transcript" forSegment:2];
   [muteRow addArrangedSubview:self.vodMuteControl];
   [self.vodOptionsBox addArrangedSubview:muteRow];
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-  self.vodCaptionsCheckbox = [NSButton checkboxWithTitle:@"Burn in captions" target:self action:@selector(vodOverlayChanged:)];
+  self.vodCaptionsCheckbox = HDCheckbox(@"Burn in captions", self, @selector(vodOverlayChanged:));
   self.vodCaptionsCheckbox.state = [defaults boolForKey:@"vodCaptions"] ? NSControlStateValueOn : NSControlStateValueOff;
   [self.vodOptionsBox addArrangedSubview:self.vodCaptionsCheckbox];
   NSStackView *hookRow = [NSStackView new];
   hookRow.alignment = NSLayoutAttributeCenterY;
   hookRow.spacing = 8;
-  self.vodHookCheckbox = [NSButton checkboxWithTitle:@"Add hook line" target:self action:@selector(vodOverlayChanged:)];
+  self.vodHookCheckbox = HDCheckbox(@"Add hook line", self, @selector(vodOverlayChanged:));
   self.vodHookCheckbox.state = [defaults boolForKey:@"vodHook"] ? NSControlStateValueOn : NSControlStateValueOff;
-  self.vodHookTextField = [NSTextField textFieldWithString:@""];
+  self.vodHookTextField = [HDTextField textFieldWithString:@""];
   self.vodHookTextField.placeholderString = @"Auto from chat";
-  self.vodHookTextField.font = [NSFont systemFontOfSize:12];
+  self.vodHookTextField.font = HDSans(12, NSFontWeightRegular);
   [self.vodHookTextField.widthAnchor constraintEqualToConstant:240].active = YES;
   [hookRow addArrangedSubview:self.vodHookCheckbox];
   [hookRow addArrangedSubview:self.vodHookTextField];
@@ -1283,20 +1334,21 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.vodHookTextField.hidden = self.vodHookCheckbox.state != NSControlStateValueOn;
   self.vodOptionsBox.hidden = YES;
   [vodBox addArrangedSubview:self.vodOptionsBox];
-  self.vodAISuggestionButton = [NSButton buttonWithTitle:@"Review AI suggestion on Twitch" target:nil action:nil];
+  self.vodAISuggestionButton = HDButton(@"Review AI suggestion on Twitch", nil, nil, NO);
   self.vodAISuggestionButton.hidden = YES;
   [vodBox addArrangedSubview:self.vodAISuggestionButton];
 
   self.vodBox = vodBox;
-  [stack addArrangedSubview:vodBox];
-  [vodBox.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+  [sessionContent addArrangedSubview:vodBox];
+  [vodBox.widthAnchor constraintEqualToAnchor:sessionContent.widthAnchor].active = YES;
   [self syncCaptureMode];
 
-  HDCardView *sessionCard = [self card];
-  [stack addArrangedSubview:sessionCard];
-  [sessionCard.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
-  NSStackView *sessionContent = [self insetStack:sessionCard];
-  sessionContent.spacing = 12;
+  HDRuleView *rule = [[HDRuleView alloc] initWithFrame:NSZeroRect];
+  rule.wantsLayer = YES;
+  rule.translatesAutoresizingMaskIntoConstraints = NO;
+  [sessionContent addArrangedSubview:rule];
+  [rule.widthAnchor constraintEqualToAnchor:sessionContent.widthAnchor].active = YES;
+  [rule.heightAnchor constraintEqualToConstant:1].active = YES;
 
   NSStackView *sessionRow = [NSStackView new];
   sessionRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
@@ -1306,18 +1358,18 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   sessionText.orientation = NSUserInterfaceLayoutOrientationVertical;
   sessionText.alignment = NSLayoutAttributeLeading;
   sessionText.spacing = 4;
-  self.captureHeroTitle = HDLabel(@"Ready to start", 16, NSFontWeightSemibold, NSColor.labelColor);
-  self.captureHeroSubtitle = HDLabel(@"Start capture and keep ClipSpike running while the stream is live.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.captureHeroTitle = HDLabel(@"Ready to start", 16, NSFontWeightSemibold, HDText());
+  self.captureHeroSubtitle = HDLabel(@"Start capture and keep ClipSpike running while the stream is live.", 12, NSFontWeightRegular, HDMuted());
   [sessionText addArrangedSubview:self.captureHeroTitle];
   [sessionText addArrangedSubview:self.captureHeroSubtitle];
   [self.captureHeroSubtitle.widthAnchor constraintEqualToAnchor:sessionText.widthAnchor].active = YES;
   self.statusLabel = [HDEventLabel labelWithString:@""];
-  self.statusLabel.font = [NSFont systemFontOfSize:11];
-  self.statusLabel.textColor = NSColor.secondaryLabelColor;
+  self.statusLabel.font = HDSans(11, NSFontWeightRegular);
+  self.statusLabel.textColor = HDMuted();
   [sessionText addArrangedSubview:self.statusLabel];
   self.telemetryLabel = [HDEventLabel labelWithString:@""];
   self.telemetryLabel.font = HDMono(11);
-  self.telemetryLabel.textColor = NSColor.secondaryLabelColor;
+  self.telemetryLabel.textColor = HDMuted();
   [sessionText addArrangedSubview:self.telemetryLabel];
   [sessionRow addArrangedSubview:sessionText];
   [sessionText.widthAnchor constraintEqualToAnchor:sessionRow.widthAnchor].active = YES;
@@ -1351,13 +1403,13 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [sessionContent addArrangedSubview:actions];
   [sessionRow.widthAnchor constraintEqualToAnchor:sessionContent.widthAnchor].active = YES;
   self.sessionSummary = HDCaption(@"0 clips saved · No pending uploads");
-  self.sessionSummary.font = HDTabular(11);
+  self.sessionSummary.font = HDMono(11);
   [sessionContent addArrangedSubview:self.sessionSummary];
   [self.sessionSummary.widthAnchor constraintEqualToAnchor:sessionContent.widthAnchor].active = YES;
 
   NSStackView *recentHeader = [NSStackView new];
   recentHeader.alignment = NSLayoutAttributeCenterY;
-  [recentHeader addArrangedSubview:HDLabel(@"Recent clips", 13, NSFontWeightSemibold, NSColor.labelColor)];
+  [recentHeader addArrangedSubview:HDLabel(@"Recent clips", 13, NSFontWeightSemibold, HDText())];
   [recentHeader addArrangedSubview:[NSView new]];
   [recentHeader addArrangedSubview:HDButtonWithSymbol(@"View Library", self, @selector(openClipsPage:), NO, HDSymbolRoleArrowRight)];
   [stack addArrangedSubview:recentHeader];
@@ -1454,6 +1506,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.vodButton.imageHugsTitle = YES;
   self.toggleButton.enabled = !running;
   self.toggleButton.toolTip = running ? @"Finish or cancel the VOD scan first." : nil;
+  [self updatePrimaryActions];
 }
 
 - (void)refreshRecentPreviews { [self updateRecentClips:self.recentEntries ?: @[]]; }
@@ -1462,7 +1515,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.recentEntries = entries;
   for (NSView *view in self.recentRows.arrangedSubviews.copy) { [self.recentRows removeArrangedSubview:view]; [view removeFromSuperview]; }
   if (!entries.count) {
-    [self.recentRows addArrangedSubview:HDLabel(@"No clips yet", 13, NSFontWeightMedium, NSColor.labelColor)];
+    [self.recentRows addArrangedSubview:HDLabel(@"No clips yet", 13, NSFontWeightMedium, HDText())];
     [self.recentRows addArrangedSubview:HDCaption(@"Highlights appear automatically when chat reacts. You can also save one with ⌘S during capture.")];
     return;
   }
@@ -1525,7 +1578,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   thumb.toolTip = reason;
   [stack addArrangedSubview:thumb];
 
-  NSTextField *title = HDLabel(reason, 11.5, NSFontWeightMedium, NSColor.labelColor);
+  NSTextField *title = HDLabel(reason, 11.5, NSFontWeightMedium, HDText());
   title.maximumNumberOfLines = 1;
   title.lineBreakMode = NSLineBreakByTruncatingTail;
   title.toolTip = reason;
@@ -1591,7 +1644,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   titleBox.alignment = NSLayoutAttributeLeading;
   titleBox.spacing = 3;
   [titleBox addArrangedSubview:[self titleRowWithRole:HDSymbolRoleClips title:@"Clips"]];
-  [titleBox addArrangedSubview:HDLabel(@"Every highlight, local and in the cloud.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+  [titleBox addArrangedSubview:HDLabel(@"Every highlight, local and in the cloud.", 13, NSFontWeightRegular, HDMuted())];
   [header addArrangedSubview:titleBox];
   [header addArrangedSubview:[[NSView alloc] initWithFrame:NSZeroRect]];
   NSButton *openFolder = HDButtonWithSymbol(@"Open Clips Folder", self.target, @selector(folder:), NO, HDSymbolRoleFolder);
@@ -1621,14 +1674,14 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [stack addArrangedSubview:tools];
   [tools.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
 
-  self.historyStatus = HDLabel(@"", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
-  self.historyStatus.font = HDTabular(11);
+  self.historyStatus = HDLabel(@"", 11, NSFontWeightRegular, HDMuted());
+  self.historyStatus.font = HDMono(11);
   [stack addArrangedSubview:self.historyStatus];
 
   NSTableView *table = [[NSTableView alloc] initWithFrame:NSZeroRect];
   table.rowHeight = 48;
   table.usesAlternatingRowBackgroundColors = NO;
-  table.backgroundColor = HDInk();
+  table.backgroundColor = HDSurface();
   table.gridColor = HDHairline();
   table.gridStyleMask = NSTableViewSolidHorizontalGridLineMask;
   table.intercellSpacing = NSMakeSize(0, 0);
@@ -1658,6 +1711,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
       [table addTableColumn:column];
       continue;
     }
+    if ([spec[0] isEqualToString:@"preview"]) column.maxWidth = 76; // Spare width goes to the text columns.
     if ([spec[0] isEqualToString:@"when"] || [spec[0] isEqualToString:@"provider"]) {
       NSString *key = [spec[0] isEqualToString:@"when"] ? @"createdAt" : spec[0];
       column.sortDescriptorPrototype = [NSSortDescriptor sortDescriptorWithKey:key ascending:![key isEqualToString:@"createdAt"] selector:@selector(localizedStandardCompare:)];
@@ -1675,7 +1729,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   }
   table.menu = context;
   self.historyTable = table;
-  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+  NSScrollView *scroll = [[HDListScrollView alloc] initWithFrame:NSZeroRect];
   scroll.documentView = table;
   scroll.hasVerticalScroller = YES;
   scroll.autohidesScrollers = YES;
@@ -1704,8 +1758,8 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   message.translatesAutoresizingMaskIntoConstraints = NO;
   [empty addSubview:message];
   [message addArrangedSubview:HDSymbolImageView(HDSymbolRoleClips, 28, HDAccentText(), @"Clip library")];
-  self.libraryEmptyTitle = HDLabel(@"Your highlights start here", 16, NSFontWeightSemibold, NSColor.labelColor);
-  self.libraryEmptyBody = HDLabel(@"Capture a live stream or find moments in a past broadcast.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.libraryEmptyTitle = HDLabel(@"Your highlights start here", 16, NSFontWeightSemibold, HDText());
+  self.libraryEmptyBody = HDLabel(@"Capture a live stream or find moments in a past broadcast.", 13, NSFontWeightRegular, HDMuted());
   self.libraryEmptyBody.alignment = NSTextAlignmentCenter;
   self.libraryEmptyAction = HDButton(@"Go to Capture", self, @selector(libraryEmptyClicked:), YES);
   [message addArrangedSubview:self.libraryEmptyTitle];
@@ -1729,7 +1783,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [pane.widthAnchor constraintEqualToConstant:248].active = YES;
   [pane.heightAnchor constraintEqualToAnchor:libraryRow.heightAnchor].active = YES;
   self.previewPane = pane;
-  NSTextField *previewTitle = HDLabel(@"Clip preview", 12, NSFontWeightSemibold, NSColor.labelColor);
+  NSTextField *previewTitle = HDLabel(@"Clip preview", 12, NSFontWeightSemibold, HDText());
   previewTitle.maximumNumberOfLines = 1;
   previewTitle.lineBreakMode = NSLineBreakByTruncatingTail;
   previewTitle.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1737,7 +1791,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.previewTitle = previewTitle;
   NSButton *closePreview = [NSButton buttonWithImage:HDSymbolImage(HDSymbolRoleDisconnect, 13, NSFontWeightMedium, @"Hide preview") target:self action:@selector(togglePreviewPane:)];
   closePreview.bordered = NO;
-  closePreview.contentTintColor = NSColor.secondaryLabelColor;
+  closePreview.contentTintColor = HDMuted();
   closePreview.accessibilityLabel = @"Hide preview";
   closePreview.toolTip = @"Hide preview";
   closePreview.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1841,7 +1895,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 - (void)buildStoragePage {
   NSView *page; NSStackView *stack = [self formPage:&page compact:YES]; self.storagePage = page;
   [stack addArrangedSubview:[self titleRowWithRole:HDSymbolRoleStorage title:@"Storage"]];
-  [stack addArrangedSubview:HDLabel(@"Choose where finished 9:16 clips go.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+  [stack addArrangedSubview:HDLabel(@"Choose where finished 9:16 clips go.", 13, NSFontWeightRegular, HDMuted())];
 
   NSPopUpButton *hidden = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
   [hidden addItemsWithTitles:@[@"Local only", @"Dropbox", @"Google Drive"]];
@@ -1891,8 +1945,8 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
     ]];
     NSImageView *icon = HDSymbolImageView([roles[i] integerValue], 16, HDMuted(), titles[i]);
     [box addArrangedSubview:icon];
-    [box addArrangedSubview:HDLabel(titles[i], 14, NSFontWeightSemibold, NSColor.labelColor)];
-    NSTextField *detail = HDLabel(i == 0 ? @"No account needed" : @"Browser sign-in", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+    [box addArrangedSubview:HDLabel(titles[i], 14, NSFontWeightSemibold, HDText())];
+    NSTextField *detail = HDLabel(i == 0 ? @"No account needed" : @"Browser sign-in", 11, NSFontWeightRegular, HDMuted());
     [box addArrangedSubview:detail];
     NSImageView *badge = HDSymbolImageView(HDSymbolRoleStorageSelected, 14, HDAccentText(), @"Selected destination");
     badge.hidden = YES;
@@ -1919,26 +1973,26 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
     [formStack.topAnchor constraintEqualToAnchor:form.topAnchor constant:16],
     [formStack.bottomAnchor constraintEqualToAnchor:form.bottomAnchor constant:-16]
   ]];
-  self.storageStatus = HDLabel(@"", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.storageStatus = HDLabel(@"", 11, NSFontWeightRegular, HDMuted());
   [formStack addArrangedSubview:self.storageStatus];
   NSStackView *folderRow = [[NSStackView alloc] init];
   self.storageFolderRow = folderRow;
   folderRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   folderRow.spacing = 10;
-  [folderRow addArrangedSubview:HDSymbolImageView(HDSymbolRoleFolder, 12, NSColor.secondaryLabelColor, @"Remote folder")];
-  [folderRow addArrangedSubview:HDLabel(@"Remote folder", 12, NSFontWeightSemibold, NSColor.secondaryLabelColor)];
-  self.storageFolder = [NSTextField textFieldWithString:@"/ClipSpike"];
+  [folderRow addArrangedSubview:HDSymbolImageView(HDSymbolRoleFolder, 12, HDMuted(), @"Remote folder")];
+  [folderRow addArrangedSubview:HDLabel(@"Remote folder", 12, NSFontWeightSemibold, HDMuted())];
+  self.storageFolder = [HDTextField textFieldWithString:@"/ClipSpike"];
   self.storageFolder.font = HDMono(12);
   self.storageFolder.translatesAutoresizingMaskIntoConstraints = NO;
   [self.storageFolder.widthAnchor constraintGreaterThanOrEqualToConstant:260].active = YES;
   [folderRow addArrangedSubview:self.storageFolder];
   [formStack addArrangedSubview:folderRow];
-  self.storageDeleteCheckbox = [NSButton checkboxWithTitle:@"Delete local videos after confirmed upload" target:nil action:nil];
-  self.storageKeepLocalCheckbox = [NSButton checkboxWithTitle:@"Keep a local copy after uploading" target:nil action:nil];
-  self.storageKeepRawCheckbox = [NSButton checkboxWithTitle:@"Keep original landscape files" target:nil action:nil];
+  self.storageDeleteCheckbox = HDCheckbox(@"Delete local videos after confirmed upload", nil, nil);
+  self.storageKeepLocalCheckbox = HDCheckbox(@"Keep a local copy after uploading", nil, nil);
+  self.storageKeepRawCheckbox = HDCheckbox(@"Keep original landscape files", nil, nil);
   self.storageDeleteCheckbox.hidden = YES;
   [formStack addArrangedSubview:self.storageKeepLocalCheckbox];
-  NSButton *advanced = [NSButton checkboxWithTitle:@"Show advanced file options" target:self action:@selector(storageAdvancedChanged:)];
+  NSButton *advanced = HDCheckbox(@"Show advanced file options", self, @selector(storageAdvancedChanged:));
   [formStack addArrangedSubview:advanced];
   self.storageAdvancedOptions = [NSStackView new]; self.storageAdvancedOptions.orientation = NSUserInterfaceLayoutOrientationVertical;
   self.storageAdvancedOptions.alignment = NSLayoutAttributeLeading; self.storageAdvancedOptions.spacing = 5;
@@ -1950,7 +2004,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.localOutputBox = [NSStackView new];
   self.localOutputBox.orientation = NSUserInterfaceLayoutOrientationVertical;
   self.localOutputBox.alignment = NSLayoutAttributeLeading; self.localOutputBox.spacing = 8;
-  [self.localOutputBox addArrangedSubview:HDLabel(@"Save folder", 12, NSFontWeightMedium, NSColor.labelColor)];
+  [self.localOutputBox addArrangedSubview:HDLabel(@"Save folder", 12, NSFontWeightMedium, HDText())];
   self.localOutputPathLabel = HDCaption(@"");
   self.localOutputPathLabel.font = HDMono(11);
   [self setLocalOutputPath:[[NSUserDefaults standardUserDefaults] stringForKey:@"HDOutputRoot"] ?: [HDMigration defaultOutputPath]];
@@ -1982,7 +2036,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 }
 
 - (NSTextField *)sectionCaption:(NSString *)text {
-  return HDLabel(text, 11, NSFontWeightSemibold, NSColor.secondaryLabelColor);
+  return HDLabel(text, 11, NSFontWeightSemibold, HDMuted());
 }
 
 - (void)buildReframeCardInto:(NSStackView *)stack {
@@ -1991,7 +2045,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
   NSStackView *box = [self insetStack:card];
   box.spacing = 12;
-  [box addArrangedSubview:HDLabel(@"Vertical layout", 14, NSFontWeightSemibold, NSColor.labelColor)];
+  [box addArrangedSubview:HDLabel(@"Vertical layout", 14, NSFontWeightSemibold, HDText())];
   NSTextField *intro = HDCaption(@"Choose how the 16:9 stream becomes a 9:16 clip.");
   [box addArrangedSubview:intro];
   NSStackView *row = [NSStackView new];
@@ -2045,14 +2099,14 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   ratioHeader.alignment = NSLayoutAttributeCenterY;
   [ratioHeader addArrangedSubview:[self sectionCaption:@"Facecam height"]];
   [ratioHeader addArrangedSubview:[NSView new]];
-  self.camRatioValue = HDLabel(@"35%", 12, NSFontWeightMedium, NSColor.labelColor);
-  self.camRatioValue.font = HDTabular(12);
+  self.camRatioValue = HDLabel(@"35%", 12, NSFontWeightMedium, HDText());
+  self.camRatioValue.font = HDMono(12);
   [ratioHeader addArrangedSubview:self.camRatioValue];
   [controls addArrangedSubview:ratioHeader];
   [ratioHeader.widthAnchor constraintEqualToAnchor:controls.widthAnchor].active = YES;
   self.camRatioSlider = [NSSlider sliderWithValue:0.35 minValue:0.20 maxValue:0.50 target:self action:@selector(reframeRatioChanged:)];
   self.camRatioSlider.continuous = YES;
-  self.camRatioSlider.trackFillColor = HDAccent();
+  self.camRatioSlider.trackFillColor = HDControlTint();
   self.camRatioSlider.accessibilityLabel = @"Facecam height";
   [controls addArrangedSubview:self.camRatioSlider];
   [self.camRatioSlider.widthAnchor constraintEqualToAnchor:controls.widthAnchor].active = YES;
@@ -2077,7 +2131,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.camRatioSlider.enabled = split;
   self.camRatioSlider.doubleValue = self.reframeRatioValue;
   self.camRatioValue.stringValue = [NSString stringWithFormat:@"%.0f%%", self.reframeRatioValue * 100];
-  self.camRatioValue.textColor = split ? NSColor.labelColor : NSColor.tertiaryLabelColor;
+  self.camRatioValue.textColor = split ? HDText() : [HDMuted() colorWithAlphaComponent:0.55];
   self.camRatioSlider.accessibilityValueDescription = self.camRatioValue.stringValue;
   self.layoutPreview.layout = self.reframeLayoutValue;
   self.layoutPreview.camHeightRatio = self.reframeRatioValue;
@@ -2148,7 +2202,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 - (void)buildLicensePage {
   NSView *page; NSStackView *stack = [self formPage:&page compact:YES]; self.licensePage = page;
   [stack addArrangedSubview:[self titleRowWithRole:HDSymbolRoleLicense title:@"License"]];
-  [stack addArrangedSubview:HDLabel(@"Your trial, license, and activation.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+  [stack addArrangedSubview:HDLabel(@"Your trial, license, and activation.", 13, NSFontWeightRegular, HDMuted())];
   HDCardView *card = [self card];
   [stack addArrangedSubview:card];
   [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
@@ -2168,22 +2222,22 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   statusRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   statusRow.alignment = NSLayoutAttributeCenterY;
   statusRow.spacing = 10;
-  self.licenseStatusIcon = HDSymbolImageView(HDSymbolRoleLicenseTrial, 22, NSColor.secondaryLabelColor, @"License status");
+  self.licenseStatusIcon = HDSymbolImageView(HDSymbolRoleLicenseTrial, 22, HDMuted(), @"License status");
   [statusRow addArrangedSubview:self.licenseStatusIcon];
   NSStackView *statusText = [[NSStackView alloc] init];
   statusText.orientation = NSUserInterfaceLayoutOrientationVertical;
   statusText.alignment = NSLayoutAttributeLeading;
   statusText.spacing = 2;
-  self.licenseTrialLabel = HDLabel(@"", 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.licenseTrialLabel = HDLabel(@"", 12, NSFontWeightRegular, HDMuted());
   [statusText addArrangedSubview:self.licenseTrialLabel];
-  self.licenseStatusLabel = HDLabel(@"", 15, NSFontWeightSemibold, NSColor.labelColor);
+  self.licenseStatusLabel = HDLabel(@"", 15, NSFontWeightSemibold, HDText());
   [statusText addArrangedSubview:self.licenseStatusLabel];
   [statusRow addArrangedSubview:statusText];
   [box addArrangedSubview:statusRow];
   NSStackView *row = [[NSStackView alloc] init];
   row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   row.spacing = 10;
-  self.licenseKeyField = [NSTextField textFieldWithString:@""];
+  self.licenseKeyField = [HDTextField textFieldWithString:@""];
   self.licenseKeyField.placeholderString = @"Paste your license key";
   self.licenseKeyField.translatesAutoresizingMaskIntoConstraints = NO;
   [self.licenseKeyField.widthAnchor constraintGreaterThanOrEqualToConstant:300].active = YES;
@@ -2197,7 +2251,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   entry.alignment = NSLayoutAttributeLeading;
   entry.spacing = 6;
   [entry addArrangedSubview:row];
-  [entry addArrangedSubview:HDLabel(@"The license key arrives by email. Paste it here.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+  [entry addArrangedSubview:HDLabel(@"The license key arrives by email. Paste it here.", 12, NSFontWeightRegular, HDMuted())];
   self.licenseEntry = entry;
   [box addArrangedSubview:entry];
   NSStackView *actions = [[NSStackView alloc] init];
@@ -2211,38 +2265,62 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [actions addArrangedSubview:self.licenseBuyButton];
   self.licenseActions = actions;
   [box addArrangedSubview:actions];
-  self.licenseTerms = HDLabel(@"After the 7-day trial, a new capture does not start until a license is activated. A license works on up to two computers. An internet connection is needed for validation every 14 days.", 11, NSFontWeightRegular, NSColor.secondaryLabelColor);
+  self.licenseTerms = HDLabel(@"After the 7-day trial, a new capture does not start until a license is activated. A license works on up to two computers. An internet connection is needed for validation every 14 days.", 11, NSFontWeightRegular, HDMuted());
   [box addArrangedSubview:self.licenseTerms];
   [self.licenseTerms.widthAnchor constraintEqualToAnchor:box.widthAnchor].active = YES;
+}
+
+- (NSView *)settingRow:(NSString *)text control:(NSView *)control {
+  NSStackView *row = [NSStackView new];
+  row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  row.alignment = NSLayoutAttributeCenterY;
+  row.spacing = 12;
+  NSTextField *label = HDLabel(text, 13, NSFontWeightRegular, HDText());
+  [label setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [row addArrangedSubview:label];
+  [row addArrangedSubview:control];
+  return row;
+}
+
+// A titled card of rows split by hairlines, the same grouping the Windows settings use.
+- (void)addGroup:(NSString *)title rows:(NSArray<NSView *> *)rows toStack:(NSStackView *)stack {
+  HDCardView *card = [self card];
+  [stack addArrangedSubview:card];
+  [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+  NSStackView *box = [self insetStack:card];
+  box.spacing = 10;
+  [box addArrangedSubview:HDLabel(title, 14, NSFontWeightSemibold, HDText())];
+  for (NSView *row in rows) {
+    HDRuleView *rule = [[HDRuleView alloc] initWithFrame:NSZeroRect];
+    rule.wantsLayer = YES;
+    rule.translatesAutoresizingMaskIntoConstraints = NO;
+    [box addArrangedSubview:rule];
+    [rule.widthAnchor constraintEqualToAnchor:box.widthAnchor].active = YES;
+    [rule.heightAnchor constraintEqualToConstant:1].active = YES;
+    [box addArrangedSubview:row];
+    if ([row isKindOfClass:NSStackView.class]) [row.widthAnchor constraintEqualToAnchor:box.widthAnchor].active = YES;
+  }
 }
 
 - (void)buildSettingsPage {
   NSView *page; NSStackView *stack = [self formPage:&page compact:YES]; self.settingsPage = page;
   [stack addArrangedSubview:[self titleRowWithRole:HDSymbolRoleSettings title:@"Settings"]];
-  [stack addArrangedSubview:HDLabel(@"Preferences and support.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-  HDCardView *general = [self card]; [stack addArrangedSubview:general];
-  [general.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
-  NSStackView *box = [self insetStack:general];
-  [box addArrangedSubview:HDLabel(@"General", 14, NSFontWeightSemibold, NSColor.labelColor)];
-  self.loginCheckbox = [NSButton checkboxWithTitle:@"Launch at login" target:self.target action:@selector(toggleLaunchAtLogin:)];
-  self.notificationsCheckbox = [NSButton checkboxWithTitle:@"Notify when clips finish" target:self.target action:@selector(toggleNotifications:)];
-  [box addArrangedSubview:self.loginCheckbox]; [box addArrangedSubview:self.notificationsCheckbox];
-  [box addArrangedSubview:HDButton(@"Storage Settings…", self.target, @selector(showStorageSettings:), NO)];
-  [box addArrangedSubview:HDButton(@"License…", self.target, @selector(showLicense:), NO)];
-  HDCardView *support = [self card];
-  [stack addArrangedSubview:support];
-  [support.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
-  NSStackView *supportBox = [self insetStack:support];
-  [supportBox addArrangedSubview:HDLabel(@"Support", 14, NSFontWeightSemibold, NSColor.labelColor)];
-  NSStackView *supportActions = [NSStackView new]; supportActions.spacing = 8;
-  [supportActions addArrangedSubview:HDButtonWithSymbol(@"Check for Updates…", self.target, @selector(checkForUpdates:), NO, HDSymbolRoleSettingsUpdates)];
-  [supportActions addArrangedSubview:HDButtonWithSymbol(@"Export Diagnostics…", self.target, @selector(exportDiagnostics:), NO, HDSymbolRoleSettingsDiagnostics)];
-  [supportBox addArrangedSubview:supportActions];
-  NSTextField *supportNote = HDCaption(@"Export a diagnostic report when you need help with a capture or upload.");
-  [supportBox addArrangedSubview:supportNote];
-  [supportNote.widthAnchor constraintEqualToAnchor:supportBox.widthAnchor].active = YES;
+  [stack addArrangedSubview:HDLabel(@"Preferences and support.", 13, NSFontWeightRegular, HDMuted())];
+  self.loginCheckbox = HDCheckbox(@"Launch at login", self.target, @selector(toggleLaunchAtLogin:));
+  self.notificationsCheckbox = HDCheckbox(@"Notify when clips finish", self.target, @selector(toggleNotifications:));
+  [self addGroup:@"General" rows:@[
+    self.loginCheckbox,
+    self.notificationsCheckbox,
+    [self settingRow:@"Where finished clips go" control:HDButton(@"Storage Settings…", self.target, @selector(showStorageSettings:), NO)],
+    [self settingRow:@"Trial and activation" control:HDButton(@"License…", self.target, @selector(showLicense:), NO)]
+  ] toStack:stack];
+  [self addGroup:@"Support" rows:@[
+    [self settingRow:@"New versions of ClipSpike" control:HDButtonWithSymbol(@"Check for Updates…", self.target, @selector(checkForUpdates:), NO, HDSymbolRoleSettingsUpdates)],
+    [self settingRow:@"Export a diagnostic report when you need help with a capture or upload." control:HDButtonWithSymbol(@"Export Diagnostics…", self.target, @selector(exportDiagnostics:), NO, HDSymbolRoleSettingsDiagnostics)]
+  ] toStack:stack];
   [stack addArrangedSubview:HDCaption(@"⌘1 Capture   ·   ⌘2 Clips   ·   ⌘3 Storage   ·   ⌘S Save highlight now")];
-  NSButton *advanced = [NSButton checkboxWithTitle:@"Show advanced options" target:self action:@selector(advancedChanged:)];
+  NSButton *advanced = HDCheckbox(@"Show advanced options", self, @selector(advancedChanged:));
   [stack addArrangedSubview:advanced];
   self.advancedOptions = [NSStackView new]; self.advancedOptions.orientation = NSUserInterfaceLayoutOrientationVertical;
   self.advancedOptions.alignment = NSLayoutAttributeLeading; self.advancedOptions.spacing = 8;
@@ -2310,7 +2388,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 
 - (void)setSessionState:(HDSessionState)state status:(NSString *)status {
   HDSymbolRole role = HDSymbolRoleStatusReady;
-  NSColor *color = NSColor.secondaryLabelColor;
+  NSColor *color = HDMuted();
   NSString *label = @"Idle";
   NSString *heroTitle = self.channelField.stringValue.length ? [NSString stringWithFormat:@"Ready to capture %@", self.channelField.stringValue] : @"Enter a channel to begin";
   NSString *heroSubtitle = @"Start capture and keep ClipSpike running while the stream is live.";
@@ -2326,7 +2404,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
       heroSubtitle = status.length ? status : @"The recorder is reconnecting to the stream.";
       break;
     case HDSessionStateStopping:
-      role = HDSymbolRoleStatusStopping; color = NSColor.secondaryLabelColor; label = @"Stopping";
+      role = HDSymbolRoleStatusStopping; color = HDMuted(); label = @"Stopping";
       heroTitle = @"Stopping capture…";
       heroSubtitle = status.length ? status : @"Finishing the current clip and closing the recorder.";
       break;
@@ -2405,9 +2483,20 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.toggleButton.image = HDSymbolImage(running ? HDSymbolRoleStop : HDSymbolRoleRecord, 13, NSFontWeightSemibold, running ? @"Stop capture" : @"Start capture");
   self.toggleButton.imagePosition = NSImageLeading;
   self.toggleButton.imageHugsTitle = YES;
+  [self updatePrimaryActions];
+}
+
+// Start capture leads until something else does: saving while live, buying once the trial has ended.
+- (void)updatePrimaryActions {
+  BOOL blocked = self.licenseEnded && !self.offerBuyButton.hidden && !self.offerCard.hidden;
+  HDSetPrimary(self.offerBuyButton, blocked);
+  HDSetPrimary(self.toggleButton, !self.liveRunning && !blocked);
+  HDSetPrimary(self.saveButton, self.liveRunning);
+  HDSetPrimary(self.vodButton, !self.vodRunning && !blocked);
 }
 
 - (void)setLicenseState:(HDLicenseState)state {
+  self.licenseEnded = state == HDLicenseStateExpired;
   BOOL disabled = state == HDLicenseStateDisabled;
   BOOL active = state == HDLicenseStateValid;
   self.licenseEntry.hidden = disabled || active;
@@ -2417,12 +2506,12 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.licenseCheckButton.hidden = !active && !self.licenseCheckButton.enabled;
   self.licenseDeactivateButton.hidden = !active && !self.licenseDeactivateButton.enabled;
   HDSymbolRole role = HDSymbolRoleLicenseTrial;
-  NSColor *color = NSColor.secondaryLabelColor;
+  NSColor *color = HDMuted();
   switch (state) {
-    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDLicenseStatusColor(YES); break;
-    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDLicenseStatusColor(NO); break;
+    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDGood(); break;
+    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDWarn(); break;
     case HDLicenseStateDisabled: role = HDSymbolRoleLicenseDisabled; color = HDMuted(); break;
-    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDLicenseStatusColor(NO); break;
+    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDWarn(); break;
   }
   self.licenseStatusIcon.image = HDSymbolImage(role, 22, NSFontWeightSemibold, @"License status");
   self.licenseStatusIcon.contentTintColor = color;
@@ -2439,6 +2528,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   if (buyTitle.length) self.offerBuyButton.title = buyTitle;
   self.offerBuyButton.hidden = !showBuy;
   self.offerKeyButton.hidden = !showKey;
+  [self updatePrimaryActions];
 }
 
 - (void)setAccountLine:(NSString *)line {
@@ -2451,12 +2541,14 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   NSWindow *sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,520,370) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
   sheet.title = @"Set Up Capture";
   sheet.contentView.wantsLayer = YES;
-  [sheet.effectiveAppearance performAsCurrentDrawingAppearance:^{ sheet.contentView.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor; }];
+  [sheet.effectiveAppearance performAsCurrentDrawingAppearance:^{ sheet.contentView.layer.backgroundColor = HDSurface().CGColor; }];
   NSStackView *stack = [self insetStack:sheet.contentView]; stack.spacing = 14;
-  [stack addArrangedSubview:HDLabel(@"Your first highlight", 22, NSFontWeightSemibold, NSColor.labelColor)];
-  [stack addArrangedSubview:HDLabel(@"Choose a channel and save location to get started.", 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-  [stack addArrangedSubview:HDLabel(@"Twitch channel", 12, NSFontWeightMedium, NSColor.labelColor)];
-  self.onboardingChannel = [NSTextField textFieldWithString:self.channelField.stringValue ?: @""];
+  NSTextField *welcome = HDLabel(@"Your first highlight", 20, NSFontWeightSemibold, HDText());
+  welcome.font = HDDisplay(20);
+  [stack addArrangedSubview:welcome];
+  [stack addArrangedSubview:HDLabel(@"Choose a channel and save location to get started.", 13, NSFontWeightRegular, HDMuted())];
+  [stack addArrangedSubview:HDLabel(@"Twitch channel", 12, NSFontWeightMedium, HDText())];
+  self.onboardingChannel = [HDTextField textFieldWithString:self.channelField.stringValue ?: @""];
   self.onboardingChannel.placeholderString = @"Enter a username";
   [stack addArrangedSubview:self.onboardingChannel];
   [self.onboardingChannel.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
@@ -2466,13 +2558,13 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [self.onboardingStoragePopup selectItemAtIndex:self.storageModePopup.indexOfSelectedItem];
   self.onboardingStoragePopup.target = self; self.onboardingStoragePopup.action = @selector(onboardingDestinationChanged:);
   NSStackView *destination = [NSStackView new]; destination.spacing = 12;
-  [destination addArrangedSubview:HDLabel(@"Save clips to", 12, NSFontWeightMedium, NSColor.labelColor)];
+  [destination addArrangedSubview:HDLabel(@"Save clips to", 12, NSFontWeightMedium, HDText())];
   [destination addArrangedSubview:self.onboardingStoragePopup]; [stack addArrangedSubview:destination];
   self.onboardingStorageNote = HDCaption(@"");
   [stack addArrangedSubview:self.onboardingStorageNote];
   [self.onboardingStorageNote.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
   [self onboardingDestinationChanged:nil];
-  self.onboardingPermission = [NSButton checkboxWithTitle:@"I have permission to record this channel." target:self action:@selector(onboardingInputChanged:)];
+  self.onboardingPermission = HDCheckbox(@"I have permission to record this channel.", self, @selector(onboardingInputChanged:));
   [stack addArrangedSubview:self.onboardingPermission];
   NSStackView *actions = [NSStackView new]; actions.spacing = 8;
   NSButton *later = HDButton(@"Set Up Later", self.target, @selector(onboardingSkip:), NO);

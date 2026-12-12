@@ -78,6 +78,16 @@ Licensed under the SIL Open Font License 1.1 and bundled unmodified in `win/rend
 - **License:** GPL v2 with a special exception that permits distribution of bundled applications.
 - **Use:** builds the self-contained Streamlink executable.
 
+## Fonts (Mac app)
+
+The Mac app bundles these fonts from the Google Fonts repository. All three are
+licensed under the SIL Open Font License 1.1. The licence texts ship beside the
+font files in `Contents/Resources/fonts`.
+
+- **Archivo** — Copyright 2020 The Archivo Project Authors.
+- **IBM Plex Sans** and **IBM Plex Mono** — Copyright 2017 IBM Corp. with
+  Reserved Font Name "Plex".
+
 ## Node.js
 
 - **Version:** bundled Node runtime (currently 24.x)

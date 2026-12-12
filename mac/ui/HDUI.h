@@ -1,5 +1,17 @@
 #import <Cocoa/Cocoa.h>
 
+// Design tokens and type, shared by every Mac window (docs/DESIGN.md).
+NSColor *HDInk(void);
+NSColor *HDSurface(void);
+NSColor *HDRaise(void);
+NSColor *HDHairline(void);
+NSColor *HDText(void);
+NSColor *HDMuted(void);
+NSColor *HDAccentText(void);
+NSFont *HDSans(CGFloat size, NSFontWeight weight);
+NSFont *HDDisplay(CGFloat size);
+NSFont *HDMono(CGFloat size);
+
 typedef NS_ENUM(NSInteger, HDSessionState) {
   HDSessionStateReady = 0,
   HDSessionStateLive,

@@ -230,12 +230,7 @@ static NSString *const kConfigTemplate =
 @property BOOL suppressPreviewUpdate;
 @end
 
-static NSFont *HDDeskMono(CGFloat size) {
-  NSFont *font = [NSFont fontWithName:@"JetBrainsMono-Regular" size:size];
-  if (!font) font = [NSFont fontWithName:@"GeistMono-Regular" size:size];
-  if (!font) font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
-  return font;
-}
+static NSFont *HDDeskMono(CGFloat size) { return HDMono(size); }
 
 static NSString *HDByteString(unsigned long long bytes) {
   if (bytes < 1024) return [NSString stringWithFormat:@"%llu B", bytes];
@@ -673,12 +668,12 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSView *view = window.contentView;
 
     NSTextField *heading = [NSTextField labelWithString:@"ClipSpike License"];
-    heading.font = [NSFont boldSystemFontOfSize:20];
+    heading.font = HDDisplay(20);
     heading.frame = NSMakeRect(24, 328, 472, 26);
     [view addSubview:heading];
 
     self.licenseTrialLabel = [NSTextField labelWithString:@""];
-    self.licenseTrialLabel.font = [NSFont systemFontOfSize:12];
+    self.licenseTrialLabel.font = HDSans(12, NSFontWeightRegular);
     self.licenseTrialLabel.textColor = [NSColor secondaryLabelColor];
     self.licenseTrialLabel.frame = NSMakeRect(24, 302, 472, 18);
     [view addSubview:self.licenseTrialLabel];
@@ -713,7 +708,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     [view addSubview:self.licenseBuyButton];
 
     NSTextField *note = [NSTextField wrappingLabelWithString:@"A 7-day trial starts on first launch. After it ends, a new capture does not start until you activate a license. A license can be used on up to two computers. Validation requires an internet connection once every 14 days."];
-    note.font = [NSFont systemFontOfSize:11];
+    note.font = HDSans(11, NSFontWeightRegular);
     note.textColor = [NSColor secondaryLabelColor];
     note.frame = NSMakeRect(24, 76, 472, 42);
     [view addSubview:note];
@@ -1141,7 +1136,7 @@ static NSString *HDByteString(unsigned long long bytes) {
       [stack.bottomAnchor constraintEqualToAnchor:window.contentView.bottomAnchor constant:-22]
     ]];
     self.monitorHealth = [NSTextField wrappingLabelWithString:@"Loading monitoring…"];
-    self.monitorHealth.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+    self.monitorHealth.font = HDSans(13, NSFontWeightSemibold);
     [stack addArrangedSubview:self.monitorHealth];
     self.monitorAuto = [NSButton checkboxWithTitle:@"Apply validated tuning on the next capture" target:self action:@selector(toggleMonitorLearning:)];
     self.monitorAuto.state = NSControlStateValueOn;
@@ -1158,7 +1153,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     self.monitorText = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 700, 420)];
     self.monitorText.editable = NO;
-    self.monitorText.font = [NSFont systemFontOfSize:13];
+    self.monitorText.font = HDSans(13, NSFontWeightRegular);
     self.monitorText.textContainerInset = NSMakeSize(12, 12);
     self.monitorText.autoresizingMask = NSViewWidthSizable;
     self.monitorText.textContainer.widthTracksTextView = YES;
@@ -1325,12 +1320,12 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSView *view = window.contentView;
 
     NSTextField *heading = [NSTextField labelWithString:@"Clip History"];
-    heading.font = [NSFont boldSystemFontOfSize:20];
+    heading.font = HDDisplay(20);
     heading.frame = NSMakeRect(24, 400, 400, 26);
     [view addSubview:heading];
 
     self.historyStatus = [NSTextField labelWithString:@""];
-    self.historyStatus.font = [NSFont systemFontOfSize:11];
+    self.historyStatus.font = HDSans(11, NSFontWeightRegular);
     self.historyStatus.textColor = [NSColor secondaryLabelColor];
     self.historyStatus.frame = NSMakeRect(24, 378, 732, 16);
     [view addSubview:self.historyStatus];
@@ -1466,9 +1461,11 @@ static NSString *HDByteString(unsigned long long bytes) {
     preview.image = previewImage;
     preview.wantsLayer = YES;
     preview.layer.masksToBounds = YES;
-    preview.layer.backgroundColor = [NSColor colorWithSRGBRed:0x18 / 255.0 green:0x18 / 255.0 blue:0x1B / 255.0 alpha:1].CGColor;
+    [tableView.effectiveAppearance performAsCurrentDrawingAppearance:^{
+      preview.layer.backgroundColor = HDInk().CGColor;
+      preview.layer.borderColor = HDHairline().CGColor;
+    }];
     preview.layer.borderWidth = 1;
-    preview.layer.borderColor = [NSColor colorWithSRGBRed:0x27 / 255.0 green:0x27 / 255.0 blue:0x2A / 255.0 alpha:1].CGColor;
     [cell addSubview:preview];
     [NSLayoutConstraint activateConstraints:@[
       [preview.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:8],
@@ -1478,7 +1475,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     ]];
     if ([identifier isEqualToString:@"reason"]) {
       NSTextField *title = [NSTextField labelWithString:reason];
-      title.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+      title.font = HDSans(12, NSFontWeightMedium);
       title.lineBreakMode = NSLineBreakByTruncatingTail;
       title.translatesAutoresizingMaskIntoConstraints = NO;
       [cell addSubview:title];
@@ -1558,7 +1555,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     else if ([status.lowercaseString containsString:@"failed"] || [status.lowercaseString containsString:@"error"]) state = @"Failed";
     NSString *badge = [identifier isEqualToString:@"status"] ? status.capitalizedString : [NSString stringWithFormat:@"%@ · %@", name, state];
     NSColor *color = [provider isEqualToString:@"local"] || !provider.length
-      ? NSColor.secondaryLabelColor
+      ? HDMuted()
       : HDSymbolColorForStatus(status);
     NSTextField *providerLabel = [NSTextField labelWithString:@""];
     providerLabel.attributedStringValue = HDSymbolAttributedString([identifier isEqualToString:@"status"] ? HDSymbolRoleForStatus(status) : HDSymbolRoleForProvider(provider), 12, color, badge);
@@ -1580,8 +1577,8 @@ static NSString *HDByteString(unsigned long long bytes) {
       button.tag = row;
       button.toolTip = spec[1];
       button.contentTintColor = active
-        ? NSColor.labelColor
-        : NSColor.secondaryLabelColor;
+        ? HDText()
+        : HDMuted();
       button.enabled = clipId.length > 0;
       [buttons addArrangedSubview:button];
     }
@@ -1974,7 +1971,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSView *view = window.contentView;
 
     NSTextField *heading = [NSTextField labelWithString:@"Welcome to ClipSpike"];
-    heading.font = [NSFont boldSystemFontOfSize:22];
+    heading.font = HDDisplay(22);
     heading.frame = NSMakeRect(24, 360, 512, 28);
     [view addSubview:heading];
 
@@ -2009,7 +2006,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     [view addSubview:skip];
 
     NSTextField *note = [NSTextField wrappingLabelWithString:@"You can reopen this guide from the app menu. Storage and license settings are also available in the menu."];
-    note.font = [NSFont systemFontOfSize:11];
+    note.font = HDSans(11, NSFontWeightRegular);
     note.textColor = [NSColor secondaryLabelColor];
     note.frame = NSMakeRect(24, 68, 512, 38);
     [view addSubview:note];
@@ -3420,7 +3417,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSView *view = window.contentView;
 
     NSTextField *heading = [NSTextField labelWithString:@"Where should clips go?"];
-    heading.font = [NSFont boldSystemFontOfSize:20];
+    heading.font = HDDisplay(20);
     heading.frame = NSMakeRect(24, 378, 512, 26);
     [view addSubview:heading];
 
@@ -3467,7 +3464,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     [view addSubview:self.storageKeepRawCheckbox];
 
     NSTextField *note = [NSTextField wrappingLabelWithString:@"Tokens are stored in Keychain. Connect opens your browser; no Terminal steps are required once the vendor OAuth client is configured."];
-    note.font = [NSFont systemFontOfSize:11];
+    note.font = HDSans(11, NSFontWeightRegular);
     note.textColor = [NSColor secondaryLabelColor];
     note.frame = NSMakeRect(24, 74, 512, 38);
     [view addSubview:note];
