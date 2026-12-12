@@ -1,6 +1,12 @@
 # ClipSpike design
 
-The apps use the look of clipspike.com. `site/home.css` is the source for colour and type; the web app (`web/src/index.css`) follows it. The Windows and Mac apps still use their earlier styles until they are restyled.
+The apps use the look of clipspike.com. `site/home.css` is the source for colour and type, and each app follows it:
+
+| App | Colour and type live in | Bundled fonts |
+| --- | --- | --- |
+| Web | `web/src/index.css` | npm packages (`@fontsource`) |
+| Windows | `win/renderer/styles.css` | `win/renderer/fonts/` |
+| Mac | the helpers at the top of `mac/ui/HDUI.m` | `mac/fonts/` |
 
 ## Colour
 
@@ -55,8 +61,8 @@ Build with `BUILD_DIR="$PWD/mac/build-presentation" zsh mac/build.sh`. The `CLIP
 ## VOD export
 
 Paste a Twitch VOD link and set the range, choose Off, Automatic, or Select
-Words from Transcript, then export. Windows exposes the controls under
-Export a Twitch VOD Clip in Capture. The Mac keeps them in Past Broadcast
+Words from Transcript, then export. Windows has the controls in the VOD
+export tab of Capture, beside Live stream. The Mac keeps them in Past Broadcast
 options and supports both exact ranges and highlight batches. Manual mode opens
 a scrollable, keyboard-accessible selection sheet for each spoken transcript.
 Cancel stops the job. Successful exports appear in Clips with the generated
