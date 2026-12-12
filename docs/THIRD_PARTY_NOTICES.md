@@ -53,6 +53,13 @@ Configure line, verbatim:
 - **Version:** 8.6.3 (`streamlink-8.6.3-1-py315-x86_64.zip`, portable build from `streamlink/windows-builds`, SHA-256 `3b1f1470d4b135080a8107ca2917379ca3ff5acadbcdc215568b79eea1450497`).
 - **Licence:** BSD 2-Clause, as for the macOS build. The portable folder also carries its own Python and Python packages; their licences ship in that folder.
 
+## Fonts (Windows app)
+
+Licensed under the SIL Open Font License 1.1 and bundled unmodified in `win/renderer/fonts/`, with each licence text beside the files.
+
+- **Archivo**: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** and **IBM Plex Mono**: Copyright 2017, 2019 IBM Corp.
+
 ## Streamlink
 
 - **Version:** 8.6.2

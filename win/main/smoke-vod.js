@@ -40,8 +40,8 @@ async function runVodSmoke({ win, services, waitFor, shot }) {
   const results = {};
   for (const mode of ["auto", "manual"]) {
     await script(`(() => {
+      document.querySelector("#tab-vod").click();
       const form = document.querySelector(".vod-export > form");
-      form.parentElement.open = true;
       document.querySelector("#vod-url").value = ${JSON.stringify(url)};
       document.querySelector("#vod-start").value = "24:37";
       document.querySelector("#vod-end").value = "25:25";

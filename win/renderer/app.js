@@ -17,6 +17,10 @@
   let vodState = { running: false };
   const clipRows = new WeakMap();
   const ui = {};
+  const METER_SAMPLES = 32;
+  const METER_HEIGHT = 64;
+  // Chatter counts seen since this capture began, one per status sample.
+  let meter = { channel: "", at: null, history: [] };
 
   function el(tag, attrs, ...kids) {
     const node = document.createElement(tag);
@@ -31,6 +35,11 @@
     return node;
   }
   const $ = (id) => document.getElementById(id);
+  const svgEl = (tag, attrs) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    return node;
+  };
   const clock = (seconds) => { const s = Math.max(0, Math.floor(seconds || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
   const PHASE_LABEL = { idle: "Not recording", starting: "Starting", buffering: "Buffering", watching: "Watching", exporting: "Saving a highlight", stopping: "Stopping", error: "Problem" };
@@ -56,15 +65,8 @@
   function buildCapture() {
     const root = $("page-capture");
     ui.status = { badge: el("span", { class: "badge idle", id: "phase" }), msg: el("p", { id: "phase-msg", "aria-live": "polite" }), channel: el("dd"), buffered: el("dd", { id: "buffered-time" }), chat: el("dd", { id: "chat-connection" }), saved: el("dd"), activity: el("p", { class: "help capture-activity", id: "chat-activity", hidden: true }) };
-    const statusCard = el("div", { class: "card" },
-      el("div", { class: "row" }, el("h2", { text: "Status" }), ui.status.badge),
-      ui.status.msg,
-      el("dl", { class: "stats" },
-        el("div", {}, el("dt", { text: "Channel" }), ui.status.channel),
-        el("div", {}, el("dt", { text: "Video buffered" }), ui.status.buffered),
-        el("div", {}, el("dt", { text: "Twitch chat" }), ui.status.chat),
-        el("div", {}, el("dt", { text: "Highlights this session" }), ui.status.saved)),
-      ui.status.activity);
+    ui.meter = svgEl("svg", { class: "meter", viewBox: `0 0 ${METER_SAMPLES * 10} ${METER_HEIGHT}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+    ui.meterBox = el("div", { class: "console-meter", hidden: true }, ui.meter, ui.status.activity);
 
     ui.channel = el("input", { type: "text", id: "channel", placeholder: "username or twitch.tv/username", autocomplete: "off", spellcheck: "false", "aria-describedby": "capture-intro" });
     ui.ack = el("input", { type: "checkbox", id: "ack" });
@@ -74,25 +76,36 @@
     ui.intro = el("p", { class: "help", id: "capture-intro" });
     ui.bannerText = el("span");
     ui.bannerActions = el("span");
-    ui.banner = el("div", { class: "notice info", id: "license-banner", hidden: true }, ui.bannerText, ui.bannerActions);
+    ui.banner = el("div", { class: "license-line", id: "license-banner", hidden: true }, ui.bannerText, ui.bannerActions);
     ui.stopBtn = el("button", { class: "btn", type: "button", text: "Stop", onclick: () => guarded(async () => { snap = await hd.stop(); updateCapture(); }) });
-    ui.saveBtn = el("button", { class: "btn", type: "button", text: "Save a test clip", title: "Ctrl+S", onclick: () => guarded(() => hd.saveHighlight()) });
+    ui.saveBtn = el("button", { class: "btn primary", type: "button", text: "Save a test clip", title: "Ctrl+S", onclick: () => guarded(() => hd.saveHighlight()) });
     ui.openLatest = el("button", { class: "btn", type: "button", text: "Open clip", hidden: true });
     ui.clipProgress = el("p", { class: "help", role: "status", hidden: true });
     ui.missedBtn = el("button", { class: "btn", type: "button", text: "Mark missed moment", title: "Records this time for review. It does not save a clip.", onclick: () => guarded(async () => { await hd.markMissed(); notify("Marked this moment for review. It does not save a clip.", "info", 6000); }) });
-    const form = el("form", { class: "card", novalidate: true, onsubmit: (event) => { event.preventDefault(); onStart(); } },
+    const form = el("form", { class: "console-form", novalidate: true, onsubmit: (event) => { event.preventDefault(); onStart(); } },
       el("label", { for: "channel", text: "Twitch channel" }),
       ui.channel,
       ui.intro,
       ui.ackRow,
-      el("div", { class: "row", style: false }, ui.startBtn, ui.stopBtn, ui.saveBtn, ui.missedBtn, ui.openLatest),
+      el("div", { class: "row" }, ui.startBtn, ui.saveBtn, ui.stopBtn, ui.missedBtn, ui.openLatest),
       ui.clipProgress,
       ui.startReason);
     ui.channel.addEventListener("input", () => updateCapture());
     ui.ack.addEventListener("change", () => updateCapture());
 
+    const console_ = el("div", { class: "card console" },
+      el("div", { class: "console-head" }, el("h2", { class: "sr-only", text: "Status" }), ui.status.badge, ui.status.msg),
+      form,
+      ui.meterBox,
+      el("dl", { class: "stats" },
+        el("div", {}, el("dt", { text: "Channel" }), ui.status.channel),
+        el("div", {}, el("dt", { text: "Video buffered" }), ui.status.buffered),
+        el("div", {}, el("dt", { text: "Twitch chat" }), ui.status.chat),
+        el("div", {}, el("dt", { text: "Highlights this session" }), ui.status.saved)));
+
     ui.recent = el("ul", { class: "clip-list", "aria-label": "Recent highlights" });
-    ui.recentHead = el("h2", { text: "Recent highlights" });
+    ui.recentHead = el("h2", { id: "recent-head", text: "Recent highlights" });
+    ui.side = el("aside", { class: "capture-side", "aria-labelledby": "recent-head" }, ui.recentHead, ui.recent);
     ui.sample = el("details", { class: "card sample-session" },
       el("summary", { text: "Try a sample session" }),
       el("p", { class: "help", text: "In this simulation, a burst of unique chatters triggers a vertical export." }),
@@ -101,7 +114,60 @@
         if (await hd.exportSample()) notify("Sample MP4 saved.", "info", 6000);
       }) }),
       el("p", { class: "help", text: "When your channel goes live, start capture and choose Save a test clip once the video buffer is ready." }));
-    root.replaceChildren(el("h1", { id: "h-capture", text: "Capture" }), ui.banner, form, buildVodExport(), ui.sample, statusCard, ui.recentHead, ui.recent);
+
+    const vod = buildVodExport();
+    const head = el("div", { class: "page-head" }, el("h1", { id: "h-capture", text: "Capture" }));
+    const live = el("div", { id: "panel-live" }, console_, ui.sample);
+    const main = el("div", { class: "capture-main" }, live);
+    if (vod) {
+      ui.panels = { live, vod: el("div", { id: "panel-vod", role: "tabpanel", "aria-labelledby": "tab-vod", hidden: true }, vod) };
+      live.setAttribute("role", "tabpanel");
+      live.setAttribute("aria-labelledby", "tab-live");
+      main.append(ui.panels.vod);
+      ui.vodNote = el("span", { class: "tab-note", hidden: true });
+      const tab = (name, label, note) => el("button", { class: "tab", type: "button", role: "tab", id: `tab-${name}`, "aria-controls": `panel-${name}`, "aria-selected": String(name === "live"), tabindex: name === "live" ? "0" : "-1", onclick: () => selectTab(name) }, label, note);
+      ui.tabs = { live: tab("live", "Live stream"), vod: tab("vod", "VOD export", ui.vodNote) };
+      head.append(el("div", { class: "tabs", role: "tablist", "aria-label": "Source", onkeydown: (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const name = event.key === "Home" ? "live" : event.key === "End" ? "vod" : ui.panels.vod.hidden ? "vod" : "live";
+        selectTab(name);
+        ui.tabs[name].focus();
+      } }, ui.tabs.live, ui.tabs.vod));
+    }
+    root.replaceChildren(head, ui.banner, el("div", { class: "capture-grid" }, main, ui.side));
+  }
+
+  function selectTab(name) {
+    for (const key of ["live", "vod"]) {
+      const selected = key === name;
+      ui.panels[key].hidden = !selected;
+      ui.tabs[key].setAttribute("aria-selected", String(selected));
+      ui.tabs[key].setAttribute("tabindex", selected ? "0" : "-1");
+    }
+  }
+
+  function updateMeter(capture, sample) {
+    const running = !["idle", "error"].includes(capture.phase);
+    const channel = running ? capture.channel : "";
+    if (!running || channel !== meter.channel) meter = { channel, at: null, history: [] };
+    if (sample && capture.mediaTime !== meter.at) {
+      meter.at = capture.mediaTime;
+      meter.history = [...meter.history, sample.participants].slice(-METER_SAMPLES);
+    }
+    ui.meterBox.hidden = !sample;
+    if (!sample) return;
+    const threshold = sample.threshold > 0 ? sample.threshold : 0;
+    const top = Math.max(1, threshold * 1.25, ...meter.history);
+    const bars = meter.history.map((value, index) => {
+      const height = Math.max(2, (value / top) * METER_HEIGHT);
+      return svgEl("rect", { x: (METER_SAMPLES - meter.history.length + index) * 10 + 1, y: METER_HEIGHT - height, width: 7, height, class: threshold && value >= threshold ? "over" : "" });
+    });
+    if (threshold) {
+      const y = METER_HEIGHT - (threshold / top) * METER_HEIGHT;
+      bars.push(svgEl("line", { x1: 0, x2: METER_SAMPLES * 10, y1: y, y2: y }));
+    }
+    ui.meter.replaceChildren(...bars);
   }
 
   function buildVodExport() {
@@ -180,7 +246,7 @@
       modalError,
       modalStatus,
       el("div", { class: "row" }, modalCancel, modalExport)));
-    ui.vodCard = el("details", { class: "card vod-export" }, el("summary", { text: "Export a Twitch VOD clip" }),
+    ui.vodCard = el("div", { class: "card vod-export" }, el("h2", { text: "Export a Twitch VOD clip" }),
       el("form", { onsubmit: event => {
         event.preventDefault();
         guarded(() => hd.vod.start({ url: url.value, start: start.value, end: end.value, mute: mute.value, captions: captions.checked }));
@@ -203,9 +269,12 @@
     ui.vodError.textContent = vodState.error || "";
     ui.vodError.hidden = !vodState.error;
     const pending = vodState.pending;
+    // Shown on the tab so progress is not missed while the Live tab is open.
+    ui.vodNote.textContent = pending ? "Choose words" : vodState.running ? "Exporting…" : vodState.error ? "Failed" : vodState.saved ? "Saved" : "";
+    ui.vodNote.hidden = !ui.vodNote.textContent;
     if (pending && (!ui.vodDialog.open || pending.requestId !== previousRequest)) {
       if ($("page-capture").hidden) show("capture");
-      ui.vodCard.open = true;
+      selectTab("vod");
       ui.resetVodDialog();
       const words = document.createDocumentFragment();
       pending.words.forEach((word, index) => words.append(
@@ -225,7 +294,7 @@
     const lostJobControl = focused === ui.vodCancel || focused === ui.vodOpen;
     if (closingDialog || (lostJobControl && (focused.hidden || focused.disabled))) {
       const focusTarget = [ui.vodOpen, ui.vodCancel, ui.vodStart].find(button => !button.hidden && !button.matches(":disabled"));
-      (focusTarget || ui.vodCard.querySelector("summary")).focus();
+      (focusTarget || ui.tabs.vod).focus();
     }
   }
 
@@ -256,6 +325,7 @@
     ui.status.chat.textContent = running ? (c.chatConnected ? "Connected" : "Connecting…") : "—";
     const sample = running && c.chatSample;
     ui.status.activity.hidden = !sample;
+    updateMeter(c, sample);
     if (sample) {
       const threshold = sample.threshold > 0 ? ` · Spike threshold: ${Math.ceil(sample.threshold)} chatters` : " · Learning normal chat activity";
       ui.status.activity.textContent = `${sample.participants} unique chatters in the last ${sample.sampleMs / 1000} s${threshold}`;
@@ -281,13 +351,13 @@
     const banner = StartGuide.licenseBanner(snap.license);
     ui.banner.hidden = !banner;
     if (banner) {
-      ui.banner.className = `notice ${banner.kind === "info" ? "info" : ""}`;
+      ui.banner.className = `license-line ${banner.kind === "info" ? "info" : "error"}`;
       if (ui.bannerText.textContent !== banner.text) ui.bannerText.textContent = banner.text;
       const buttons = StartGuide.bannerButtons(snap.license);
-      const actionsKey = JSON.stringify(buttons);
+      const actionsKey = JSON.stringify([buttons, snap.license.valid]);
       if (ui.bannerActions.dataset.actions !== actionsKey) {
         ui.bannerActions.replaceChildren(...buttons.flatMap(button => [" ", el("button", {
-          class: button.action === "buy" ? "btn primary" : "btn",
+          class: button.action === "buy" && !snap.license.valid ? "btn small primary" : "btn small",
           type: "button",
           text: button.label,
           onclick: () => {
@@ -303,7 +373,7 @@
 
   function updateRecentClips() {
     renderClipRows(ui.recent, clipList.slice(0, 3), true, document.querySelector('.nav[data-page="capture"]'));
-    ui.recentHead.hidden = ui.recent.hidden = clipList.length === 0;
+    ui.side.hidden = clipList.length === 0;
     updateClipProgress();
   }
 
@@ -374,9 +444,9 @@
   function createClipRow(id, compact) {
     const row = {
       title: el("div", { class: "clip-title" }),
-      channel: el("span"),
-      date: el("span"),
-      missing: el("span", { class: "badge error", text: "File missing" })
+      channel: el("span", { class: "clip-channel" }),
+      date: el("span", { class: "clip-date" }),
+      missing: el("span", { class: "badge error clip-missing", text: "File missing" })
     };
     row.fileButtons = [
       el("button", { class: "btn small", type: "button", text: "Preview", "data-clip-preview": id, "aria-controls": "clip-preview", onclick: () => openPreview(row.clip) }),
@@ -528,12 +598,11 @@
   }
 
   function buildSettings() {
-    ui.licenseCard = el("div", { class: "card", id: "license-card" });
     ui.licenseBadge = el("span");
     ui.licenseMessage = el("p");
     ui.licenseActions = el("div");
-    ui.licenseCard.append(el("div", { class: "row" }, el("h2", { text: "License" }), ui.licenseBadge),
-      ui.licenseMessage, ui.licenseActions);
+    ui.licenseCard = group("License", [ui.licenseBadge], ui.licenseMessage, ui.licenseActions);
+    ui.licenseCard.id = "license-card";
     ui.launch = el("input", { type: "checkbox", id: "launch", onchange: () => guarded(async () => { await hd.settings.set({ launchAtLogin: ui.launch.checked }); await refresh(); }) });
     ui.layout = el("select", { id: "export-layout", onchange: () => guarded(async () => {
       try { await hd.settings.set({ exportLayout: ui.layout.value }); } finally { await refresh(); }
@@ -551,16 +620,25 @@
         await hd.update.install();
       } else await hd.update.check();
     }) });
+    const updates = group("Updates", [], ui.updText, el("div", { class: "row" }, ui.updBtn));
+    updates.id = "update-card";
     $("page-settings").replaceChildren(el("h1", { id: "h-settings", text: "Settings" }), ui.licenseCard,
-      el("div", { class: "card" }, el("h2", { text: "General" }),
+      group("General", [],
         el("label", { class: "check", for: "launch" }, ui.launch, el("span", { text: "Start ClipSpike when I sign in to Windows" })),
         el("dl", { class: "kv" }, el("dt", { text: "Clip folder" }), ui.folder),
-        el("div", { class: "row", style: false }, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) }))),
-      el("div", { class: "card" }, el("h2", { text: "Vertical export" }),
+        el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) }))),
+      group("Vertical export", [],
         el("label", { for: "export-layout", text: "Layout" }), ui.layout,
         el("p", { class: "help", text: "The gameplay and facecam preset uses your configured camera crop, or the lower-left corner by default. Layout changes apply to the next capture." })),
-      el("div", { class: "card", id: "update-card" }, el("h2", { text: "Updates" }), ui.updText, el("div", { class: "row", style: false }, ui.updBtn)),
-      el("div", { class: "card" }, el("h2", { text: "About" }), ui.about));
+      updates,
+      group("About", [], ui.about));
+  }
+
+  // One settings group: its name on the left, its controls on the right.
+  function group(title, extras, ...body) {
+    return el("div", { class: "card group" },
+      el("div", { class: "group-title" }, el("h2", { text: title }), extras),
+      el("div", { class: "group-body" }, body));
   }
 
   // When an update finishes downloading, say so once and mark Settings, so people need not look for it.

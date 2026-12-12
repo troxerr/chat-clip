@@ -27,7 +27,14 @@
     { id: "3", channel: "otherchannel", createdAt: "2026-11-17T19:02:00Z", reason: "Raid", available: false, rating: "down" },
     { id: "4", channel: "somestreamer", createdAt: "2026-11-17T18:30:00Z", reason: "Chat spike: 47 chatters", available: true, rating: "" }
   ];
-  const state = { capture, license, settings: { launchAtLogin: false, permissionAcknowledged: params.has("ack"), outputFolder: "C:\\Users\\streamer\\Videos\\ClipSpike" }, version: "0.1.6", versions: { electron: "45.3.4", node: "24.1.0" } };
+  // ?vod=running|words|saved|error picks what the VOD export tab shows.
+  const vod = {
+    running: { running: true, status: "Downloading the selected range…" },
+    words: { running: true, status: "Waiting for your word selection.", pending: { requestId: "stub", words: [{ text: "stealing", start: 2.1 }, { text: "stacks", start: 2.6 }, { text: "ancients", start: 3.4 }] } },
+    saved: { running: false, status: "Saved to your clip folder.", saved: { id: "1" } },
+    error: { running: false, error: "That VOD range could not be downloaded." }
+  }[params.get("vod")] || { running: false };
+  const state = { vod, capture, license, settings: { launchAtLogin: false, permissionAcknowledged: params.has("ack"), outputFolder: "C:\\Users\\streamer\\Videos\\ClipSpike" }, version: "0.1.6", versions: { electron: "45.3.4", node: "24.1.0" } };
   const updateStatus = params.get("update") || "idle";
   let updateState = {
     status: updateStatus,
@@ -37,7 +44,21 @@
   };
   const fire = (name, value) => (listeners[name] || []).forEach((fn) => fn(value));
   window.__hdStub = { state, fire };
+  // Feed the live meter a run of chat samples once the window has drawn.
+  if (capture.chatConnected) {
+    const feed = () => {
+      if (!window.__hdReady) return setTimeout(feed, 20);
+      [9, 11, 8, 12, 10, 13, 12, 9, 14, 11, 10, 15, 13, 12, 11, 16, 19, 27, 41, 52, 38, 24, 17, 14, 12, 13, 11, 10, 12, 14, 13, 15]
+        .forEach((participants, i) => fire("capture", { ...state.capture, mediaTime: 600 + i * 5, chatSample: { participants, sampleMs: 5000, threshold: 30 } }));
+    };
+    feed();
+  }
   window.hd = {
+    vod: {
+      start: async () => { Object.assign(state.vod, { running: true, status: "Downloading the selected range…", saved: undefined, error: "" }); fire("vod", structuredClone(state.vod)); },
+      stop: async () => { fire("vod", { running: false, status: "Export cancelled." }); },
+      select: async () => { fire("vod", { running: false, status: "Saved to your clip folder.", saved: { id: "1" } }); }
+    },
     getState: async () => structuredClone(state),
     start: async (input, opts) => {
       if (!state.settings.permissionAcknowledged && !(opts && opts.acknowledge)) throw new Error("Confirm that you have permission to record this channel.");
