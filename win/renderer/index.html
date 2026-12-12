@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' clipspike-preview:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' clipspike-preview:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ClipSpike</title>
@@ -11,7 +11,7 @@
 <body>
   <div class="shell">
     <nav class="sidebar" aria-label="Main">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ClipSpike</div>
+      <div class="brand"><img src="icon.png" alt="" width="22" height="22"><span>Clip<b>Spike</b></span></div>
       <button class="nav" data-page="capture" aria-current="page"><span class="nav-icon" data-icon="record" aria-hidden="true"></span>Capture</button>
       <button class="nav" data-page="clips"><span class="nav-icon" data-icon="film" aria-hidden="true"></span>Clips</button>
       <button class="nav" data-page="settings"><span class="nav-icon" data-icon="gear" aria-hidden="true"></span>Settings<span id="settings-update" class="nav-update" hidden>Update ready</span></button>

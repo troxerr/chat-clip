@@ -145,7 +145,7 @@ function main() {
     win = new BrowserWindow({
       width: 1100, height: 720, minWidth: 300, minHeight: 340,
       title: "ClipSpike",
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#15131a" : "#f6f5fb",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e10" : "#f5f0fc",
       webPreferences: {
         preload: path.join(__dirname, "..", "preload.js"),
         contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true
