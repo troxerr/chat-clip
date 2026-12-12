@@ -9,7 +9,7 @@ Static marketing site for the ClipSpike apps (macOS and Windows). There is no bu
 | `index.html` | Landing page. Leads with the Windows trial, $39 Polar license and interactive chat demo. Also links the Mac waitlist and live clip browser. |
 | `vod-checker/` | Free Twitch chat-replay scanner. See [API setup and local preview](../server/vod-checker/README.md). |
 | `twitch-vod-highlight-finder/`, `twitch-chat-spike-detector/`, `twitch-to-tiktok-auto-clipper/` | Search landing pages for replay review, chat signals, and vertical workflows. |
-| `windows.html` | Windows download page. The 7-day trial and $39 Polar checkout are available here. The published `win-v0.1.11` setup and portable assets follow, with publisher verification and SmartScreen information. |
+| `windows.html` | Windows download page. The 7-day trial and $39 Polar checkout are available here. The published `win-v0.1.12` setup and portable assets follow, with publisher verification and SmartScreen information. |
 | `privacy.html`, `terms.html`, `eula.html` | Privacy policy, terms, and EULA for the Windows license. |
 
 ## Deploy with GitHub Pages
@@ -25,11 +25,11 @@ python3 -m http.server 8080 --directory site
 
 ## Download status
 
-The clip browser is live at `/app/` and `/app/clips/`. Windows `win-v0.1.11` is a published (not draft) release. There is no public Mac release, so the site does not link a Mac download.
+The clip browser is live at `/app/` and `/app/clips/`. Windows `win-v0.1.12` is a published (not draft) release. There is no public Mac release, so the site does not link a Mac download.
 
 | Platform | On the site now | To go live |
 |---|---|---|
-| Windows | The homepage links the Polar checkout and `windows.html`. That page links `ClipSpike-0.1.11-x64.exe` and `ClipSpike-0.1.11-x64-portable.exe` on the published `win-v0.1.11` GitHub release. Both installers are signed through Azure Artifact Signing. | Pages selects the newest stable release with both installers. Keep the bundled links, homepage metadata, and guard test in sync with the published release. Do not host binaries in this repo. Do not link a draft. The release workflow verifies both signatures before publishing assets. |
+| Windows | The homepage links the Polar checkout and `windows.html`. That page links `ClipSpike-0.1.12-x64.exe` and `ClipSpike-0.1.12-x64-portable.exe` on the published `win-v0.1.12` GitHub release. Both installers are signed through Azure Artifact Signing. | Pages selects the newest stable release with both installers. Keep the bundled links, homepage metadata, and guard test in sync with the published release. Do not host binaries in this repo. Do not link a draft. The release workflow verifies both signatures before publishing assets. |
 | Mac | Waitlist on `/app/pro/?platform=mac`, with a support email fallback. | Link a Mac build only after a public release exists. Do not call a build notarized unless it is. |
 
 Never link GitHub's `/releases/latest` or a draft release. Release versions are immutable: the workflow refuses to overwrite an installer that is already on the feed, and a `win-v*` tag must match the version in `win/package.json`. See `docs/WINDOWS_RELEASE.md`.

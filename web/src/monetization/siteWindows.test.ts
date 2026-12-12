@@ -8,11 +8,11 @@ import { publicOffer } from './offer'
 const html = readFileSync('../site/windows.html', 'utf8')
 const capture = readFileSync('../site/capture.html', 'utf8')
 const home = readFileSync('../site/index.html', 'utf8')
-const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.11/ClipSpike-0.1.11-x64.exe'
-const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.11/ClipSpike-0.1.11-x64-portable.exe'
+const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.12/ClipSpike-0.1.12-x64.exe'
+const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.12/ClipSpike-0.1.12-x64-portable.exe'
 
 describe('site/windows.html', () => {
-  it('links the published 0.1.11 trial and the Polar checkout, and identifies the signed installer', () => {
+  it('links the published 0.1.12 trial and the Polar checkout, and identifies the signed installer', () => {
     expect(html).toContain(setup)
     expect(html).toContain(portable)
     expect(html).toContain(publicOffer.checkoutUrl)
@@ -36,7 +36,7 @@ describe('site/windows.html', () => {
 
 describe('ClipSpike landing pages', () => {
   it('keeps the homepage structured data on the same release as the download page', () => {
-    expect(home).toContain('"softwareVersion": "0.1.11"')
+    expect(home).toContain('"softwareVersion": "0.1.12"')
     expect(home).toContain(`"downloadUrl": "${setup}"`)
   })
 
