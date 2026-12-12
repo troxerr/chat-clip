@@ -83,6 +83,14 @@ Configure line, verbatim:
 - **License:** MIT
 - **Use:** auto-update and EdDSA update signature verification.
 
+## Fonts (web app)
+
+Licensed under the SIL Open Font License 1.1 (https://openfontlicense.org), served with the web app from the `@fontsource` packages; each package carries the full licence text and the font files carry the copyright notice.
+
+- **Archivo** 5.3.1 (`@fontsource-variable/archivo`): Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** 5.3.1 (`@fontsource/ibm-plex-sans`): Copyright 2019 IBM Corp.
+- **IBM Plex Mono** 5.3.2 (`@fontsource/ibm-plex-mono`): Copyright 2017 IBM Corp.
+
 ## Apple frameworks
 
 Cocoa, Security, VideoToolbox, AudioToolbox, and other system frameworks are used under the macOS SDK terms.

@@ -15,7 +15,10 @@ export default function FollowButton({ login, className = '' }: { login: string;
       title={following ? `Stop live alerts for ${name}` : `Alert me when ${name} goes live`}
       onClick={() => toggle(name)}
     >
-      <span aria-hidden="true">{following ? '🔔' : '🔕'}</span> {following ? 'Following' : 'Follow'}
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      {following ? 'Following' : 'Follow'}
     </button>
   )
 }

@@ -70,7 +70,7 @@ export default function LiveAlertsSignup({ config = monetization }: { config?: M
             {result === 'unavailable' && (
               <p role="alert" className="field-error">Could not sign up right now. Please try again later.</p>
             )}
-            <button type="submit" className="btn" disabled={busy}>{busy ? 'Signing up…' : 'Sign up for alerts'}</button>
+            <button type="submit" className="btn btn-ghost" disabled={busy}>{busy ? 'Signing up…' : 'Sign up for alerts'}</button>
           </form>
         ))}
       {discord && (

@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { trackFollowCohort } from '../monetization/analytics'
 import { useConsent } from '../monetization/consent'
@@ -12,7 +12,6 @@ import SupportLink from '../monetization/SupportLink'
 import { monetization } from '../monetization'
 import { hasSponsoredContent } from '../monetization/config'
 import ConsentBanner, { CookieSettingsButton } from '../monetization/ConsentBanner'
-import { Link } from 'react-router-dom'
 
 const links = [
   { to: '/', label: 'Home', end: true },
@@ -45,58 +44,67 @@ export default function Layout() {
     <div className="layout">
       <LiveNotifier />
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="sidebar">
-        <div className="brand-row">
-          <span className="brand">Clip<b>Spike</b></span>
+      <header className="topbar">
+        <div className="wrap topbar-row">
+          <Link to="/" className="brand-link">
+            <img src={`${import.meta.env.BASE_URL}icon.png`} alt="" width={26} height={26} />
+            <span className="brand">Clip<b>Spike</b></span>
+          </Link>
           <button
             type="button"
             className="menu-btn"
             aria-expanded={open}
-            aria-controls="main-nav"
+            aria-controls="site-nav"
             onClick={() => setOpen((o) => !o)}
           >
             {open ? 'Close' : 'Menu'}
           </button>
+          <div id="site-nav" className={`site-nav${open ? ' open' : ''}`} onClick={() => setOpen(false)}>
+            <nav className="nav" aria-label="Main">
+              {links.map((l) => (
+                <NavLink key={l.to} to={l.to} end={l.end}>
+                  {l.label}
+                </NavLink>
+              ))}
+            </nav>
+            <nav className="product-nav" aria-label="Product">
+              <a href="/vod-checker/">VOD checker</a>
+              <a className="btn btn-small" href="/capture.html">Capture your stream</a>
+            </nav>
+          </div>
         </div>
-        <nav id="main-nav" className={`nav${open ? ' open' : ''}`} aria-label="Main" onClick={() => setOpen(false)}>
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end}>
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-        <StreamerStatus />
-        <SupportLink placement="sidebar" className="support-link support-sidebar" />
-        <SponsorSlot placement="sidebar" />
       </header>
-      <main className="main" id="main" tabIndex={-1}>
-        <div className="content">
-          <nav className="layout-cta" aria-label="Product">
-            <Link to="/clips">Browse Twitch clips</Link>
-            <a href="/vod-checker/">Find VOD highlights</a>
-            <a href="/capture.html">Capture your stream</a>
-            <Link to="/pro">ClipSpike Pro</Link>
-          </nav>
-          <ErrorBanner />
-          <StaleDataWarning />
+      <div className="statusbar">
+        <div className="wrap statusbar-row">
+          <StreamerStatus />
           <UpdatedAt />
-          <Outlet />
+          <SupportLink placement="sidebar" className="support-link" />
         </div>
-        <footer className="site-footer">
-          <p className="meta">
-            {hasSponsoredContent(monetization) && 'Some links on ClipSpike are sponsored or affiliate links; we may earn a commission. '}
-            Not affiliated with or endorsed by Twitch.
-          </p>
-          <ConsentBanner editing={privacyOpen} onClose={() => setPrivacyOpen(false)} />
-          <nav aria-label="Footer" className="footer-links">
-            <Link to="/privacy">Privacy</Link>
-            <Link to="/terms">Terms</Link>
-            <Link to="/pro">Pro</Link>
-            <SupportLink placement="footer" />
-            <CookieSettingsButton open={privacyOpen} onOpen={() => setPrivacyOpen((value) => !value)} />
-          </nav>
-        </footer>
+      </div>
+      <main className="main wrap" id="main" tabIndex={-1}>
+        <ErrorBanner />
+        <StaleDataWarning />
+        <Outlet />
+        <SponsorSlot placement="sidebar" />
       </main>
+      <footer className="site-footer">
+        <div className="wrap">
+          <ConsentBanner editing={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+          <div className="footer-row">
+            <p className="meta">
+              {hasSponsoredContent(monetization) && 'Some links on ClipSpike are sponsored or affiliate links; we may earn a commission. '}
+              Not affiliated with or endorsed by Twitch.
+            </p>
+            <nav aria-label="Footer" className="footer-links">
+              <Link to="/privacy">Privacy</Link>
+              <Link to="/terms">Terms</Link>
+              <Link to="/pro">Pro</Link>
+              <SupportLink placement="footer" />
+              <CookieSettingsButton open={privacyOpen} onOpen={() => setPrivacyOpen((value) => !value)} />
+            </nav>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }
