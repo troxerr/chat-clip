@@ -114,7 +114,8 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
         } finally {
           res.off('close', onClose);
           req.off('error', onClose);
-          if (claimed) await store.finish(scanKey, lease, result);
+          // A partial replay must not be served from the cache as if it were the whole one.
+          if (claimed) await store.finish(scanKey, lease, result?.throttled ? undefined : result);
         }
         if (!res.destroyed) return send(200, publicResult(result));
       })();

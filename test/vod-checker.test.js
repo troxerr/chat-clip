@@ -169,6 +169,34 @@ test('opt-in scan progress streams before the result while legacy clients still 
   }
 });
 
+test('a partial scan is returned with its warning but not cached', async () => {
+  const { EventEmitter } = require('node:events');
+  const { createHandler } = require('../api/vod');
+  for (const throttled of [true, false]) {
+    let cached;
+    const handler = createHandler({
+      prepare: async () => ({ vod, start: 0, end: vod.lengthSeconds }),
+      getStore: () => ({
+        get: async () => null,
+        claim: async () => 'claimed',
+        finish: async (id, lease, result) => { cached = result; }
+      }),
+      scanVod: async () => ({ vodId: '12345', spikes: [], incomplete: throttled, throttled }),
+      review: async () => {}
+    });
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST', url: '/api/vod', body: { vod: '12345' },
+      headers: { 'x-vercel-forwarded-for': '127.0.0.1' }, socket: { remoteAddress: '127.0.0.1' }
+    });
+    let body;
+    const res = Object.assign(new EventEmitter(), { setHeader() {}, end(chunk) { body = JSON.parse(chunk); } });
+    await handler(req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(body.throttled, throttled);
+    assert.equal(cached === undefined, throttled);
+  }
+});
+
 test('metadata offers a five-hour window only for longer VODs and validates both ends', async () => {
   const metadata = lengthSeconds => ({
     fetchImpl: async () => Response.json({ data: { video: { id: '12345', lengthSeconds } } })

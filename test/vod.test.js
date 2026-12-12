@@ -450,3 +450,49 @@ test("a Twitch local range uses exact segment boundaries, init files, and discon
   assert.deepEqual(segments[2], { start: 20, end: 24, duration: 4,
     init: "https://example.com/replay/new-init.mp4", uri: "https://example.com/replay/third.mp4", discontinuity: true });
 });
+
+// Twitch limiting a client: HTTP 200, no comments, "no next page".
+const throttledReply = () => jsonResponse({ data: { video: { comments: { edges: [], pageInfo: { hasNextPage: false } } } } });
+const askedOffset = (init) => JSON.parse(init.body).variables.contentOffsetSeconds;
+
+async function scanThrottled(isThrottled, { total = 600, end = 600, workers = 2 } = {}) {
+  const server = fakeChatServer(total);
+  let request = 0;
+  let missing = 0;
+  const comments = await fetchChat("123456", {
+    start: 0, end, workers, emptyRetryDelaysMs: [1, 1],
+    onMissingChat: () => { missing += 1; },
+    fetchImpl: async (url, init) => isThrottled(askedOffset(init), request++) ? throttledReply() : server.fetchImpl(url, init)
+  });
+  return { comments, missing };
+}
+
+test("fetchChat retries an empty reply that Twitch sends when limiting requests", async () => {
+  const { comments, missing } = await scanThrottled((offset, request) => request % 3 === 1);
+  assert.equal(comments.length, 600);
+  assert.equal(missing, 0);
+});
+
+test("fetchChat reports a gap when a slice stays empty but later chat exists", async () => {
+  const { comments, missing } = await scanThrottled((offset) => offset > 0 && offset < 300);
+  assert.ok(comments.length < 600);
+  assert.equal(missing, 1);
+});
+
+test("fetchChat reports missing chat when the end of a replay stays empty", async () => {
+  let limited = false;
+  const { missing } = await scanThrottled((offset) => (limited ||= offset >= 450));
+  assert.equal(missing, 1);
+});
+
+test("fetchChat reports missing chat when no page returns anything", async () => {
+  const { comments, missing } = await scanThrottled(() => true);
+  assert.equal(comments.length, 0);
+  assert.equal(missing, 1);
+});
+
+test("fetchChat accepts chat that ends before the video does", async () => {
+  const { comments, missing } = await scanThrottled(() => false, { total: 200, workers: 4 });
+  assert.equal(comments.length, 200);
+  assert.equal(missing, 0);
+});

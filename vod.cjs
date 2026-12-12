@@ -702,6 +702,8 @@ async function main() {
   let emoteNames = [];
   let scan;
   let incomplete = false;
+  let densePage = false;
+  let missingChat = false;
   const whisperPath = aiRequested || (!options.scanOnly && !options.clipRange && options.top > 0) ? captions.findWhisper() : null;
   const model = whisperPath ? captions.modelPath() : null;
   const reviewSpeech = !options.scanOnly && options.top > 0 && model && captions.modelReady(model);
@@ -714,7 +716,8 @@ async function main() {
       comments = await fetchChat(info.id, {
         start: chatStart,
         signal: cancellation.signal,
-        onDensePage: () => { incomplete = true; },
+        onDensePage: () => { densePage = true; },
+        onMissingChat: () => { missingChat = true; },
         end: Number.isFinite(end) ? end : start + 86400,
         onProgress: ({ fraction, comments: count }) => {
           if (Date.now() - lastSent < 500) return;
@@ -725,7 +728,9 @@ async function main() {
     } catch (error) {
       return fatal(`Could not download chat: ${error.message}`);
     }
-    if (incomplete) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    incomplete = densePage || missingChat;
+    if (densePage) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    if (missingChat) emit("error", { message: "Twitch stopped returning chat, so part of this replay may be missing. Scan it again in a few minutes. A replay with chat turned off looks the same." });
     chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
     fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, incomplete, comments }, null, 0));
     emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
