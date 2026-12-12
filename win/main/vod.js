@@ -87,27 +87,59 @@ class VodExport extends EventEmitter {
 
   select(requestId, indices) {
     const pending = this.state.pending;
-    if (!this.child?.stdin.writable || !pending || typeof requestId !== "string" || pending.requestId !== requestId) {
+    const child = this.child;
+    if (!child || this.state.cancelling || !pending || typeof requestId !== "string" || pending.requestId !== requestId) {
       throw new Error("This transcript is no longer active.");
     }
     if (!Array.isArray(indices) || indices.length > pending.words.length ||
       !indices.every(index => Number.isInteger(index) && index >= 0 && index < pending.words.length)) {
       throw new Error("Choose words from the current transcript.");
     }
-    this.child.stdin.write(JSON.stringify({ type: "vod-mute-selection", requestId, indices }) + "\n");
-    this.update({ pending: null, status: "Rendering the MP4…" });
-    return this.state;
+    if (!child.stdin.writable) throw new Error("Could not send the selection to the exporter.");
+    const command = JSON.stringify({ type: "vod-mute-selection", requestId, indices }) + "\n";
+    return new Promise((resolve, reject) => {
+      child.stdin.write(command, error => {
+        if (error) return reject(new Error("Could not send the selection to the exporter."));
+        if (this.child === child && this.state.pending === pending && !this.state.cancelling) {
+          this.update({ pending: null, status: "Rendering the MP4…" });
+        }
+        resolve(this.state);
+      });
+    });
   }
 
   stop() {
+    if (this.stopRequest) return this.stopRequest;
     const child = this.child;
     if (!child) return Promise.resolve();
-    this.update({ cancelling: true, status: "Cancelling…", pending: null });
-    return new Promise(resolve => {
-      const timer = setTimeout(() => child.kill(), 5000);
-      child.once("close", () => { clearTimeout(timer); resolve(); });
-      child.stdin.end('{"type":"cancel"}\n');
-    });
+    const previousStatus = this.state.status;
+    this.update({ cancelling: true, status: "Cancelling…" });
+    this.stopRequest = new Promise((resolve, reject) => {
+      const closed = () => { clearTimeout(timer); resolve(); };
+      let forced = false;
+      const forceStop = () => {
+        if (forced) return;
+        forced = true;
+        clearTimeout(timer);
+        if (this.child !== child || child.exitCode != null || child.signalCode != null) return;
+        try { if (child.kill()) return; } catch {}
+        child.removeListener("close", closed);
+        this.update({ cancelling: false, status: previousStatus });
+        reject(new Error("Could not cancel the export. Try again."));
+      };
+      const timer = setTimeout(forceStop, 5000);
+      child.once("close", closed);
+      if (!child.stdin.writable) {
+        forceStop();
+        return;
+      }
+      try {
+        child.stdin.write('{"type":"cancel"}\n', error => { if (error) forceStop(); });
+      } catch {
+        forceStop();
+      }
+    }).finally(() => { this.stopRequest = null; });
+    return this.stopRequest;
   }
 }
 

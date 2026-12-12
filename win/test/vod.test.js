@@ -33,7 +33,7 @@ test("the Windows bridge sends individual word indices and publishes the saved f
   assert.equal(job.state.pending.requestId, "first");
   assert.throws(() => job.select("old", [1]), /no longer active/);
   assert.throws(() => job.select("first", [2]), /current transcript/);
-  job.select("first", [1]);
+  await job.select("first", [1]);
   assert.deepEqual(JSON.parse(child.stdin.read().toString()), { type: "vod-mute-selection", requestId: "first", indices: [1] });
   const saved = once(job, "saved");
   child.stdout.write('{"type":"clip-saved","metadata":{"file":"stealing-stacks.mp4","id":"clip"}}\n');
@@ -56,5 +56,48 @@ test("the Windows bridge cancels without accepting a late selection", async () =
   assert.equal(job.state.pending, null);
   child.emit("close", 130);
   await stopped;
+  assert.equal(job.state.status, "Export cancelled.");
+});
+
+test("a failed transcript write leaves the same selection request available for retry", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const job = new VodExport({ root: "app", spawnImpl: () => child });
+  job.start(input);
+  const pending = { type: "vod-transcript", requestId: "first", words: [{ text: "word", start: 0 }] };
+  job.handleEvent(pending);
+  const write = child.stdin.write;
+  child.stdin.write = (_command, callback) => queueMicrotask(() => callback(new Error("write failed")));
+  await assert.rejects(job.select("first", [0]), /Could not send/);
+  assert.equal(job.state.pending, pending);
+  child.stdin.write = write;
+  await job.select("first", [0]);
+  assert.equal(job.state.pending, null);
+  assert.deepEqual(JSON.parse(child.stdin.read().toString()).indices, [0]);
+  child.emit("close", 0);
+});
+
+test("failed cancellation retains the transcript and a retry waits for the exporter to close", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill: () => false
+  });
+  const job = new VodExport({ root: "app", spawnImpl: () => child });
+  job.start(input);
+  const pending = { type: "vod-transcript", requestId: "first", words: [{ text: "word", start: 0 }] };
+  job.handleEvent(pending);
+  const write = child.stdin.write;
+  child.stdin.write = (_command, callback) => queueMicrotask(() => callback(new Error("write failed")));
+  await assert.rejects(job.stop(), /Could not cancel/);
+  assert.equal(job.state.pending, pending);
+  assert.equal(job.state.cancelling, false);
+  child.stdin.write = write;
+  const retry = job.stop();
+  assert.equal(job.stop(), retry);
+  assert.equal(job.state.pending, pending);
+  assert.equal(job.state.cancelling, true);
+  child.emit("close", 130);
+  await retry;
+  assert.equal(job.state.pending, null);
   assert.equal(job.state.status, "Export cancelled.");
 });
