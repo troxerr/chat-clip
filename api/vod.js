@@ -49,10 +49,10 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
         return send(400, { error: 'Enter a valid window start in whole seconds.' });
       }
       const authorization = req.headers.authorization;
-      const qaToken = process.env.VOD_QA_TOKEN;
       const presented = typeof authorization === 'string' && /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
-      const qa = req.method === 'POST' && presented && /^[a-f0-9]{64}$/.test(qaToken ?? '') &&
-        timingSafeEqual(Buffer.from(presented), Buffer.from(qaToken));
+      const qaTokens = [process.env.VOD_QA_TOKEN, process.env.VOD_QA_SECONDARY_TOKEN];
+      const qa = req.method === 'POST' && presented && qaTokens.some(token =>
+        /^[a-f0-9]{64}$/.test(token ?? '') && timingSafeEqual(Buffer.from(presented), Buffer.from(token)));
       if (req.method === 'POST' && authorization !== undefined && !qa) {
         return send(401, { error: 'Invalid QA credential.' });
       }

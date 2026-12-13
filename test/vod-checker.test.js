@@ -291,12 +291,16 @@ test('QA requires a valid credential and has a separate five-scan daily allowanc
   const { createHandler } = require('../api/vod');
   const { createStore } = require('../server/vod-checker/store');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipspike-qa-test-'));
-  const originalToken = process.env.VOD_QA_TOKEN;
   const token = 'a'.repeat(64);
+  const secondary = 'c'.repeat(64);
+  const saved = { VOD_QA_TOKEN: process.env.VOD_QA_TOKEN, VOD_QA_SECONDARY_TOKEN: process.env.VOD_QA_SECONDARY_TOKEN };
   process.env.VOD_QA_TOKEN = token;
+  process.env.VOD_QA_SECONDARY_TOKEN = secondary;
   t.after(() => {
-    if (originalToken === undefined) delete process.env.VOD_QA_TOKEN;
-    else process.env.VOD_QA_TOKEN = originalToken;
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     fs.rmSync(dir, { recursive: true });
   });
   const store = createStore({ VOD_CACHE_FILE: path.join(dir, 'quota.json') });
@@ -319,9 +323,11 @@ test('QA requires a valid credential and has a separate five-scan daily allowanc
   for (const id of [10000, 10001]) assert.equal(await request(id), 200);
   assert.equal(await request(10002), 429);
   for (const id of [10002, 10003, 10004, 10005, 10006]) {
-    assert.equal(await request(id, 'Bearer ' + token), 200);
+    assert.equal(await request(id, 'Bearer ' + (id % 2 ? secondary : token)), 200);
   }
-  assert.equal(await request(10007, 'Bearer ' + token, '127.0.0.2'), 429);
+  for (const credential of [token, secondary]) {
+    assert.equal(await request(10007, 'Bearer ' + credential, '127.0.0.2'), 429);
+  }
   assert.equal(await request(10007), 429);
   assert.equal(await request(10007, undefined, '127.0.0.2'), 200);
 });
