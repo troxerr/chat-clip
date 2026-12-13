@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=4">
-  <script type="module" src="/vod-checker/checker.js?v=9"></script>
+  <script type="module" src="/vod-checker/checker.js?v=10"></script>
   <script src="/analytics.js?v=2" defer></script>
   <script type="application/ld+json">
 {
@@ -85,6 +85,7 @@
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
         <label class="checker-viewer-option"><input type="checkbox" id="short-scan"> Scan 15 minutes</label>
+        <label class="checker-viewer-option"><input type="checkbox" id="fourth-beta"> Add spike #4 for review (Beta)</label>
         <label class="checker-viewer-option"><input type="checkbox" id="viewer-beta"> Add one viewer-nominated clip (Beta)</label>
         <fieldset id="scan-window" class="checker-trim" hidden disabled>
           <legend id="window-label">Choose a five-hour scan window</legend>
@@ -131,6 +132,17 @@
       <p class="fine" id="ai-review-disclosure" hidden>Google Gemini generates this note from aggregate chat activity.</p>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
+      <p id="fourth-status" role="status" hidden></p>
+      <section class="checker-card checker-viewer-card" id="fourth-suggestion" hidden aria-labelledby="fourth-heading">
+        <h2 id="fourth-heading">Spike #4</h2>
+        <p id="fourth-range"></p>
+        <div class="checker-viewer-actions">
+          <a class="checker-cut" id="fourth-link" target="_blank" rel="noopener noreferrer">Review on Twitch</a>
+          <button type="button" id="fourth-keep" aria-pressed="false">Keep</button>
+          <button type="button" id="fourth-skip" aria-pressed="false">Skip</button>
+        </div>
+        <small id="fourth-rating" role="status"></small>
+      </section>
       <p id="viewer-status" role="status" hidden></p>
       <section class="checker-card checker-viewer-card" id="viewer-suggestion" hidden aria-labelledby="viewer-heading">
         <h2 id="viewer-heading">Viewer-nominated clip</h2>
@@ -141,11 +153,11 @@
           <button type="button" id="viewer-keep" aria-pressed="false">Keep</button>
           <button type="button" id="viewer-skip" aria-pressed="false">Skip</button>
         </div>
+        <small id="viewer-rating" role="status"></small>
+      </section>
         <label class="checker-viewer-option" id="share-rating-option" hidden>
           <input type="checkbox" id="share-rating" autocomplete="off"> Share new Keep/Skip decisions with ClipSpike via Plausible on this page
         </label>
-        <small id="viewer-rating" role="status"></small>
-      </section>
       <p class="fine">Copy the result link to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>

@@ -59,11 +59,13 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (req.method === 'POST' && authorization !== undefined && !qa) {
         return send(401, { error: 'Invalid QA credential.' });
       }
+      const fourth = req.method === 'GET' ? url.searchParams.get('fourth') === '1' : req.body?.fourth === true;
       const viewerBeta = req.method === 'GET' ? url.searchParams.get('viewer') === '1' : req.body?.viewer === true;
       if (viewerBeta) betaDeadline = AbortSignal.timeout(61_000);
       async function present(result, requestSignal) {
         const data = publicResult(result);
         if (short) data.minutes = 15;
+        if (fourth) data.fourthSpike = result.spikes[3] ?? null;
         if (!viewerBeta) return data;
         delete data.aiReviewNote;
         delete data.aiSuggestion;

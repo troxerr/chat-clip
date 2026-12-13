@@ -380,16 +380,24 @@ test('viewer beta enriches the same three picks without AI and keeps the cached 
     assert.equal(res.statusCode, 200);
     return data;
   }
-  const opted = await invoke('POST', '', { vod: '12345', viewer: true });
+  const opted = await invoke('POST', '', { vod: '12345', viewer: true, fourth: true });
+  assert.deepEqual(opted.fourthSpike, spikes[3]);
   assert.deepEqual(opted.spikes, spikes.slice(0, 3));
   assert.deepEqual(opted.viewerSuggestion, { slug: 'Test-ViewerClip', title: 'The comeback', start: 200, end: 225 });
   assert.deepEqual(cache, base);
   const standard = await invoke('GET', '?v=12345');
   assert.deepEqual(standard.spikes, opted.spikes);
   assert.equal(standard.viewerSuggestion, undefined);
+  assert.equal(standard.fourthSpike, undefined);
+  const extra = await invoke('GET', '?v=12345&fourth=1');
+  assert.deepEqual(extra.spikes, standard.spikes);
+  assert.deepEqual(extra.fourthSpike, spikes[3]);
+  assert.equal(extra.viewerSuggestion, undefined);
   assert.equal(lookups, 1);
   const fallback = await invoke('GET', '?v=12345&viewer=1');
   assert.equal(fallback.viewerStatus, 'unavailable');
+  cache = { ...base, spikes: spikes.slice(0, 3) };
+  assert.equal((await invoke('GET', '?v=12345&fourth=1')).fourthSpike, null);
   assert.deepEqual(fallback.spikes, opted.spikes);
 });
 

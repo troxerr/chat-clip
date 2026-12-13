@@ -200,6 +200,13 @@ function trimControls(data, spike, index) {
   return controls;
 }
 
+const fourthBeta = select('fourth-beta');
+const fourthPreference = 'clipspike.fourth-beta';
+try { fourthBeta.checked = localStorage.getItem(fourthPreference) === '1'; } catch {}
+fourthBeta.addEventListener('change', () => {
+  if (!fourthBeta.checked) shareRating.checked = false;
+  try { localStorage.setItem(fourthPreference, fourthBeta.checked ? '1' : '0'); } catch {}
+});
 const viewerBeta = select('viewer-beta');
 const viewerPreference = 'clipspike.viewer-beta';
 const ratingKey = slug => 'clipspike.viewer-rating.' + slug;
@@ -207,7 +214,7 @@ const sessionRatings = new Map();
 const shareRating = select('share-rating');
 shareRating.checked = false;
 function updateSharingOption() {
-  select('share-rating-option').hidden = !window.clipSpikeAnalyticsAllowed?.();
+  select('share-rating-option').hidden = !window.clipSpikeAnalyticsAllowed?.() || !(active?.viewerSuggestion || active?.fourthSpike);
 }
 window.addEventListener('clipspike-analytics-ready', updateSharingOption);
 updateSharingOption();
@@ -238,34 +245,62 @@ function renderViewer(data) {
   link.href = 'https://clips.twitch.tv/' + clip.slug;
   select('viewer-title').textContent = clip.title ?? '';
   select('viewer-range').textContent = timestamp(clip.start) + '–' + timestamp(clip.end) + ' in the VOD';
-  let rating = sessionRatings.get(clip.slug);
-  try { rating ??= localStorage.getItem(ratingKey(clip.slug)); } catch {}
-  select('viewer-keep').setAttribute('aria-pressed', rating === 'keep');
-  select('viewer-skip').setAttribute('aria-pressed', rating === 'skip');
-  select('viewer-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
+  renderRating('viewer', ratingKey(clip.slug));
 }
 
-for (const rating of ['keep', 'skip']) {
-  select('viewer-' + rating).addEventListener('click', () => {
-    const clip = active?.viewerSuggestion;
-    if (!clip) return;
-    if (select('viewer-' + rating).getAttribute('aria-pressed') === 'true') return;
-    sessionRatings.set(clip.slug, rating);
-    try { localStorage.setItem(ratingKey(clip.slug), rating); } catch {}
-    renderViewer(active);
-    if (viewerBeta.checked && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
-      track('viewer_nomination_rating', {
-        decision: rating,
-        scan: active.minutes === 15 ? '15m' : 'standard',
-        coverage: active.incomplete ? 'partial' : 'complete'
-      });
-    }
-  });
+function fourthKey(data) {
+  const { start, end } = data.fourthSpike;
+  return `clipspike.fourth-rating.${data.vodId}.${start}.${end}`;
+}
+
+function renderFourth(data) {
+  const clip = data.fourthSpike;
+  const status = select('fourth-status');
+  status.hidden = clip !== null;
+  status.textContent = clip === null ? 'This scan found fewer than four spikes.' : '';
+  select('fourth-suggestion').hidden = !clip;
+  if (!clip) return;
+  select('fourth-link').href = twitchLink(data.vodId, clip.start);
+  select('fourth-range').textContent = timestamp(clip.start) + '–' + timestamp(clip.end) + ' in the VOD';
+  renderRating('fourth', fourthKey(data));
+}
+
+function renderRating(source, key) {
+  let rating = sessionRatings.get(key);
+  try { rating ??= localStorage.getItem(key); } catch {}
+  select(source + '-keep').setAttribute('aria-pressed', rating === 'keep');
+  select(source + '-skip').setAttribute('aria-pressed', rating === 'skip');
+  select(source + '-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
+}
+
+for (const source of ['viewer', 'fourth']) {
+  for (const rating of ['keep', 'skip']) {
+    const button = select(source + '-' + rating);
+    button.addEventListener('click', () => {
+      const viewer = source === 'viewer';
+      const clip = viewer ? active?.viewerSuggestion : active?.fourthSpike;
+      if (!clip || button.getAttribute('aria-pressed') === 'true') return;
+      const key = viewer ? ratingKey(clip.slug) : fourthKey(active);
+      sessionRatings.set(key, rating);
+      try { localStorage.setItem(key, rating); } catch {}
+      renderRating(source, key);
+      const enabled = viewer ? viewerBeta.checked : fourthBeta.checked;
+      if (enabled && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
+        track(viewer ? 'viewer_nomination_rating' : 'fourth_spike_rating', {
+          decision: rating,
+          scan: active.minutes === 15 ? '15m' : 'standard',
+          coverage: active.incomplete ? 'partial' : 'complete'
+        });
+      }
+    });
+  }
 }
 
 function render(data, moveFocus, source = 'sample') {
   active = data;
   renderViewer(data);
+  renderFourth(data);
+  updateSharingOption();
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
@@ -307,10 +342,11 @@ function render(data, moveFocus, source = 'sample') {
     return card;
   }));
   if (!data.spikes.length) select('spikes').append(element('p', 'No distinct chat surges stood out in this replay.'));
-  select('upgrade').hidden = data.totalSpikes <= 3;
+  const shown = data.fourthSpike ? 4 : 3;
+  select('upgrade').hidden = data.totalSpikes <= shown;
   select('upgrade-title').textContent = `Found ${data.totalSpikes} total spikes in this scan.`;
-  select('locked').replaceChildren(...Array.from({ length: Math.max(0, Math.min(10, data.totalSpikes) - 3) }, (_, index) =>
-    element('div', `Spike #${index + 4} · Locked`, 'checker-card')));
+  select('locked').replaceChildren(...Array.from({ length: Math.max(0, Math.min(10, data.totalSpikes) - shown) }, (_, index) =>
+    element('div', `Spike #${index + shown + 1} · Locked`, 'checker-card')));
   results.hidden = false;
   draw();
   if (moveFocus) select('vod-title').focus();
@@ -321,6 +357,7 @@ function setPending(controller) {
   submit.disabled = Boolean(controller);
   shortScan.disabled = Boolean(controller);
   windowInput.disabled = Boolean(controller);
+  fourthBeta.disabled = Boolean(controller);
   viewerBeta.disabled = Boolean(controller);
   cancel.hidden = !controller;
 }
@@ -425,17 +462,19 @@ async function load(value, fresh, start) {
   setPending(controller);
   showStatus(fresh ? 'Checking chat replay… A new scan may take up to a minute.' : 'Loading the saved scan…');
   const url = new URL(api);
+  const fourth = fourthBeta.checked;
   const viewer = viewerBeta.checked;
   if (!fresh) {
     url.searchParams.set('v', value);
     if (shortScan.checked) url.searchParams.set('minutes', '15');
+    if (fourth) url.searchParams.set('fourth', '1');
     if (viewer) url.searchParams.set('viewer', '1');
     if (start !== undefined) url.searchParams.set('start', start);
   }
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(shortScan.checked && { minutes: 15 }), ...(viewer && { viewer }) }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(shortScan.checked && { minutes: 15 }), ...(fourth && { fourth }), ...(viewer && { viewer }) }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
     const { ok, status, streamed, data } = await readScan(response, controller);
