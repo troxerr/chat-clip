@@ -25,7 +25,9 @@ function createHandler(env = process.env, store = createStore) {
     }
     if (req.method !== 'POST') return done(405);
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return done(415);
-    const { vod, start, short, from, to, token, revision, decision, share } = req.body || {};
+    const { vod, start, short, from, to, token, revision, decision, share, reason } = req.body || {};
+    if (reason !== undefined && (decision !== 'skip' ||
+        !['routine', 'menu', 'uneventful', 'timing', 'duplicate', 'other'].includes(reason))) return done(400);
     if (share !== true || typeof vod !== 'string' || !/^[1-9]\d{4,17}$/.test(vod) ||
         typeof short !== 'boolean' || (start !== null && (!Number.isSafeInteger(start) || start < 0)) ||
         !Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from ||
@@ -53,7 +55,7 @@ function createHandler(env = process.env, store = createStore) {
       const clip = result?.spikes?.[3];
       if (!clip || result.incomplete !== false || result.throttled || result.replayFallback ||
           clip.start !== from || clip.end !== to) return done(409);
-      const record = { day, revision, decision, scan: short ? '15m' : 'standard',
+      const record = { day, revision, decision, reason, scan: short ? '15m' : 'standard',
         score: clip.score, chattersPerMinute: clip.chattersPerMinute,
         clipRequests: clip.clipRequests, duration: to - from,
         thirdScore: result.spikes[2].score };

@@ -55,3 +55,7 @@ The legal pages are the published policy, terms, and EULA. They are not a lawyer
 ### Spike #4 feedback
 
 Run `node tools/fourth-feedback.cjs` with KV_REST_API_URL and KV_REST_API_READ_ONLY_TOKEN in the environment. Use --json for a private analysis export. The report covers the latest shared rating per browser token and clip in the last 90 days. Group rows overlap. Keep rate means Keep / (Keep + Skip) among submitted votes, not all scans or unique people. Local-only votes and incomplete scans are excluded. Cleared browser storage or multiple devices can produce multiple votes. No ranking is automatically updated. Treat comparisons as observational and validate changes on fresh blinded samples.
+
+The bonus clip uses the existing saved GET only after a manual reveal, or the existing fourth option for automatic display. Keep and Skip remain local until Share this rating is clicked. A shared Skip may include one preset reason. The report displays reason counts separately and --json includes reason when supplied.
+
+For analytics-consenting visits, compare the Plausible custom events fourth_spike_eligible, fourth_spike_revealed, fourth_spike_opened and fourth_spike_shared. Each is emitted at most once per rendered complete result, with scan type only. Automatic displays count as reveals. Opens count link clicks. Users can share without opening Twitch, so these counts do not imply a strict sequence. Use the read-only report for the 100-rating threshold.

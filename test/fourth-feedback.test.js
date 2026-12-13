@@ -23,6 +23,8 @@ test('feedback validates cached fourth, excludes partial scans and stores only r
   assert.equal(await submit({},'https://invalid'),403);
   assert.equal(await submit({share:false}),400);
   assert.equal(await submit({decision:'other'}),400);
+  assert.equal(await submit({reason:'menu'}),400);
+  assert.equal(await submit({decision:'skip',reason:'free text'}),400);
   assert.equal(commands.length,0);
   assert.equal(await submit({from:1999}),409);
   result.incomplete=true;
@@ -36,5 +38,10 @@ test('feedback validates cached fourth, excludes partial scans and stores only r
   assert.equal(last[3],first[3]);
   const record=JSON.parse(last[5]);
   assert.deepEqual(record,{day:record.day,revision:2,decision:'skip',score:7,scan:'15m',duration:40,chattersPerMinute:80,clipRequests:2,thirdScore:8});
+  assert.equal(await submit({revision:3,decision:'skip',reason:'menu'}),204);
+  assert.equal(JSON.parse(commands.at(-1)[5]).reason,'menu');
+  assert.equal(commands.at(-1)[3],first[3]);
+  assert.equal(await submit({revision:4,decision:'keep'}),204);
+  assert.equal(JSON.parse(commands.at(-1)[5]).reason,undefined);
   assert.equal(result.spikes[3],clip);
 });

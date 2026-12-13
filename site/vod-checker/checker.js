@@ -204,7 +204,6 @@ const fourthBeta = select('fourth-beta');
 const fourthPreference = 'clipspike.fourth-beta';
 try { fourthBeta.checked = localStorage.getItem(fourthPreference) === '1'; } catch {}
 fourthBeta.addEventListener('change', () => {
-  if (!fourthBeta.checked) shareRating.checked = false;
   try { localStorage.setItem(fourthPreference, fourthBeta.checked ? '1' : '0'); } catch {}
 });
 const viewerBeta = select('viewer-beta');
@@ -214,7 +213,7 @@ const sessionRatings = new Map();
 const shareRating = select('share-rating');
 shareRating.checked = false;
 function updateSharingOption() {
-  select('share-rating-option').hidden = !window.clipSpikeAnalyticsAllowed?.() || !(active?.viewerSuggestion || active?.fourthSpike);
+  select('share-rating-option').hidden = !window.clipSpikeAnalyticsAllowed?.() || !active?.viewerSuggestion;
 }
 window.addEventListener('clipspike-analytics-ready', updateSharingOption);
 updateSharingOption();
@@ -253,33 +252,126 @@ function fourthKey(data) {
   return `clipspike.fourth-rating.${data.vodId}.${start}.${end}`;
 }
 
+const scanStarts = new WeakMap();
+let bonus;
+function funnel(state, stage) {
+  if (!state.eligible || state.events.has(stage) || !window.clipSpikeAnalyticsAllowed?.()) return;
+  state.events.add(stage);
+  track('fourth_spike_' + stage, { scan: state.data.minutes === 15 ? '15m' : 'standard' });
+}
+
 function renderFourth(data) {
+  const eligible = scanStarts.has(data) && data.incomplete === false && !data.throttled &&
+    !data.replayFallback && data.totalSpikes >= 4 && data.spikes.length === 3;
+  const state = bonus = { data, eligible, events: new Set() };
+  select('bonus-offer').hidden = !eligible || Boolean(data.fourthSpike);
+  select('bonus-reveal').disabled = false;
+  select('fourth-status').hidden = data.fourthSpike !== null;
+  select('fourth-status').textContent = data.fourthSpike === null ? 'This scan found fewer than four spikes.' : '';
+  select('fourth-suggestion').hidden = true;
+  if (data.fourthSpike) showFourth(state);
+  // Record exposure after the results have been rendered.
+  if (!eligible) return;
+  setTimeout(() => {
+    if (active !== data || bonus !== state || results.hidden) return;
+    funnel(state, 'eligible');
+    if (data.fourthSpike) funnel(state, 'revealed');
+  }, 0);
+}
+
+function showFourth(state) {
+  const { data } = state;
   const clip = data.fourthSpike;
-  const status = select('fourth-status');
-  status.hidden = clip !== null;
-  status.textContent = clip === null ? 'This scan found fewer than four spikes.' : '';
-  select('fourth-suggestion').hidden = !clip;
-  if (!clip) return;
+  select('bonus-offer').hidden = true;
+  select('fourth-status').hidden = true;
+  select('fourth-suggestion').hidden = false;
   select('fourth-link').href = twitchLink(data.vodId, clip.start);
   select('fourth-range').textContent = timestamp(clip.start) + '–' + timestamp(clip.end) + ' in the VOD';
   renderRating('fourth', fourthKey(data));
+  state.rating = ['keep', 'skip'].find(x => select('fourth-' + x).getAttribute('aria-pressed') === 'true');
+  showDecision(state);
 }
 
-function renderRating(source, key) {
-  let rating = sessionRatings.get(key);
-  try { rating ??= localStorage.getItem(key); } catch {}
-  select(source + '-keep').setAttribute('aria-pressed', rating === 'keep');
-  select(source + '-skip').setAttribute('aria-pressed', rating === 'skip');
-  select(source + '-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
+select('bonus-reveal').addEventListener('click', async () => {
+  const state = bonus;
+  if (!state?.eligible || state.data !== active || active.fourthSpike) return;
+  const { data } = state;
+  const url = new URL(api);
+  url.searchParams.set('v', data.vodId);
+  url.searchParams.set('fourth', '1');
+  const start = scanStarts.get(data);
+  if (start !== null) url.searchParams.set('start', start);
+  if (data.minutes === 15) url.searchParams.set('minutes', '15');
+  select('bonus-reveal').disabled = true;
+  const status = select('fourth-status');
+  status.hidden = false;
+  status.textContent = 'Opening the saved highlight…';
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw Error();
+    const saved = await response.json();
+    if (active !== data || bonus !== state) return;
+    if (!saved.fourthSpike || saved.incomplete !== false || saved.vodId !== data.vodId ||
+        saved.scanStart !== data.scanStart || saved.scanEnd !== data.scanEnd ||
+        data.spikes.some((clip,i) => clip.start !== saved.spikes[i]?.start || clip.end !== saved.spikes[i]?.end)) throw Error();
+    data.fourthSpike = saved.fourthSpike;
+    showFourth(state);
+    select('fourth-link').focus();
+    funnel(state, 'revealed');
+  } catch {
+    if (active !== data || bonus !== state) return;
+    status.textContent = 'The saved bonus clip is unavailable. Your top three are unchanged.';
+    select('bonus-reveal').disabled = false;
+  }
+});
+
+select('fourth-link').addEventListener('click', () => {
+  bonus.awaitingReturn = !bonus.rating && !bonus.prompted;
+  funnel(bonus, 'opened');
+});
+function returned() {
+  if (document.hidden || !bonus?.awaitingReturn || bonus.data !== active || results.hidden || bonus.rating) return;
+  bonus.awaitingReturn = false;
+  bonus.prompted = true;
+  select('bonus-question').textContent = 'How was that clip?';
+  select('bonus-review').classList.add('returned');
+}
+window.addEventListener('focus', returned);
+document.addEventListener('visibilitychange', returned);
+
+function showDecision(state) {
+  const { rating, reason, eligible, sending, shared } = state;
+  select('bonus-review').classList.remove('returned');
+  select('bonus-question').textContent = 'Was this worth clipping?';
+  select('skip-reasons').hidden = rating !== 'skip' || !eligible;
+  for (const button of select('skip-reasons').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', button.value === reason);
+    button.disabled = Boolean(sending);
+  }
+  for (const choice of ['keep', 'skip']) select('fourth-' + choice).disabled = Boolean(sending);
+  select('bonus-sharing').hidden = !eligible || !rating || Boolean(shared);
+  select('bonus-share').disabled = Boolean(sending);
+  select('fourth-rating').textContent = sending ? 'Sharing…' : shared ? 'Thanks! Rating shared with ClipSpike.' :
+    state.failed ? 'Could not share. Your choice is still local. Try again.' :
+    rating ? 'Saved locally. Changes are private until shared.' : 'Keep and Skip are private by default.';
 }
 
-// Only a real scan response can be rated for ranking. Never send saved
-// ratings on render, when restoring preferences, or when sharing is enabled.
-const scanStarts = new WeakMap();
-async function shareFourth(data, key, decision) {
-  if (!scanStarts.has(data) || data.incomplete !== false || data.replayFallback || data.throttled) return;
+select('skip-reasons').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || bonus.rating !== 'skip' || bonus.sending) return;
+  bonus.reason = button.value === bonus.reason ? undefined : button.value;
+  bonus.shared = bonus.failed = false;
+  showDecision(bonus);
+});
+
+select('bonus-share').addEventListener('click', async () => {
+  const state = bonus;
+  if (!state?.eligible || state.data !== active || !state.rating || state.shared || state.sending) return;
+  const { data, rating: decision, reason } = state;
   const { start: from, end: to } = data.fourthSpike;
-  const receipt = key + '.receipt';
+  const receipt = fourthKey(data) + '.receipt';
+  state.sending = true;
+  showDecision(state);
   try {
     const previous = JSON.parse(localStorage.getItem(receipt) || 'null');
     const token = previous?.token ?? crypto.randomUUID();
@@ -288,15 +380,27 @@ async function shareFourth(data, key, decision) {
     const response = await fetch(new URL('/api/fourth-feedback', api), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ share: true, vod: String(data.vodId), start: scanStarts.get(data),
-        short: data.minutes === 15, from, to, token, revision, decision })
+        short: data.minutes === 15, from, to, token, revision, decision, reason })
     });
-    if (!response.ok) throw Error('Feedback unavailable');
-  } catch {
-    if (active === data && sessionRatings.get(key) === decision) {
-      select('fourth-rating').textContent += ' · Ranking feedback could not be saved.';
-    }
+    if (response.status !== 204) throw Error();
+    state.shared = true;
+    funnel(state, 'shared');
+  } catch { state.failed = true; }
+  finally {
+    state.sending = false;
+    if (bonus === state && active === data) showDecision(state);
   }
+});
+
+
+function renderRating(source, key) {
+  let rating = sessionRatings.get(key);
+  try { rating ??= localStorage.getItem(key); } catch {}
+  select(source + '-keep').setAttribute('aria-pressed', rating === 'keep');
+  select(source + '-skip').setAttribute('aria-pressed', rating === 'skip');
+  select(source + '-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
 }
 
 for (const source of ['viewer', 'fourth']) {
@@ -310,10 +414,13 @@ for (const source of ['viewer', 'fourth']) {
       sessionRatings.set(key, rating);
       try { localStorage.setItem(key, rating); } catch {}
       renderRating(source, key);
-      const enabled = viewer ? viewerBeta.checked : fourthBeta.checked;
-      if (enabled && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
-        if (!viewer) void shareFourth(active, key, rating);
-        track(viewer ? 'viewer_nomination_rating' : 'fourth_spike_rating', {
+      if (!viewer) {
+        bonus.rating = rating;
+        bonus.reason = undefined;
+        bonus.failed = bonus.shared = bonus.awaitingReturn = false;
+        showDecision(bonus);
+      } else if (viewerBeta.checked && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
+        track('viewer_nomination_rating', {
           decision: rating,
           scan: active.minutes === 15 ? '15m' : 'standard',
           coverage: active.incomplete ? 'partial' : 'complete'
@@ -369,7 +476,7 @@ function render(data, moveFocus, source = 'sample') {
     return card;
   }));
   if (!data.spikes.length) select('spikes').append(element('p', 'No distinct chat surges stood out in this replay.'));
-  const shown = data.fourthSpike ? 4 : 3;
+  const shown = (data.fourthSpike || bonus.eligible) ? 4 : 3;
   select('upgrade').hidden = data.totalSpikes <= shown;
   select('upgrade-title').textContent = `Found ${data.totalSpikes} total spikes in this scan.`;
   select('locked').replaceChildren(...Array.from({ length: Math.max(0, Math.min(10, data.totalSpikes) - shown) }, (_, index) =>

@@ -31,6 +31,12 @@ async function report() {
       counts.get(group)[r.decision]++;
     }
   }
+  const reasons = new Map();
+  for (const r of ratings) if (r.decision === 'skip') {
+    const reason = r.reason || 'unspecified';
+    reasons.set(reason, (reasons.get(reason) || 0) + 1);
+  }
+  if (reasons.size) console.table([...reasons].map(([reason, skips]) => ({reason, skips})));
   console.table([...counts].map(([group,{keep,skip}])=>({group,keep,skip,
     rate:keep+skip?(100*keep/(keep+skip)).toFixed(1)+'%':'—'})));
 }
