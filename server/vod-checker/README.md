@@ -67,7 +67,11 @@ Spikes and clip bounds use absolute VOD timestamps, and the result includes
 
 The Twitch adapter
 uses the desktop application's anonymous GraphQL replay fetcher, whose persisted
-query and pagination behavior depend on Twitch's web API. Dense chat may hit the
+query and pagination behavior depend on Twitch's web API. The web scanner queues
+short replay slices across up to eight workers. It preserves offset pagination
+and deduplication across the full selected window. If chat stalls, the API can rank the longest
+contiguous range with verified coverage. The page labels that range, and its
+saved result lasts five minutes so a later scan can retry the full window. Dense chat may hit the
 scan deadline or exceed an offset page's capacity. Synthetic samples never call
 Twitch. Fresh scans, cache misses, and Redis operations count toward provider usage.
 

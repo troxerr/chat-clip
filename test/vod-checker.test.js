@@ -416,3 +416,53 @@ test('a failed emote lookup does not fail the scan', async (t) => {
   assert.equal(emoteLookups, 2);
   assert.equal(result.spikes.length, 1);
 });
+
+test('bounded replay slices cover the same window without duplicate chat or extra workers', async () => {
+  const comments = Array.from({ length: 31 }, (_, index) => ({
+    id: 'row-' + index, contentOffsetSeconds: index * 60
+  }));
+  let inFlight = 0;
+  let peak = 0;
+  const requested = [];
+  const fetchImpl = async (_, { body }) => {
+    const offset = JSON.parse(body).variables.contentOffsetSeconds;
+    requested.push(offset);
+    peak = Math.max(peak, ++inFlight);
+    await new Promise(resolve => setImmediate(resolve));
+    inFlight--;
+    const remaining = comments.filter(row => row.contentOffsetSeconds >= offset);
+    return Response.json({ data: { video: { comments: {
+      edges: remaining.slice(0, 6).map(node => ({ node })),
+      pageInfo: { hasNextPage: remaining.length > 6 }
+    } } } });
+  };
+  const rows = await fetchChat('12345', { end: 1800, workers: 2, sliceSeconds: 300, fetchImpl });
+  assert.deepEqual(rows.map(row => row.id), comments.slice(0, -1).map(row => row.id));
+  assert.equal(peak, 2);
+  assert.deepEqual(requested.sort((a, b) => a - b), [0, 300, 600, 900, 1200, 1500]);
+});
+
+test('a missing replay slice ranks only the longest contiguous covered range', async t => {
+  const { scan } = require('../server/vod-checker/fetcher');
+  const edges = offset => [{ node: {
+    id: 'row' + offset, contentOffsetSeconds: offset, commenter: { login: 'chat' },
+    message: { fragments: [{ text: 'nice' }] }
+  } }];
+  const page = ({ variables }) => {
+    const start = variables.contentOffsetSeconds;
+    const boundary = start === 300 ? 301 : start + 300;
+    return { data: { video: { comments: {
+      edges: [...edges(start), ...edges(boundary)], pageInfo: { hasNextPage: start !== 300 }
+    } } } };
+  };
+  t.mock.method(globalThis, 'fetch', async (url, { body } = {}) => {
+    if (String(url).startsWith('https://7tv.io/')) return Response.json({ emotes: [] });
+    const query = JSON.parse(body);
+    return Response.json(Array.isArray(query) ? query.map(page) : page(query));
+  });
+  const result = await scan('12345', { window: { vod: { ...vod, lengthSeconds: 1200 }, start: 0, end: 1200 } });
+  assert.equal(result.scanStart, 600);
+  assert.equal(result.scanEnd, 1200);
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.replayFallback, { requestedStart: 0, requestedEnd: 1200 });
+});

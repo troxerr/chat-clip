@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const cacheSeconds = 7 * 86400;
+const fallbackCacheSeconds = 300;
 const lockSeconds = 75;
 const claimScript = `
 if redis.call('EXISTS', KEYS[1]) == 1 then return 'cached' end
@@ -43,7 +44,7 @@ function createStore(env = process.env) {
       },
       finish(id, lease, result) {
         return run('EVAL', finishScript, 2, key('result', id), key('lock', id), lease,
-          result ? JSON.stringify(result) : '', cacheSeconds);
+          result ? JSON.stringify(result) : '', result?.replayFallback ? fallbackCacheSeconds : cacheSeconds);
       }
     };
   }
@@ -82,7 +83,7 @@ function createStore(env = process.env) {
       const lock = key('lock', id);
       if (data[lock]?.value !== lease) return;
       delete data[lock];
-      if (result) data[key('result', id)] = entry(result, cacheSeconds);
+      if (result) data[key('result', id)] = entry(result, result.replayFallback ? fallbackCacheSeconds : cacheSeconds);
       write(data);
     }
   };

@@ -111,7 +111,7 @@ function resultLink(data) {
   const url = new URL('/vod-checker/', location.origin);
   if (data.vodId) {
     url.searchParams.set('v', data.vodId);
-    if (data.duration > fiveHours && data.scanStart !== undefined) url.searchParams.set('start', data.scanStart);
+    if (data.duration > fiveHours && data.scanStart !== undefined) url.searchParams.set('start', data.replayFallback?.requestedStart ?? data.scanStart);
   } else url.searchParams.set('sample', new URLSearchParams(location.search).get('sample'));
   url.searchParams.set('utm_source', 'clipspike_share');
   url.searchParams.set('utm_medium', 'referral');
@@ -251,7 +251,9 @@ function render(data, moveFocus, source = 'sample') {
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
   select('coverage').hidden = !data.incomplete;
-  select('coverage').textContent = !data.incomplete ? '' : data.throttled
+  select('coverage').textContent = data.replayFallback
+    ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} of the requested range.`
+    : !data.incomplete ? '' : data.throttled
     ? 'Twitch stopped returning chat during this scan, so some spikes may be missing. Scan again in a few minutes.'
     : 'Twitch capped some dense chat pages. Spike counts may be incomplete.';
   const reviewNote = select('ai-review-note');
@@ -417,7 +419,7 @@ async function load(value, fresh, start) {
       windowInput.focus();
       return;
     }
-    if (data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.scanStart);
+    if (data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.replayFallback?.requestedStart ?? data.scanStart);
     if (fresh) updateUrl('v', data.vodId, start);
     showStatus('');
     const source = streamed ? 'live' : 'cached';
