@@ -51,3 +51,7 @@ Never link GitHub's `/releases/latest` or a draft release. Release versions are 
 - Add analytics only if the privacy policy and consent flow cover it.
 
 The legal pages are the published policy, terms, and EULA. They are not a lawyer's opinion.
+
+### Spike #4 feedback
+
+Run  with KV_REST_API_URL and KV_REST_API_READ_ONLY_TOKEN in the environment. Use --json for a private analysis export. The report covers the latest shared rating per browser token and clip in the last 90 days. Group rows overlap. Keep rate means Keep / (Keep + Skip) among submitted votes, not all scans or unique people. Local-only votes and incomplete scans are excluded. Cleared browser storage or multiple devices can produce multiple votes. No ranking is automatically updated. Treat comparisons as observational and validate changes on fresh blinded samples.

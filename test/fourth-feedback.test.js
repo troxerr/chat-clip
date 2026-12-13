@@ -1,0 +1,40 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHandler } = require('../api/fourth-feedback');
+const body = { vod:'12345', short:true, start:1800, from:2000, to:2040, token:require('node:crypto').randomUUID(), revision:1, decision:'keep', share:true };
+const origin = 'https://clipspike.com';
+
+test('feedback validates cached fourth, excludes partial scans and stores only ranking signals', async t => {
+  const clip = {start:2000,end:2040,score:7,chattersPerMinute:80,clipRequests:2,keywords:['secret']};
+  const result = {spikes:[{}, {}, {score:8}, clip],incomplete:false};
+  const commands = [];
+  t.mock.method(global,'fetch',async (_,opts) => {
+    commands.push(JSON.parse(opts.body));
+    return Response.json({result:1});
+  });
+  const handler = createHandler({KV_REST_API_URL:'https://invalid',KV_REST_API_TOKEN:'test'},()=>({
+    get(key) {assert.equal(key,'12345:1800:15');return result;}
+  }));
+  async function submit(changes={}, site=origin) {
+    const res={setHeader(){},end(){}};
+    await handler({method:'POST',headers:{origin:site,'content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'},body:{...body,...changes}},res);
+    return res.statusCode;
+  }
+  assert.equal(await submit({},'https://invalid'),403);
+  assert.equal(await submit({share:false}),400);
+  assert.equal(await submit({decision:'other'}),400);
+  assert.equal(commands.length,0);
+  assert.equal(await submit({from:1999}),409);
+  result.incomplete=true;
+  assert.equal(await submit(),409);
+  result.incomplete=false;
+  assert.equal(commands.length,2);
+  assert.equal(await submit({score:999}),204);
+  const first=commands.at(-1);
+  assert.equal(await submit({revision:2,decision:'skip'}),204);
+  const last=commands.at(-1);
+  assert.equal(last[3],first[3]);
+  const record=JSON.parse(last[5]);
+  assert.deepEqual(record,{day:record.day,revision:2,decision:'skip',score:7,scan:'15m',duration:40,chattersPerMinute:80,clipRequests:2,thirdScore:8});
+  assert.equal(result.spikes[3],clip);
+});

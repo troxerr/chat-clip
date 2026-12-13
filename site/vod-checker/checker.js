@@ -273,6 +273,32 @@ function renderRating(source, key) {
   select(source + '-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
 }
 
+// Only a real scan response can be rated for ranking. Never send saved
+// ratings on render, when restoring preferences, or when sharing is enabled.
+const scanStarts = new WeakMap();
+async function shareFourth(data, key, decision) {
+  if (!scanStarts.has(data) || data.incomplete !== false || data.replayFallback || data.throttled) return;
+  const { start: from, end: to } = data.fourthSpike;
+  const receipt = key + '.receipt';
+  try {
+    const previous = JSON.parse(localStorage.getItem(receipt) || 'null');
+    const token = previous?.token ?? crypto.randomUUID();
+    const revision = Math.max(Date.now(), (previous?.revision ?? 0) + 1);
+    localStorage.setItem(receipt, JSON.stringify({ token, revision }));
+    const response = await fetch(new URL('/api/fourth-feedback', api), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+      body: JSON.stringify({ share: true, vod: String(data.vodId), start: scanStarts.get(data),
+        short: data.minutes === 15, from, to, token, revision, decision })
+    });
+    if (!response.ok) throw Error('Feedback unavailable');
+  } catch {
+    if (active === data && sessionRatings.get(key) === decision) {
+      select('fourth-rating').textContent += ' · Ranking feedback could not be saved.';
+    }
+  }
+}
+
 for (const source of ['viewer', 'fourth']) {
   for (const rating of ['keep', 'skip']) {
     const button = select(source + '-' + rating);
@@ -286,6 +312,7 @@ for (const source of ['viewer', 'fourth']) {
       renderRating(source, key);
       const enabled = viewer ? viewerBeta.checked : fourthBeta.checked;
       if (enabled && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
+        if (!viewer) void shareFourth(active, key, rating);
         track(viewer ? 'viewer_nomination_rating' : 'fourth_spike_rating', {
           decision: rating,
           scan: active.minutes === 15 ? '15m' : 'standard',
@@ -497,6 +524,7 @@ async function load(value, fresh, start) {
     if (fresh) updateUrl('v', data.vodId, start);
     showStatus('');
     const source = streamed ? 'live' : 'cached';
+    scanStarts.set(data, start == null ? null : Number(start));
     render(data, fresh, source);
     track('vod_scan_complete', { source, highlights: data.spikes.length ? 'found' : 'none' });
   } catch (error) {
