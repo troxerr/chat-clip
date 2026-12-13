@@ -10,6 +10,11 @@ require("./lib/migrate.js").runMigration();
 //                           [--scan-only] [--full] [--sensitivity 1] [--gap 300]
 //                           [--ai-rank | --ai-vision]
 //                           [--hook] [--hook-text "TEXT"] [--captions] [--mute off|auto|manual]
+//                           [--social] [--facecam x,y,w,h]
+//
+// --social is for clips to post: captions, swear words muted and starred, and a
+// TikTok-safe layout. --facecam gives the webcam's place in the stream as
+// fractions of the frame; without it the whole frame stays centered.
 //
 // With CLIPSPIKE_EVENTS=1 it writes the same JSONL event protocol as the
 // live recorder so the macOS app can drive it.
@@ -29,7 +34,7 @@ const { scanChat } = require("./lib/vodscan.js");
 const { MAX_CANDIDATES, VISION_MODEL, checkModel, checkVisionModel, suggestVodMoment } = require("./lib/vod-rank.js");
 const { readConfig, reframeSettings, storageSettings } = require("./lib/appconfig.js");
 const { createJobStore } = require("./lib/jobstore.js");
-const { reframeClip, killAll: killReframes } = require("./lib/reframe.js");
+const { reframeClip, killAll: killReframes, tiktokGeometry } = require("./lib/reframe.js");
 const platform = require("./lib/platform.js");
 const overlays = require("./lib/overlays.js");
 const captions = require("./lib/captions.js");
@@ -87,11 +92,17 @@ function parseArgs(argv) {
     else if (arg === "--captions") options.captions = true;
     else if (arg === "--mute") options.mute = value();
     else if (arg === "--desktop") options.desktop = true;
+    else if (arg === "--social") options.social = true;
+    else if (arg === "--facecam") options.facecam = String(value() || "").split(",").map(Number);
     else if (arg === "--pre") options.pre = Math.max(0, Number(value()) || 0);
     else if (arg === "--post") options.post = Math.max(1, Number(value()) || 1);
     else if (!options.url) options.url = arg;
   }
   if (options.aiVision && !options.clipRange) options.top = 3;
+  if (options.social) {
+    options.captions = true;
+    if (options.mute === "off") options.mute = "auto";
+  }
   return options;
 }
 
@@ -349,7 +360,7 @@ function planOverlays(options, reframeConfig) {
 
 // Builds this clip's extra filter steps. Never throws: a failed overlay is
 // reported and the clip is saved without it.
-async function buildClipOverlays({ plan, options, moment, comments, emotes, words, width, height, metadata }) {
+async function buildClipOverlays({ plan, options, moment, comments, emotes, words, width, height, hookBottom, metadata }) {
   const none = { filters: [], cleanup() {} };
   if (!plan.hook && !plan.captions) return none;
   let dir;
@@ -361,9 +372,10 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, word
   const filters = [];
   if (plan.hook) {
     try {
-      const text = options.hookText || overlays.pickHookText(comments, moment.at, { emotes });
+      let text = options.hookText || overlays.pickHookText(comments, moment.at, { emotes });
+      if (options.mute !== "off") text = vodEdit.censorText(text);
       if (text) {
-        const prepared = overlays.prepareHook(dir, text, { width, height });
+        const prepared = overlays.prepareHook(dir, text, { width, height, hookBottom });
         if (prepared) {
           filters.push(...prepared.filters);
           metadata.hook = { text, lines: prepared.lines, source: options.hookText ? "manual" : "chat", burned: true };
@@ -442,7 +454,21 @@ async function editSpeech({ input, workDir, transcript, mute, selectWords, durat
   }
   const intervals = vodEdit.muteIntervals(words, selected, duration);
   if (!intervals.length) return { words, selected, input };
-  const draft = await vodEdit.renderMutedClip({ run, input, workDir, intervals, signal: cancellation.signal });
+  const render = (ranges) => vodEdit.renderMutedClip({ run, input, workDir, intervals: ranges, signal: cancellation.signal });
+  let draft;
+  if (mute === "auto") {
+    const listen = async (file) => {
+      const again = await captions.transcribeClip({ run, ...transcript, input: file, workDir });
+      cancellation.signal.throwIfAborted();
+      if (!again.ok || !Array.isArray(again.json?.transcription)) throw new Error("Could not check the muted audio.");
+      return overlays.wordsFromWhisperJson(again.json).filter(word => word.end > 0 && word.start < duration);
+    };
+    const result = await vodEdit.muteUntilClean({ intervals, duration, render, listen });
+    if (result.remaining) emit("error", { message: "A swear word may still be audible in this clip. Listen before posting it." });
+    draft = result.output;
+  } else {
+    draft = await render(intervals);
+  }
   await validateVideo(draft, { duration, signal: cancellation.signal });
   cancellation.signal.throwIfAborted();
   return { words, selected, input: draft };
@@ -598,6 +624,12 @@ async function main() {
   if (options.mute === "manual" && !options.desktop && (EVENTS || !process.stdin.isTTY || !process.stdout.isTTY)) {
     return fatal("Manual word muting requires an interactive terminal.");
   }
+  if (options.facecam) {
+    const [x, y, w, h] = options.facecam;
+    if (!options.social || options.facecam.length !== 4 || !(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.001 && y + h <= 1.001)) {
+      return fatal("Use --facecam x,y,w,h (fractions of the frame) together with --social.");
+    }
+  }
   const parsed = parseVodUrl(options.url);
   if (!parsed) {
     console.error("Paste a Twitch VOD link, like https://www.twitch.tv/videos/1234567890");
@@ -615,7 +647,11 @@ async function main() {
   if (!have("streamlink", ["--version"]) && needsVideo) return fatal("Missing streamlink. Install it with: brew install streamlink");
 
   const configResult = readConfig();
-  const reframeConfig = reframeSettings(configResult.config);
+  let reframeConfig = reframeSettings(configResult.config);
+  if (options.social) {
+    const [x, y, w, h] = options.facecam ?? [];
+    reframeConfig = { ...reframeConfig, layout: options.facecam ? "tiktok" : "blur", facecam: options.facecam ? { x, y, w, h } : null };
+  }
   const storageConfig = storageSettings(configResult.config);
   const jobStore = createJobStore();
 
@@ -881,7 +917,8 @@ async function main() {
       const verticalTarget = stem + "-9x16.mp4";
       const extras = await buildClipOverlays({
         plan: overlayPlan, options, moment, comments, emotes: emoteNames,
-        words: captionWords, width: reframeConfig.width, height: reframeConfig.height, metadata
+        words: captionWords, width: reframeConfig.width, height: reframeConfig.height, metadata,
+        hookBottom: reframeConfig.layout === "tiktok" ? tiktokGeometry({ width: reframeConfig.width, height: reframeConfig.height, facecam: reframeConfig.facecam }).camTop - 24 : null
       });
       // Free plan: after the weekly allowance, clips carry a watermark.
       cancellation.signal.throwIfAborted();
