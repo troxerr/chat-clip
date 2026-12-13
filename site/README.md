@@ -59,3 +59,8 @@ Run `node tools/fourth-feedback.cjs` with KV_REST_API_URL and KV_REST_API_READ_O
 The bonus clip uses the existing saved GET only after a manual reveal, or the existing fourth option for automatic display. Keep and Skip remain local until Share this rating is clicked. A shared Skip may include one preset reason. The report displays reason counts separately and --json includes reason when supplied.
 
 For analytics-consenting visits, compare the Plausible custom events fourth_spike_eligible, fourth_spike_revealed, fourth_spike_opened and fourth_spike_shared. Each is emitted at most once per rendered complete result, with scan type only. Automatic displays count as reveals. Opens count link clicks. Users can share without opening Twitch, so these counts do not imply a strict sequence. Use the read-only report for the 100-rating threshold.
+
+### Fourth spike feedback
+Run node tools/fourth-feedback.cjs --funnel --days=7 with the read-only Redis configuration for daily UTC counts (up to 30 days). Each stage counts consenting browsers once per day. Seen requires half the review link visible in a foreground tab. Opened measures clicks to Twitch, rated measures a local Keep or Skip click, and shared requires a successful explicit submission. People can skip steps or use multiple devices. The counters contain no vote or VOD details. Shared ratings are recorded independently of analytics consent.
+
+For testing append &qa=1 to the checker URL with a VOD query. QA receipts, ratings and counters are isolated. Server-side test records expire after 30 minutes.

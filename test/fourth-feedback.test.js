@@ -43,5 +43,34 @@ test('feedback validates cached fourth, excludes partial scans and stores only r
   assert.equal(commands.at(-1)[3],first[3]);
   assert.equal(await submit({revision:4,decision:'keep'}),204);
   assert.equal(JSON.parse(commands.at(-1)[5]).reason,undefined);
+  assert.equal(first[6],7776000);
+  assert.equal(await submit({token:'qa-'+body.token}),204);
+  assert.match(commands.at(-1)[3],/^clipspike:qa-fourth:/);
+  assert.equal(commands.at(-1)[6],1800);
   assert.equal(result.spikes[3],clip);
+});
+
+test('daily counts require consent, isolate QA and omit rating content', async t => {
+  const commands=[];
+  t.mock.method(global,'fetch',async (_,opts)=>{
+    commands.push(JSON.parse(opts.body));
+    return Response.json({result:1});
+  });
+  const handle=createHandler({KV_REST_API_URL:'https://invalid',KV_REST_API_TOKEN:'test'},undefined,true);
+  async function event(changes={}) {
+    const res={setHeader(){},end(){}};
+    await handle({method:'POST',headers:{origin,'content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'},
+      body:{consent:true,stage:'rated',token:body.token,...changes}},res);
+    return res.statusCode;
+  }
+  for (const invalid of [{consent:false},{decision:'keep'},{reason:'menu'},{stage:'skip'}])
+    assert.equal(await event(invalid),400);
+  assert.equal(commands.length,0);
+  assert.equal(await event(),204);
+  assert.equal(await event(),204);
+  assert.deepEqual(commands[0],commands[1]);
+  assert.match(commands[0][4],/^clipspike:funnel:v1:.*:rated$/);
+  assert.equal(await event({token:'qa-'+body.token}),204);
+  assert.match(commands[2][4],/^clipspike:qa-funnel:/);
+  assert.equal(JSON.stringify(commands).includes(body.token),false);
 });

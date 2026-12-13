@@ -10,6 +10,18 @@ async function run(...command) {
 }
 async function report() {
   if (!token || !url?.startsWith('https://')) throw Error('Set KV_REST_API_URL and KV_REST_API_READ_ONLY_TOKEN');
+  if (process.argv.includes('--funnel')) {
+    const stages = ['seen','opened','rated','shared'];
+    const days = Number(process.argv.find(a => a.startsWith('--days='))?.slice(7) ?? 1);
+    if (!Number.isInteger(days) || days < 1 || days > 30) throw Error('Choose 1–30 days');
+    console.log('utc_day,seen,opened,rated,shared');
+    for (let i=0; i<days; i++) {
+      const day = new Date(Date.now()-i*86400000).toISOString().slice(0,10);
+      const counts = await Promise.all(stages.map(stage => run('SCARD','clipspike:funnel:v1:'+day+':'+stage)));
+      console.log([day,...counts].join(','));
+    }
+    return;
+  }
   const keys = new Set();
   let cursor = '0';
   do {

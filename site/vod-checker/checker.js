@@ -14,7 +14,8 @@ const shortScan = select('short-scan');
 const fiveHours = 5 * 3600;
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
   ? location.origin : 'https://api.clipspike.com');
-const track = (event, props) => window.clipSpikeTrack?.(event, props);
+const qa = new URLSearchParams(location.search).get('qa') === '1';
+const track = (event, props) => !qa && window.clipSpikeTrack?.(event, props);
 let active;
 let pending;
 let windowChoice;
@@ -103,6 +104,7 @@ function draw() {
 function updateUrl(key, value, start) {
   const url = new URL(location.href);
   url.search = new URLSearchParams([...url.searchParams].filter(([name]) => name.startsWith('utm_')));
+  if (qa) url.searchParams.set('qa','1');
   if (value) url.searchParams.set(key, value);
   if (key === 'v' && shortScan.checked) url.searchParams.set('minutes', '15');
   if (start !== undefined) url.searchParams.set('start', start);
@@ -249,7 +251,7 @@ function renderViewer(data) {
 
 function fourthKey(data) {
   const { start, end } = data.fourthSpike;
-  return `clipspike.fourth-rating.${data.vodId}.${start}.${end}`;
+  return (qa ? 'qa.' : '') + `clipspike.fourth-rating.${data.vodId}.${start}.${end}`;
 }
 
 const scanStarts = new WeakMap();
@@ -257,10 +259,34 @@ let bonus;
 function funnel(state, stage) {
   if (!state.eligible || state.events.has(stage) || !window.clipSpikeAnalyticsAllowed?.()) return;
   state.events.add(stage);
+  if (['seen','opened','rated','shared'].includes(stage)) {
+    try {
+      const day = new Date().toISOString().slice(0,10);
+      const key = qa ? 'clipspike.qa-day' : 'clipspike.analytics-day';
+      let [date, token] = (localStorage.getItem(key) || '').split(':');
+      if (date !== day || !token || token.startsWith("qa-") !== qa) {
+        token = (qa ? 'qa-' : '') + crypto.randomUUID();
+        localStorage.setItem(key, day + ':' + token);
+      }
+      fetch(new URL('/api/fourth-funnel', api), {
+        method:'POST', credentials:'omit', referrerPolicy:'no-referrer', keepalive:true,
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({consent:true, stage, token})
+      }).catch(() => {});
+    } catch { /* Analytics must never interrupt review or sharing. */ }
+  }
   track('fourth_spike_' + stage, { scan: state.data.minutes === 15 ? '15m' : 'standard' });
 }
 
+let exposure;
+function countVisible() {
+  if (bonus?.visible && !document.hidden && active === bonus.data && !results.hidden) funnel(bonus, 'seen');
+}
+document.addEventListener('visibilitychange', countVisible);
+window.addEventListener('clipspike-analytics-ready', countVisible);
+
 function renderFourth(data) {
+  exposure?.disconnect();
   const eligible = scanStarts.has(data) && data.incomplete === false && !data.throttled &&
     !data.replayFallback && data.totalSpikes >= 4 && data.spikes.length === 3;
   const state = bonus = { data, eligible, events: new Set() };
@@ -287,6 +313,14 @@ function showFourth(state) {
   select('fourth-suggestion').hidden = false;
   select('fourth-link').href = twitchLink(data.vodId, clip.start);
   select('fourth-range').textContent = timestamp(clip.start) + '–' + timestamp(clip.end) + ' in the VOD';
+  if ('IntersectionObserver' in window) {
+    exposure = new IntersectionObserver(entries => {
+      if (state !== bonus) return;
+      state.visible = entries.at(-1).intersectionRatio >= 0.5;
+      countVisible();
+    }, {threshold:0.5});
+    exposure.observe(select('fourth-link'));
+  }
   renderRating('fourth', fourthKey(data));
   state.rating = ['keep', 'skip'].find(x => select('fourth-' + x).getAttribute('aria-pressed') === 'true');
   showDecision(state);
@@ -374,7 +408,8 @@ select('bonus-share').addEventListener('click', async () => {
   showDecision(state);
   try {
     const previous = JSON.parse(localStorage.getItem(receipt) || 'null');
-    const token = previous?.token ?? crypto.randomUUID();
+    const token = previous?.token ?? ((qa ? 'qa-' : '') + crypto.randomUUID());
+    if (token.startsWith('qa-') !== qa) throw Error();
     const revision = Math.max(Date.now(), (previous?.revision ?? 0) + 1);
     localStorage.setItem(receipt, JSON.stringify({ token, revision }));
     const response = await fetch(new URL('/api/fourth-feedback', api), {
@@ -419,6 +454,7 @@ for (const source of ['viewer', 'fourth']) {
         bonus.reason = undefined;
         bonus.failed = bonus.shared = bonus.awaitingReturn = false;
         showDecision(bonus);
+        funnel(bonus, 'rated');
       } else if (viewerBeta.checked && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
         track('viewer_nomination_rating', {
           decision: rating,
