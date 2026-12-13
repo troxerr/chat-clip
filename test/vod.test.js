@@ -378,8 +378,8 @@ test("auto muting matches whole profanity; manual selection targets a single occ
   assert.equal(parseWordSelection("4", words.length), null);
   assert.deepEqual([...parseWordSelection("", words.length)], []);
   const selected = parseWordSelection("3, 3", words.length);
-  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "[muted]"]);
-  assert.deepEqual(muteIntervals(words, selected, 1), [{ start: 0.76, end: 1 }]);
+  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "d***"]);
+  assert.deepEqual(muteIntervals(words, selected, 1).map(({ start, end }) => [start.toFixed(2), end]), [["0.70", 1]]);
 });
 
 test("VOD titles prefer nearby speech, scrub muted words, and fall back to VOD context", () => {
@@ -495,4 +495,27 @@ test("fetchChat accepts chat that ends before the video does", async () => {
   const { comments, missing } = await scanThrottled(() => false, { total: 200, workers: 4 });
   assert.equal(comments.length, 200);
   assert.equal(missing, 0);
+});
+
+test("swear words are starred in text and ordinary words are left alone", () => {
+  const { censorText, maskWords } = require("../lib/vod-edit");
+  assert.equal(censorText("WHAT THE FUCK, that class was bullshit"), "WHAT THE F***, that class was b*******");
+  assert.equal(maskWords([{ text: "fuckin'", start: 0, end: 1 }], new Set([0]))[0].text, "f*****'");
+});
+
+test("muting widens until no swear is heard, and reports one that stays", async () => {
+  const { muteUntilClean } = require("../lib/vod-edit");
+  const rendered = [];
+  const render = async (intervals) => { rendered.push(intervals.length); return rendered.length; };
+  const late = { text: "fuck", start: 1.1, end: 1.3 };
+  const fixed = await muteUntilClean({ intervals: [{ start: 0.5, end: 1.1 }], duration: 5, render, listen: async (pass) => pass === 1 ? [late] : [] });
+  assert.deepEqual(rendered, [1, 2]);
+  assert.equal(fixed.remaining, 0);
+  assert.equal(fixed.intervals[1].start.toFixed(2), "1.00");
+  let pass = 0;
+  const moving = async () => [{ text: "fuck", start: pass, end: ++pass - 0.5 }];
+  const stuck = await muteUntilClean({ intervals: [], duration: 5, render, listen: moving, rounds: 2 });
+  assert.equal(stuck.remaining, 1);
+  const guessed = await muteUntilClean({ intervals: [{ start: 0.5, end: 2 }], duration: 5, render, listen: async () => [late] });
+  assert.equal(guessed.intervals.length, 1);
 });

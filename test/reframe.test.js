@@ -197,3 +197,15 @@ test("word muting survives landscape and vertical exports without silencing neig
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the TikTok layout keeps the webcam whole, clear of the app's controls, and out of the gameplay", () => {
+  const { tiktokGeometry, buildReframeFilter } = require("../lib/reframe");
+  const facecam = { x: 0.772, y: 0, w: 0.228, h: 0.304 };
+  const g = tiktokGeometry({ facecam });
+  assert.equal(g.camTop, 360);
+  assert.equal(g.gameTop + g.gameHeight, 1600);
+  assert.ok(Math.abs(g.camWidth / g.camHeight - (facecam.w * 16) / (facecam.h * 9)) < 0.02);
+  assert.deepEqual(g.gameplay, { x: 0, w: facecam.x });
+  assert.deepEqual(tiktokGeometry({ facecam: { ...facecam, x: 0 } }).gameplay, { x: 0.228, w: 0.772 });
+  assert.match(buildReframeFilter({ width: 1080, height: 1920, blur: 20, layout: "tiktok", facecam }), /overlay=\(W-w\)\/2:360/);
+});
