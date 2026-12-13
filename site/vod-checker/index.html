@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=5">
-  <script type="module" src="/vod-checker/checker.js?v=13"></script>
+  <script type="module" src="/vod-checker/checker.js?v=14"></script>
   <script src="/analytics.js?v=2" defer></script>
   <script type="application/ld+json">
 {
@@ -147,6 +147,11 @@
             <button type="button" id="fourth-keep" aria-pressed="false">Keep</button>
             <button type="button" id="fourth-skip" aria-pressed="false">Skip</button>
           </div>
+          <small id="fourth-rating" role="status"></small>
+          <div id="bonus-sharing" hidden>
+            <button type="button" class="checker-primary" id="bonus-share">Share this rating</button>
+            <small>Optional. Sends your choice and any selected reason to ClipSpike. <a href="/privacy.html#fourth-feedback">Privacy details</a></small>
+          </div>
           <fieldset id="skip-reasons" hidden>
             <legend>Why skip? (optional)</legend>
             <div class="checker-viewer-actions">
@@ -158,11 +163,6 @@
               <button type="button" value="other" aria-pressed="false">Other</button>
             </div>
           </fieldset>
-          <small id="fourth-rating" role="status"></small>
-          <div id="bonus-sharing" hidden>
-            <button type="button" class="checker-primary" id="bonus-share">Share this rating</button>
-            <small>Help ClipSpike improve picks by sending this rating and any selected reason. <a href="/privacy.html#fourth-feedback">Privacy details</a></small>
-          </div>
         </div>
       </section>
       <p id="viewer-status" role="status" hidden></p>

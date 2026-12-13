@@ -384,10 +384,14 @@ function showDecision(state) {
   }
   for (const choice of ['keep', 'skip']) select('fourth-' + choice).disabled = Boolean(sending);
   select('bonus-sharing').hidden = !eligible || !rating || Boolean(shared);
-  select('bonus-share').disabled = Boolean(sending);
+  const share = select('bonus-share');
+  share.disabled = Boolean(sending);
+  const choice = rating === 'keep' ? 'Keep' : 'Skip';
+  share.textContent = sending ? 'Sharing…' : state.failed ? 'Try sharing again' :
+    rating ? 'Share ' + choice + (reason ? ' and reason' : '') : 'Share this rating';
   select('fourth-rating').textContent = sending ? 'Sharing…' : shared ? 'Thanks! Rating shared with ClipSpike.' :
     state.failed ? 'Could not share. Your choice is still local. Try again.' :
-    rating ? 'Saved locally. Changes are private until shared.' : 'Keep and Skip are private by default.';
+    rating ? 'Saved on this device. Share to help improve future picks.' : 'Keep and Skip are private by default.';
 }
 
 select('skip-reasons').addEventListener('click', event => {
