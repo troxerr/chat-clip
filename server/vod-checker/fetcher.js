@@ -23,6 +23,15 @@ async function prepareScan(id, start, options = {}) {
     throw new ScanError(502, 'Could not check the Twitch VOD. Try again later.');
   }
   if (!vod.lengthSeconds) throw new ScanError(422, 'This VOD is still processing. Try again once the replay is ready.');
+  if (options.short) {
+    const from = start ?? 0;
+    if (from + 900 > vod.lengthSeconds) {
+      throw new ScanError(422, vod.lengthSeconds < 900
+        ? 'This VOD is shorter than 15 minutes. Use the standard scan.'
+        : 'Choose an earlier start with at least 15 minutes left in the VOD.');
+    }
+    return { vod, start: from, end: from + 900 };
+  }
   const maxStart = Math.max(0, vod.lengthSeconds - maxScanSeconds);
   if (maxStart && start === undefined) return { vodId: id, duration: vod.lengthSeconds, maxStart, windowRequired: true };
   if (start !== undefined && (!maxStart || start > maxStart)) {

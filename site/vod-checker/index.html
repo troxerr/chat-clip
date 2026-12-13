@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=4">
-  <script type="module" src="/vod-checker/checker.js?v=7"></script>
+  <script type="module" src="/vod-checker/checker.js?v=8"></script>
   <script src="/analytics.js" defer></script>
   <script type="application/ld+json">
 {
@@ -84,9 +84,10 @@
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
+        <label class="checker-viewer-option"><input type="checkbox" id="short-scan"> Scan 15 minutes</label>
         <label class="checker-viewer-option"><input type="checkbox" id="viewer-beta"> Add one viewer-nominated clip (Beta)</label>
         <fieldset id="scan-window" class="checker-trim" hidden disabled>
-          <legend>Choose a five-hour scan window</legend>
+          <legend id="window-label">Choose a five-hour scan window</legend>
           <label>Start time (H:MM:SS)
             <input id="scan-start" value="0:00:00" aria-describedby="scan-window-note" autocomplete="off">
           </label>

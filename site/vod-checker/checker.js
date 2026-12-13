@@ -10,6 +10,7 @@ const cancel = select('cancel');
 const windowPicker = select('scan-window');
 const windowInput = select('scan-start');
 const windowNote = select('scan-window-note');
+const shortScan = select('short-scan');
 const fiveHours = 5 * 3600;
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
   ? location.origin : 'https://api.clipspike.com');
@@ -103,6 +104,7 @@ function updateUrl(key, value, start) {
   const url = new URL(location.href);
   url.search = new URLSearchParams([...url.searchParams].filter(([name]) => name.startsWith('utm_')));
   if (value) url.searchParams.set(key, value);
+  if (key === 'v' && shortScan.checked) url.searchParams.set('minutes', '15');
   if (start !== undefined) url.searchParams.set('start', start);
   if (url.href !== location.href) history.pushState(null, '', url);
 }
@@ -111,7 +113,8 @@ function resultLink(data) {
   const url = new URL('/vod-checker/', location.origin);
   if (data.vodId) {
     url.searchParams.set('v', data.vodId);
-    if (data.duration > fiveHours && data.scanStart !== undefined) url.searchParams.set('start', data.replayFallback?.requestedStart ?? data.scanStart);
+    if (data.minutes === 15) url.searchParams.set('minutes', '15');
+    if ((data.minutes === 15 || data.duration > fiveHours) && data.scanStart !== undefined) url.searchParams.set('start', data.replayFallback?.requestedStart ?? data.scanStart);
   } else url.searchParams.set('sample', new URLSearchParams(location.search).get('sample'));
   url.searchParams.set('utm_source', 'clipspike_share');
   url.searchParams.set('utm_medium', 'referral');
@@ -300,14 +303,19 @@ function render(data, moveFocus, source = 'sample') {
 function setPending(controller) {
   pending = controller;
   submit.disabled = Boolean(controller);
+  shortScan.disabled = Boolean(controller);
+  windowInput.disabled = Boolean(controller);
   viewerBeta.disabled = Boolean(controller);
   cancel.hidden = !controller;
 }
 
 function clearWindow() {
   windowChoice = undefined;
-  windowPicker.hidden = true;
-  windowPicker.disabled = true;
+  select('window-label').textContent = shortScan.checked ? 'Choose a 15-minute scan window' : 'Choose a five-hour scan window';
+  windowPicker.hidden = !shortScan.checked;
+  windowPicker.disabled = !shortScan.checked;
+  windowNote.textContent = '';
+  if (shortScan.checked) updateWindow();
   windowInput.setCustomValidity('');
 }
 
@@ -317,8 +325,14 @@ function readWindowStart() {
 }
 
 function updateWindow() {
-  if (!windowChoice) return;
+  if (!windowChoice && !shortScan.checked) return;
   const start = readWindowStart();
+  if (shortScan.checked) {
+    const valid = Number.isSafeInteger(start) && Number.isSafeInteger(start + 900);
+    windowInput.setCustomValidity(valid ? '' : 'Enter a start time in H:MM:SS.');
+    windowNote.textContent = valid ? `Scanning ${timestamp(start)}–${timestamp(start + 900)}.` : 'Use H:MM:SS.';
+    return;
+  }
   const valid = Number.isSafeInteger(start) && start <= windowChoice.maxStart;
   const limit = 'Latest start is ' + timestamp(windowChoice.maxStart, false, true) + '.';
   windowInput.setCustomValidity(valid ? '' : 'Enter a start time in H:MM:SS. ' + limit);
@@ -335,6 +349,10 @@ function showWindow(duration, start) {
   updateWindow();
 }
 
+shortScan.addEventListener('change', () => {
+  windowInput.value = '0:00:00';
+  reset();
+});
 windowInput.addEventListener('input', updateWindow);
 input.addEventListener('input', () => {
   if (pending) reset();
@@ -394,13 +412,14 @@ async function load(value, fresh, start) {
   const viewer = viewerBeta.checked;
   if (!fresh) {
     url.searchParams.set('v', value);
+    if (shortScan.checked) url.searchParams.set('minutes', '15');
     if (viewer) url.searchParams.set('viewer', '1');
     if (start !== undefined) url.searchParams.set('start', start);
   }
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(viewer && { viewer }) }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(shortScan.checked && { minutes: 15 }), ...(viewer && { viewer }) }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
     const { ok, status, streamed, data } = await readScan(response, controller);
@@ -419,7 +438,7 @@ async function load(value, fresh, start) {
       windowInput.focus();
       return;
     }
-    if (data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.replayFallback?.requestedStart ?? data.scanStart);
+    if (!shortScan.checked && data.duration > fiveHours && data.scanStart !== undefined) showWindow(data.duration, data.replayFallback?.requestedStart ?? data.scanStart);
     if (fresh) updateUrl('v', data.vodId, start);
     showStatus('');
     const source = streamed ? 'live' : 'cached';
@@ -448,7 +467,7 @@ form.addEventListener('submit', event => {
     return;
   }
   track('vod_scan_click');
-  load(value, true, windowChoice ? readWindowStart() : undefined);
+  load(value, true, shortScan.checked || windowChoice ? readWindowStart() : undefined);
 });
 
 select('another-vod').addEventListener('click', () => {
@@ -489,6 +508,9 @@ function restore() {
   const id = params.get('v');
   const sample = params.get('sample');
   input.value = id || '';
+  shortScan.checked = Boolean(id) && params.get('minutes') === '15';
+  if (shortScan.checked) windowInput.value = timestamp(Number(params.get('start')) || 0, false, true);
+  clearWindow();
   if (id) load(id, false, params.get('start') ?? undefined);
   else if (Object.hasOwn(samples, sample)) render(samples[sample], false);
 }

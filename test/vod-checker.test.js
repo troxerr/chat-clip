@@ -201,6 +201,11 @@ test('metadata offers a five-hour window only for longer VODs and validates both
   const metadata = lengthSeconds => ({
     fetchImpl: async () => Response.json({ data: { video: { id: '12345', lengthSeconds } } })
   });
+  const short = { ...metadata(2700), short: true };
+  assert.equal((await prepareScan('12345', undefined, short)).end, 900);
+  assert.equal((await prepareScan('12345', 1800, short)).end, 2700);
+  await assert.rejects(prepareScan('12345', 1801, short), { status: 422 });
+  await assert.rejects(prepareScan('12345', 0, { ...metadata(899), short: true }), { status: 422 });
   const cap = 18_000;
   for (const length of [cap - 1, cap]) {
     const window = await prepareScan('12345', undefined, metadata(length));
@@ -255,10 +260,10 @@ test('window discovery skips the quota and distinct starts read their own saved 
       result.aiReviewNote = `Review the spike at ${result.scanStart} seconds.`;
     }
   });
-  async function request(method, start) {
+  async function request(method, start, minutes) {
     const req = Object.assign(new EventEmitter(), {
-      method, url: '/api/vod?v=12345' + (start === undefined ? '' : '&start=' + start),
-      body: { vod: vod.id, start }, headers: { 'x-vercel-forwarded-for': '127.0.0.1' },
+      method, url: '/api/vod?v=12345' + (start === undefined ? '' : '&start=' + start) + (minutes ? '&minutes=' + minutes : ''),
+      body: { vod: vod.id, start, minutes }, headers: { 'x-vercel-forwarded-for': '127.0.0.1' },
       socket: { remoteAddress: '127.0.0.1' }
     });
     let value;
@@ -281,6 +286,11 @@ test('window discovery skips the quota and distinct starts read their own saved 
   assert.equal((await request('GET')).status, 404);
   assert.deepEqual(claims, ['12345:0', '12345:3']);
   assert.deepEqual(reviewed, [0, 3]);
+  assert.equal((await request('GET', 0, 15)).status, 404);
+  assert.equal((await request('POST', 0, 30)).status, 400);
+  assert.equal((await request('POST', 0, 15)).value.minutes, 15);
+  assert.equal((await request('GET', 0, 15)).value.minutes, 15);
+  assert.equal((await request('GET', 0)).value.minutes, undefined);
 });
 
 test('QA requires a valid credential and has a separate five-scan daily allowance', async t => {

@@ -48,6 +48,9 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (start !== undefined && (!Number.isSafeInteger(start) || start < 0)) {
         return send(400, { error: 'Enter a valid window start in whole seconds.' });
       }
+      const minutes = req.method === 'GET' ? url.searchParams.get('minutes') ?? undefined : req.body?.minutes;
+      const short = minutes === (req.method === 'GET' ? '15' : 15);
+      if (minutes !== undefined && !short) return send(400, { error: 'Invalid scan length.' });
       const authorization = req.headers.authorization;
       const presented = typeof authorization === 'string' && /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
       const qaTokens = [process.env.VOD_QA_TOKEN, process.env.VOD_QA_SECONDARY_TOKEN];
@@ -60,6 +63,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (viewerBeta) betaDeadline = AbortSignal.timeout(61_000);
       async function present(result, requestSignal) {
         const data = publicResult(result);
+        if (short) data.minutes = 15;
         if (!viewerBeta) return data;
         delete data.aiReviewNote;
         delete data.aiSuggestion;
@@ -83,7 +87,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           return { ...data, viewerStatus: 'unavailable' };
         }
       }
-      const scanKey = start === undefined ? id : `${id}:${start}`;
+      const scanKey = short ? `${id}:${start ?? 0}:15` : start === undefined ? id : `${id}:${start}`;
       const store = getStore();
       const cached = await store.get(scanKey);
       if (cached) {
@@ -123,7 +127,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
         let claimed = false;
         try {
           cancel.signal.throwIfAborted();
-          const window = await prepare(id, start, { signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
+          const window = await prepare(id, start, { short, signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
           cancel.signal.throwIfAborted();
           if (window.windowRequired) return send(200, window);
           const claim = await store.claim(scanKey, visitor, lease, remaining, qa ? 5 : 2);
