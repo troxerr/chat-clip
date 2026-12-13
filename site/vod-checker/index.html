@@ -18,8 +18,8 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=4">
-  <script type="module" src="/vod-checker/checker.js?v=8"></script>
-  <script src="/analytics.js" defer></script>
+  <script type="module" src="/vod-checker/checker.js?v=9"></script>
+  <script src="/analytics.js?v=2" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -141,6 +141,9 @@
           <button type="button" id="viewer-keep" aria-pressed="false">Keep</button>
           <button type="button" id="viewer-skip" aria-pressed="false">Skip</button>
         </div>
+        <label class="checker-viewer-option" id="share-rating-option" hidden>
+          <input type="checkbox" id="share-rating" autocomplete="off"> Share new Keep/Skip decisions with ClipSpike via Plausible on this page
+        </label>
         <small id="viewer-rating" role="status"></small>
       </section>
       <p class="fine">Copy the result link to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>

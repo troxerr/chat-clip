@@ -204,8 +204,16 @@ const viewerBeta = select('viewer-beta');
 const viewerPreference = 'clipspike.viewer-beta';
 const ratingKey = slug => 'clipspike.viewer-rating.' + slug;
 const sessionRatings = new Map();
+const shareRating = select('share-rating');
+shareRating.checked = false;
+function updateSharingOption() {
+  select('share-rating-option').hidden = !window.clipSpikeAnalyticsAllowed?.();
+}
+window.addEventListener('clipspike-analytics-ready', updateSharingOption);
+updateSharingOption();
 try { viewerBeta.checked = localStorage.getItem(viewerPreference) === '1'; } catch {}
 viewerBeta.addEventListener('change', () => {
+  if (!viewerBeta.checked) shareRating.checked = false;
   try { localStorage.setItem(viewerPreference, viewerBeta.checked ? '1' : '0'); } catch {}
 });
 
@@ -234,16 +242,24 @@ function renderViewer(data) {
   try { rating ??= localStorage.getItem(ratingKey(clip.slug)); } catch {}
   select('viewer-keep').setAttribute('aria-pressed', rating === 'keep');
   select('viewer-skip').setAttribute('aria-pressed', rating === 'skip');
-  select('viewer-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Ratings stay in this browser.';
+  select('viewer-rating').textContent = rating === 'keep' ? 'Marked Keep' : rating === 'skip' ? 'Marked Skip' : 'Your choice is saved in this browser.';
 }
 
 for (const rating of ['keep', 'skip']) {
   select('viewer-' + rating).addEventListener('click', () => {
     const clip = active?.viewerSuggestion;
     if (!clip) return;
+    if (select('viewer-' + rating).getAttribute('aria-pressed') === 'true') return;
     sessionRatings.set(clip.slug, rating);
     try { localStorage.setItem(ratingKey(clip.slug), rating); } catch {}
     renderViewer(active);
+    if (viewerBeta.checked && shareRating.checked && window.clipSpikeAnalyticsAllowed?.()) {
+      track('viewer_nomination_rating', {
+        decision: rating,
+        scan: active.minutes === 15 ? '15m' : 'standard',
+        coverage: active.incomplete ? 'partial' : 'complete'
+      });
+    }
   });
 }
 
