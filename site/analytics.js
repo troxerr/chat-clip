@@ -23,6 +23,7 @@
       } catch { source = 'other'; }
     }
     if (!source) return 'direct';
+    if (source === 'clipspike_share' || source === 'clipspike_chart') return 'share';
     if (/^creator(?:_|$)/.test(source)) return 'creator';
     if (source === 'twitter' || source === 't.co') return 'x';
     for (const name of ['internal','google','bing','reddit','community','youtube','instagram','tiktok','discord','twitch','x','share','guide']) {
@@ -76,7 +77,7 @@
         vod_scan_click: 'scan', vod_scan_failed: 'failed',
         vod_scan_complete: props?.source === 'cached' ? 'cached' : 'complete',
         vod_scan_completed: 'complete', vod_timestamp_opened: 'timestamp',
-        vod_copy_timestamps_click: 'copy', vod_result_link_copied: 'share',
+        vod_copy_timestamps_click: 'copy', vod_result_link_copied: 'share', vod_chart_download: 'chart_download',
         windows_download: 'download', pro_checkout_click: 'checkout'
       };
       if (Object.hasOwn(stages, name)) count(stages[name]);

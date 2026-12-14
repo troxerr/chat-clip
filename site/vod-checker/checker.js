@@ -492,6 +492,7 @@ function render(data, moveFocus, source = 'sample') {
   select('duration').textContent = timestamp(data.scanEnd ?? data.duration);
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
+  select('share-card').hidden = !data.vodId || !data.spikes.length;
   select('spikes').replaceChildren(...data.spikes.map((spike, index) => {
     const card = element('article', '', 'checker-card');
     const time = element('h3', timestamp(spike.seconds));
@@ -713,6 +714,37 @@ document.querySelectorAll('[data-sample]').forEach(button => button.addEventList
   updateUrl('sample', button.dataset.sample);
   render(samples[button.dataset.sample], true);
 }));
+
+select('share-card').addEventListener('click', () => {
+  if (!active?.vodId || !active.spikes.length) return;
+  draw();
+  const card = document.createElement('canvas');
+  card.width = 1200;
+  card.height = 630;
+  const ctx = card.getContext('2d');
+  ctx.fillStyle = '#101620';
+  ctx.fillRect(0, 0, card.width, card.height);
+  ctx.fillStyle = '#78ffd4';
+  ctx.font = 'bold 32px system-ui';
+  ctx.fillText('ClipSpike   /   Twitch chat highlights', 56, 70);
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 44px system-ui';
+  ctx.fillText(active.title || 'Twitch VOD ' + active.vodId, 56, 145, 1088);
+  ctx.fillStyle = '#253447';
+  ctx.fillRect(56, 180, 1088, 220);
+  ctx.drawImage(canvas, 56, 180, 1088, 220);
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 34px system-ui';
+  ctx.fillText(active.spikes.slice(0, 3).map((s, i) => '#' + (i + 1) + '   ' + timestamp(s.seconds)).join('      '), 56, 480, 1088);
+  ctx.fillStyle = '#78ffd4';
+  ctx.font = '30px system-ui';
+  ctx.fillText('Check your replay free at clipspike.com/vod-checker/chart/', 56, 570);
+  const link = element('a', '');
+  link.download = 'clipspike-' + active.vodId + '.png';
+  link.href = card.toDataURL('image/png');
+  link.click();
+  track('vod_chart_download');
+});
 
 select('copy').addEventListener('click', () => {
   const data = active;
