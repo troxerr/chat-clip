@@ -484,3 +484,52 @@ test('a missing replay slice ranks only the longest contiguous covered range', a
   assert.equal(result.incomplete, true);
   assert.deepEqual(result.replayFallback, { requestedStart: 0, requestedEnd: 1200 });
 });
+
+test('a failed scan does not use up a daily slot, up to three times, but a cancelled one does', async t => {
+  const { EventEmitter } = require('node:events');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { createHandler } = require('../api/vod');
+  const { createStore } = require('../server/vod-checker/store');
+  const { ScanError } = require('../server/vod-checker/fetcher');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipspike-refund-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const store = createStore({ VOD_CACHE_FILE: path.join(dir, 'quota.json') });
+  let outcome;
+  const handler = createHandler({
+    getStore: () => store,
+    prepare: async () => ({ vod, start: 0, end: vod.lengthSeconds }),
+    review: async () => {},
+    scanVod: async (id, { signal }) => {
+      if (outcome === 'fail') throw new ScanError(504, 'The chat scan timed out.');
+      if (outcome === 'cancel') {
+        signal.throwIfAborted();
+        return new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          res.destroyed = true;
+          res.emit('close');
+        });
+      }
+      return { vodId: id, spikes: [] };
+    }
+  });
+  let res;
+  async function request(id, next, ip = '127.0.0.1') {
+    outcome = next;
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST', url: '/api/vod', body: { vod: String(id) }, headers: {}, socket: { remoteAddress: ip }
+    });
+    res = Object.assign(new EventEmitter(), { setHeader() {}, end() {} });
+    await handler(req, res);
+    return res.statusCode;
+  }
+  for (const id of [20000, 20001, 20002]) assert.equal(await request(id, 'fail'), 504);
+  assert.equal(await request(20003, 'ok'), 200);
+  assert.equal(await request(20004, 'fail'), 504);
+  assert.equal(await request(20005, 'ok'), 429);
+
+  await request(20006, 'cancel', '127.0.0.2');
+  assert.equal(await request(20007, 'ok', '127.0.0.2'), 200);
+  assert.equal(await request(20008, 'ok', '127.0.0.2'), 429);
+});

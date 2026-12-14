@@ -151,7 +151,9 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           res.off('close', onClose);
           req.off('error', onClose);
           // A partial replay must not be served from the cache as if it were the whole one.
-          if (claimed) await store.finish(scanKey, lease, result?.throttled ? undefined : result);
+          // A scan that failed gives its daily slot back; one the visitor cancelled does not.
+          if (claimed) await store.finish(scanKey, lease, result?.throttled ? undefined : result,
+            result || cancel.signal.aborted ? undefined : visitor);
         }
         if (!res.destroyed) {
           const data = await present(result, cancel.signal);
