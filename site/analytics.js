@@ -15,7 +15,12 @@
   const counted = new Set();
   let channel;
   function sourceGroup() {
-    let source = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+    const params = new URLSearchParams(location.search);
+    let source = params.get('utm_source')?.toLowerCase();
+    const post = params.get('utm_content');
+    const postSources = { y: 'youtube', t: 'tiktok', i: 'instagram' };
+    if (params.get('utm_campaign') === 'clipspike_video' && /^[yti][a-f0-9]{10}$/.test(post) &&
+        source === postSources[post[0]]) return source + ':' + post;
     if (!source && document.referrer) {
       try {
         const ref = new URL(document.referrer);
