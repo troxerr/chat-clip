@@ -493,6 +493,8 @@ function render(data, moveFocus, source = 'sample') {
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
   select('share-card').hidden = !data.vodId || !data.spikes.length;
+  select('share-x').hidden = !data.vodId || !data.spikes.length;
+  select('next-step').hidden = !data.vodId || !data.spikes.length;
   select('spikes').replaceChildren(...data.spikes.map((spike, index) => {
     const card = element('article', '', 'checker-card');
     const time = element('h3', timestamp(spike.seconds));
@@ -754,6 +756,17 @@ select('copy').addEventListener('click', () => {
     `${index + 1}. ${timestamp(spike.seconds)} · ${paceLabel(spike)}${data.vodId ? ` · ${twitchLink(data.vodId, spike.seconds)}` : ''}`);
   const text = [data.vodId ? data.title : `${data.title} (illustrative sample)`, ...lines, resultLink(data), '', 'Found with clipspike.com/vod-checker'].join('\n');
   copyText(data, text, 'Timestamps copied.');
+});
+
+select('share-x').addEventListener('click', () => {
+  const data = active;
+  if (!data?.vodId || !data.spikes.length) return;
+  const times = data.spikes.slice(0, 3).map(spike => timestamp(spike.seconds)).join(', ');
+  const intent = new URL('https://x.com/intent/post');
+  intent.searchParams.set('text', `Chat spiked at ${times} in my last stream. Check yours free:`);
+  intent.searchParams.set('url', resultLink(data));
+  window.open(intent.href, '_blank', 'noopener');
+  track('vod_result_shared_x');
 });
 
 select('copy-result').addEventListener('click', async () => {
