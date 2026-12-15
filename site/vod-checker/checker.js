@@ -470,6 +470,20 @@ for (const source of ['viewer', 'fourth']) {
   }
 }
 
+// A throttled scan still spans the whole range, so count the minutes that have chat.
+function throttledNote(data) {
+  const per = 60 / data.bucketSeconds;
+  const total = Math.ceil(data.buckets.length / per);
+  let covered = 0;
+  for (let minute = 0; minute < total; minute++) {
+    if (data.buckets.slice(minute * per, (minute + 1) * per).some(count => count > 0)) covered++;
+  }
+  const gap = covered < total
+    ? `Only ${covered} of ${total} minutes had chat available, so spikes outside them are missing.`
+    : 'Some spikes may be missing.';
+  return `Twitch stopped returning chat during this scan. ${gap} Scan again in a few minutes.`;
+}
+
 function render(data, moveFocus, source = 'sample') {
   active = data;
   renderViewer(data);
@@ -482,7 +496,7 @@ function render(data, moveFocus, source = 'sample') {
   select('coverage').textContent = data.replayFallback
     ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} (${Math.round((data.scanEnd - data.scanStart) / 60)} of ${Math.round((data.replayFallback.requestedEnd - data.replayFallback.requestedStart) / 60)} requested minutes). For a faster, more complete result, tick “Scan 15 minutes” or pick a start time.`
     : !data.incomplete ? '' : data.throttled
-    ? 'Twitch stopped returning chat during this scan, so some spikes may be missing. Scan again in a few minutes.'
+    ? throttledNote(data)
     : 'Twitch capped some dense chat pages. Spike counts may be incomplete.';
   const reviewNote = select('ai-review-note');
   reviewNote.hidden = !data.aiReviewNote;
