@@ -228,7 +228,7 @@ describe('data states', () => {
     renderAt('/')
     expect(screen.getByRole('link', { name: 'Browse highlights' })).toHaveAttribute('href', '/clips')
     expect(screen.getByRole('link', { name: 'Capture your stream' })).toHaveAttribute('href', '/capture.html')
-    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/')
+    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/?utm_source=webapp&utm_medium=cta&utm_campaign=nav')
   })
 
   it('exposes landmarks', () => {
