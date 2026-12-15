@@ -23,6 +23,9 @@ interface ClipState {
   /** The clip order and query string last shown on /clips, so a clip page can step through it and link back. */
   browse: { ids: Id[]; search: string }
   setBrowse: (ids: Id[], search: string) => void
+  /** How many cards /clips has revealed for one query string, so coming back from a clip keeps them. */
+  page: { search: string; count: number }
+  setPage: (search: string, count: number) => void
   streamStatus: StatusMap
   streamDetails: Record<string, StreamDetails>
   timelineIndex: number
@@ -58,6 +61,8 @@ export const useClipStore = create<ClipState>((set, get) => ({
     const same = s.browse.search === search && s.browse.ids.length === ids.length && s.browse.ids.every((v, i) => v === ids[i])
     return same ? s : { browse: { ids, search } }
   }),
+  page: { search: '', count: 0 },
+  setPage: (search, count) => set({ page: { search, count } }),
   streamStatus: MOCK_STATUS_TIMELINE[0],
   streamDetails: {},
   timelineIndex: 0,
