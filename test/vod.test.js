@@ -1,7 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("../lib/twitch-vod.js");
+const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat, fetchViewerNomination } = require("../lib/twitch-vod.js");
 const { scanChat } = require("../lib/vodscan.js");
+const { rankVodMoments, suggestVodMoment } = require("../lib/vod-rank.js");
 const { parseArgs, clipStamp } = require("../vod.cjs");
 
 function jsonResponse(body, status = 200) {
@@ -38,6 +39,8 @@ test("parseArgs reads options", () => {
   assert.equal(options.start, 600);
   assert.equal(options.end, 3600);
   assert.equal(options.scanOnly, true);
+  assert.equal(options.aiRank, undefined);
+  assert.equal(parseArgs(["--ai-rank", "123456"]).aiRank, true);
   assert.equal(options.full, false);
 });
 
@@ -124,6 +127,138 @@ function syntheticChat({ length = 1800, spikes = [] }) {
   return comments;
 }
 
+test("AI ranking can promote a smaller spike using chat and transcript context", async () => {
+  const comments = syntheticChat({ spikes: [600, 1200] });
+  comments.push(...Array.from({ length: 30 }, (_, i) => ({
+    offset: 602, user: `raider${i}`, text: "RAID HYPE KEKW", emotes: ["KEKW"]
+  })));
+  comments.push({ offset: 1202, user: "private-user", text: "That punchline landed", emotes: [] });
+  const { moments } = scanChat(comments);
+  const spikeRank = [...moments].sort((a, b) => b.rank - a.rank);
+  assert.ok(spikeRank[0].at < 700);
+
+  const ranked = await rankVodMoments(moments, comments, {
+    signal: new AbortController().signal,
+    readTranscript: async moment => moment.at < 700 ? "" : "Why did my duo bring a fishing rod to the tournament?",
+    review: async candidate => {
+      assert.equal(JSON.stringify(candidate).includes("private-user"), false);
+      if (!candidate.transcript) return { score: 15, reason: "Raid hype" };
+      assert.ok(candidate.chat.includes("That punchline landed"));
+      return { score: 90, reason: "Clear setup and payoff" };
+    }
+  });
+  assert.deepEqual(ranked.map(moment => moment.at), spikeRank.map(moment => moment.at).reverse());
+  assert.deepEqual(ranked[0].aiReview, {
+    score: 90, reason: "Clear setup and payoff", rank: 1, spikeRank: 2, transcriptUsed: true
+  });
+  assert.equal(ranked[1].aiReview.transcriptUsed, false);
+  assert.ok(moments.every(moment => !moment.aiReview));
+});
+
+test("AI ranking retains spike order on ties and leaves candidates beyond the review cap in spike order", async () => {
+  const moments = Array.from({ length: 22 }, (_, rank) => ({ at: rank * 300, rank }));
+  const ranked = await rankVodMoments(moments, [], {
+    signal: new AbortController().signal,
+    readTranscript: async () => "",
+    review: async () => ({ score: 50, reason: "Unclear" })
+  });
+  assert.deepEqual(ranked.map(moment => moment.rank), moments.map(moment => moment.rank).reverse());
+  assert.equal(ranked.filter(moment => moment.aiReview).length, 20);
+});
+
+test("AI ranking rejects an invalid model response without mutating the baseline", async () => {
+  const moment = { at: 600, rank: 1 };
+  await assert.rejects(rankVodMoments([moment], [], {
+    signal: new AbortController().signal,
+    readTranscript: async () => "",
+    review: async () => ({ score: 101, reason: "Invalid score" })
+  }), /invalid ranking/);
+  assert.equal(moment.aiReview, undefined);
+});
+
+test("AI suggests only the best extra moment and leaves the standard picks alone", async () => {
+  const candidates = [5, 4, 3, 2, 1].map(rank => ({ at: rank * 300, rank }));
+  const primary = candidates.slice(0, 3);
+  const reads = [];
+  const progress = [];
+  const suggestion = await suggestVodMoment(primary, candidates, [], {
+    signal: new AbortController().signal,
+    check: async () => {},
+    readTranscript: async moment => {
+      reads.push(moment.at);
+      return String(moment.rank);
+    },
+    onProgress: (index, total) => progress.push([index, total]),
+    review: async candidate => ({ score: 100 - Number(candidate.transcript), reason: "Payoff" })
+  });
+  assert.deepEqual(reads, [600, 300]);
+  assert.deepEqual(progress, [[1, 2], [2, 2]]);
+  assert.equal(suggestion.at, 300);
+  assert.equal(suggestion.aiReview.spikeRank, 5);
+  assert.deepEqual(primary, [{ at: 1500, rank: 5 }, { at: 1200, rank: 4 }, { at: 900, rank: 3 }]);
+});
+
+test("an exhausted shortlist returns no suggestion without calling Ollama", async () => {
+  const candidates = [{ at: 600, rank: 1 }];
+  assert.equal(await suggestVodMoment(candidates, candidates, [], {
+    check: () => assert.fail("The model should not be needed")
+  }), undefined);
+});
+
+test("the vision beta fixes the standard pick count at three", () => {
+  assert.equal(parseArgs(["123456", "--ai-vision", "--top", "10"]).top, 3);
+  assert.equal(parseArgs(["123456", "--ai-rank", "--top", "10"]).top, 10);
+});
+
+test("the viewer beta fixes the standard export count at three and preserves exact-range options", () => {
+  assert.equal(parseArgs(["123456", "--viewer-nomination", "--top", "10"]).top, 3);
+  assert.equal(parseArgs(["123456", "--viewer-nomination", "--clip-range", "--top", "1"]).top, 1);
+});
+
+test("viewer nominations favor independent viewers, exclude fixed exports, and break ties by views", async () => {
+  const clip = (slug, videoOffsetSeconds, curator, viewCount, extra = {}) => ({
+    slug, title: slug, videoOffsetSeconds, durationSeconds: 20, video: { id: "123456" },
+    curator: { id: curator }, viewCount, ...extra
+  });
+  const clips = [
+    clip("popular", 75, "a", 1000), clip("sameCurator", 77, "a", 999),
+    clip("first", 160, "b", 10), clip("chosen", 164, "c", 20),
+    clip("overlaps", 214, "d", 1000), clip("overlapsToo", 215, "e", 1001),
+    clip("outside", 305, "f", 2000), clip("otherVod", 163, "g", 5000, { video: { id: "654321" } })
+  ];
+  const fetchImpl = async (url, request) => {
+    assert.equal(url, "https://gql.twitch.tv/gql");
+    assert.deepEqual(JSON.parse(request.body).variables, { id: "123456" });
+    return jsonResponse({ data: { video: { clips: { edges: clips.map(node => ({ node })) } } } });
+  };
+  assert.deepEqual(await fetchViewerNomination("123456", {
+    start: 50, end: 300, fixed: [{ start: 200, end: 230 }], fetchImpl
+  }), { slug: "chosen", title: "chosen", start: 144, end: 164, nominators: 2, views: 20 });
+  assert.equal(await fetchViewerNomination("123456", { start: 0, end: 20, fixed: [], fetchImpl }), undefined);
+});
+
+test("vision review sends three frames and text to local Ollama and skips missing evidence", async t => {
+  const frames = ["frame-one", "frame-two", "frame-three"];
+  const requests = t.mock.method(globalThis, "fetch", async (url, request) => {
+    assert.equal(url, "http://127.0.0.1:11434/api/chat");
+    const body = JSON.parse(request.body);
+    assert.equal(body.model, "qwen3.5:9b");
+    assert.equal(body.format, undefined);
+    assert.deepEqual(body.messages[1].images, frames);
+    assert.deepEqual(JSON.parse(body.messages[1].content), { chat: ["great play"], transcript: "The payoff" });
+    return new Response(JSON.stringify({ message: { content: '{"score":75,"reason":"Clear payoff"}' } }));
+  });
+  const moments = [{ at: 5, rank: 2 }, { at: 10, rank: 1, reactionStart: 10, reactionEnd: 15 }];
+  const suggestion = await suggestVodMoment([], moments, [{ offset: 10, text: "great play" }], {
+    signal: new AbortController().signal,
+    check: async () => {},
+    readEvidence: async moment => moment.at === 10 ? { transcript: "The payoff", frames } : null
+  });
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(suggestion.at, 10);
+  assert.equal(suggestion.aiReview.framesUsed, 3);
+});
+
 test("scanChat finds spikes and ignores quiet chat", () => {
   const comments = syntheticChat({ spikes: [600, 1200] });
   const result = scanChat(comments, { start: 0, end: 1800 });
@@ -183,9 +318,9 @@ test("scanChat still ranks moments on a loud channel where nothing clears the li
   let n = 0;
   for (let t = 0; t < 1800; t += 0.2) comments.push({ id: `b${n++}`, offset: t, user: `u${n % 400}`, text: "chatting", emotes: [] });
   for (const at of [700, 1300]) {
-    for (let i = 0; i < 10; i += 1) comments.push({ id: `m${n++}`, offset: at + (i % 5), user: `hype${at}-${i}`, text: "KEKW", emotes: ["KEKW"] });
+    for (let i = 0; i < 14; i += 1) comments.push({ id: `m${n++}`, offset: at + (i % 5), user: `hype${at}-${i}`, text: "KEKW", emotes: ["KEKW"] });
   }
-  const result = scanChat(comments, { start: 0, end: 1800, limit: 5 });
+  const result = scanChat(comments, { start: 0, end: 1800, limit: 5, settings: { sensitivity: 2 } });
   assert.equal(result.strong, 0);
   assert.deepEqual(result.moments.map((m) => Math.round(m.at)), [705, 1305]);
   assert.equal(result.moments[0].strong, false);
@@ -211,4 +346,121 @@ test("parseArgs reads the gap, hook and captions flags", () => {
   assert.equal(options.hook, true);
   assert.equal(options.hookText, "HE DID IT");
   assert.equal(options.captions, true);
+});
+
+test("scanChat rejects a noisy spike with too few distinct reactors", () => {
+  const comments = syntheticChat({ length: 600 });
+  for (let i = 0; i < 50; i++) {
+    comments.push({ offset: 400, text: "hi chat", user: "visitor" + i });
+    comments.push({ offset: 400, text: "clip this", user: i % 2 ? "fanA" : "FaNA" });
+    comments.push({ offset: 400, text: "lol", user: "fanB" });
+  }
+  assert.equal(scanChat(comments, { end: 600 }).total, 0);
+});
+
+test("scanChat caps bursts and excludes chatter after the scan interval", () => {
+  const comments = syntheticChat({ length: 600, spikes: [400, 405, 410, 415, 420, 425] });
+  const { moments } = scanChat(comments, { end: 423, minGapSec: 1, mergeSec: 10 });
+  assert.deepEqual(moments.map(m => [m.reactionStart, m.reactionEnd]), [[400, 415], [415, 425]]);
+  assert.equal(scanChat(comments, { end: 420, minGapSec: 1, mergeSec: 10 }).moments.at(-1).reactionEnd, 420);
+});
+
+test("a spoken reaction near the action can open a clip without changing its end", () => {
+  const { findSpokenOpening } = require("../lib/captions.js");
+  const json = { transcription: [
+    { text: "They are dying laughing.", offsets: { from: 300 } },
+    { text: "Oh my gosh, Faxuty's laughing his ass off.", offsets: { from: 12440 } },
+    { text: "They just won!", offsets: { from: 38000 } },
+  ] };
+  assert.equal(findSpokenOpening(json, 15), 12.44);
+  assert.equal(findSpokenOpening(json, 34), null);
+  assert.equal(findSpokenOpening({ transcription: [{ text: "Let's check another stream.", offsets: { from: 12000 } }] }, 15), null);
+});
+
+test("spoken evidence can promote a candidate across the export cutoff", () => {
+  const { selectReviewedMoments } = require("../vod.cjs");
+  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
+  assert.deepEqual(selectReviewedMoments(moments, 2).map(m => m.at), [100, 500]);
+  assert.deepEqual(selectReviewedMoments(moments.map(m => ({ ...m, spokenOpening: null })), 1).map(m => m.at), [100]);
+});
+
+test("confirmed incomplete replay lowers confidence when the local chat baseline is sparse", () => {
+  const comments = Array.from({ length: 20 }, (_, i) => ({ offset: 100, user: "fan" + i, text: "lol" }));
+  const complete = scanChat(comments, { end: 180 });
+  const partial = scanChat(comments, { end: 180, incomplete: true });
+  assert.equal(partial.incomplete, true);
+  assert.equal(partial.moments[0].at, complete.moments[0].at);
+  assert.ok(partial.moments[0].rank < complete.moments[0].rank);
+});
+
+test("auto muting matches whole profanity; manual selection targets a single occurrence", () => {
+  const { isProfane, maskWords, muteIntervals, parseWordSelection } = require("../lib/vod-edit");
+  const words = [
+    { text: "Damn!", start: 0.18, end: 0.35 },
+    { text: "class", start: 0.39, end: 0.58 },
+    { text: "damn", start: 0.8, end: 1.01 }
+  ];
+  assert.deepEqual(words.map(word => isProfane(word.text)), [true, false, true]);
+  assert.equal(parseWordSelection("4", words.length), null);
+  assert.deepEqual([...parseWordSelection("", words.length)], []);
+  const selected = parseWordSelection("3, 3", words.length);
+  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "[muted]"]);
+  assert.deepEqual(muteIntervals(words, selected, 1), [{ start: 0.76, end: 1 }]);
+});
+
+test("VOD titles prefer nearby speech, scrub muted words, and fall back to VOD context", () => {
+  const { clipTitle, titleSlug } = require("../lib/vod-edit");
+  const words = ["We", "won", "the", "damn", "final", "round!"].map((text, index) => ({
+    text, start: index / 3, end: (index + 1) / 3
+  }));
+  const context = { words, selected: new Set([3]), reason: "Selected VOD range", vodTitle: "Ranked / playoffs" };
+  assert.equal(clipTitle({ ...context, actionOffset: 1 }), "We won the final round");
+  assert.equal(titleSlug(clipTitle({ ...context, actionOffset: 90 })), "ranked-playoffs");
+  assert.equal(titleSlug("Win: second round? <ranked>/playoffs."), "win-second-round-ranked-playoffs");
+  assert.equal(titleSlug("Are you stealing stacks again the pressure on he’s got"), "are-you-stealing-stacks-again");
+});
+
+
+test("desktop manual selection ignores other clips and validates word indices", async () => {
+  const { PassThrough } = require("node:stream");
+  const { desktopTranscriptInput } = require("../lib/vod-edit");
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const events = [];
+  const selectWords = desktopTranscriptInput({
+    input, signal: controller.signal, emit: (type, event) => events.push({ type, ...event }),
+    cancel: () => controller.abort(new Error("cancelled"))
+  });
+  const reply = (requestId, indices) =>
+    input.write(JSON.stringify({ type: "vod-mute-selection", requestId, indices }) + "\n");
+  const words = [{ text: "again", start: 0, end: 0.5 }, { text: "again", start: 1, end: 1.5 }];
+  const first = selectWords(words, { index: 1, at: 25, duration: 3 });
+  assert.equal(events[0].type, "vod-transcript");
+  assert.deepEqual(events[0].words, words);
+  const firstId = events[0].requestId;
+  reply("old", [0]);
+  reply(firstId, [2]);
+  reply(firstId, [1]);
+  assert.deepEqual([...await first], [1]);
+  const second = selectWords(words, { index: 2, at: 50, duration: 3 });
+  reply(firstId, [0]);
+  reply(events[1].requestId, []);
+  assert.deepEqual([...await second], []);
+  const third = selectWords(words, { index: 3, at: 75, duration: 3 });
+  input.end();
+  await assert.rejects(third, /cancelled/);
+});
+
+test("desktop cancel works while the engine is waiting for transcript selection", async () => {
+  const { PassThrough } = require("node:stream");
+  const { desktopTranscriptInput } = require("../lib/vod-edit");
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const selectWords = desktopTranscriptInput({
+    input, signal: controller.signal, emit() {}, cancel: () => controller.abort(new Error("cancelled"))
+  });
+  const selection = selectWords([{ text: "word", start: 0, end: 0.5 }], {});
+  input.write('{"type":"cancel"}\n');
+  await assert.rejects(selection, /cancelled/);
 });
