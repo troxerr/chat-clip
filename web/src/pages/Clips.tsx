@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import SponsorSlot from '../monetization/SponsorSlot'
 import ClipCard from '../components/ClipCard'
@@ -8,6 +8,7 @@ import {
   filterClips,
   filtersFromParams,
   filtersToParams,
+  hiddenFilterCount,
   type ClipFilters,
   type SortKey,
 } from '../lib/clips'
@@ -23,6 +24,11 @@ export default function Clips() {
   const streamers = useMemo(() => [...new Set(clips.map((c) => c.streamer))].sort(), [clips])
   const games = useMemo(() => [...new Set(clips.map((c) => c.game))].sort(), [clips])
   const shown = useMemo(() => filterClips(clips, filters), [clips, filters])
+  const setBrowse = useClipStore((s) => s.setBrowse)
+  const search = params.toString()
+  useEffect(() => setBrowse(shown.map((c) => c.id), search), [shown, search, setBrowse])
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const hidden = hiddenFilterCount(filters)
   const update = (next: ClipFilters) => setParams(filtersToParams(next), { replace: true })
   const set = <K extends keyof ClipFilters>(k: K, v: ClipFilters[K]) => update({ ...filters, [k]: v })
   const active = Boolean(filters.query.trim() || filters.streamer !== 'all' ||
@@ -32,7 +38,7 @@ export default function Clips() {
   return (
     <section className="clip-discovery" aria-labelledby="clips-title">
       <h1 id="clips-title">Browse recent clips</h1>
-      <div className="toolbar clip-filters" role="search" aria-label="Filter highlights">
+      <div id="clip-filters" className={`toolbar clip-filters${sheetOpen ? ' open' : ''}`} role="search" aria-label="Filter highlights">
         <label className="field field-grow">
           <span>Search clips</span>
           <input
@@ -102,6 +108,10 @@ export default function Clips() {
                 onClick={() => set('range', range)}>{label}</button>
             ))}
           </div>
+          <button type="button" className="btn btn-ghost btn-small filters-toggle" aria-expanded={sheetOpen}
+            aria-controls="clip-filters" onClick={() => setSheetOpen((o) => !o)}>
+            {sheetOpen ? 'Hide filters' : hidden ? `Filters (${hidden})` : 'Filters'}
+          </button>
           {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
         </div>
         <p className="meta clip-results" role="status" aria-live="polite">

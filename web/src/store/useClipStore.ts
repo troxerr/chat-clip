@@ -20,6 +20,9 @@ interface ClipState {
   dismissed: Id[]
   toggleFavorite: (id: Id) => void
   removeClip: (id: Id) => void
+  /** The clip order and query string last shown on /clips, so a clip page can step through it and link back. */
+  browse: { ids: Id[]; search: string }
+  setBrowse: (ids: Id[], search: string) => void
   streamStatus: StatusMap
   streamDetails: Record<string, StreamDetails>
   timelineIndex: number
@@ -50,6 +53,11 @@ export const useClipStore = create<ClipState>((set, get) => ({
   toggleFavorite: (id) =>
     set((s) => ({ clips: s.clips.map((c) => (c.id === id ? { ...c, favorite: !c.favorite } : c)) })),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id), dismissed: [...s.dismissed, id] })),
+  browse: { ids: [], search: '' },
+  setBrowse: (ids, search) => set((s) => {
+    const same = s.browse.search === search && s.browse.ids.length === ids.length && s.browse.ids.every((v, i) => v === ids[i])
+    return same ? s : { browse: { ids, search } }
+  }),
   streamStatus: MOCK_STATUS_TIMELINE[0],
   streamDetails: {},
   timelineIndex: 0,

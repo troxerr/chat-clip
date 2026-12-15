@@ -1,7 +1,7 @@
 import FollowButton from '../components/FollowButton'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { formatOffset, formatViews } from '../lib/clips'
+import { formatOffset, formatViews, neighbors } from '../lib/clips'
 import ClipCard from '../components/ClipCard'
 import ClipPlayer from '../components/ClipPlayer'
 import VodCheckerCta from '../components/VodCheckerCta'
@@ -19,6 +19,7 @@ export default function ClipDetail() {
   const loadState = useClipStore((s) => s.loadState)
   const clip = clips.find((c) => String(c.id) === id)
   const { toggleFavorite, removeClip } = useClipStore()
+  const browse = useClipStore((s) => s.browse)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -51,12 +52,15 @@ export default function ClipDetail() {
     )
   }
 
+  const order = browse.ids.includes(clip.id) ? browse.ids : [...clips].sort((a, b) => b.score - a.score).map((c) => c.id)
+  const { prev, next } = neighbors(order, clip.id)
+  const backTo = browse.ids.includes(clip.id) && browse.search ? `/clips?${browse.search}` : '/clips'
   const related = clips.filter((item) => item.id !== clip.id && item.streamer === clip.streamer)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3)
 
   return (
     <>
-      <Link to="/clips" className="back">← All highlights</Link>
+      <Link to={backTo} className="back">← All highlights</Link>
       <div className="clip-layout">
         <div className="clip-stage">
           <ClipPlayer
@@ -67,6 +71,12 @@ export default function ClipDetail() {
               document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
               document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
           />
+          {(prev !== undefined || next !== undefined) && (
+            <nav className="clip-pager" aria-label="Browse highlights">
+              {prev !== undefined ? <Link to={`/clips/${prev}`} rel="prev">← Previous</Link> : <span />}
+              {next !== undefined ? <Link to={`/clips/${next}`} rel="next">Next →</Link> : <span />}
+            </nav>
+          )}
           {safeTwitchUrl(clip.url) && (
             <a className="back" href={safeTwitchUrl(clip.url)} target="_blank" rel="noopener noreferrer">
               Open on Twitch
