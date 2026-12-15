@@ -157,7 +157,12 @@ function shutdown(code = 0) {
     .finally(() => {
       clearTimeout(timer);
       for (const file of temporary) removeTemporary(file);
-      process.exit(code);
+      // process.exit() can cut off output that is still queued on a pipe (at 64 KB), so wait for it to flush.
+      const exit = () => process.exit(code);
+      try {
+        if (process.stdout.writableLength) process.stdout.write("", exit);
+        else exit();
+      } catch { exit(); }
     });
 }
 
