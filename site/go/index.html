@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>ClipSpike VOD Checker</title>
+<script>
+  const post = location.hash.slice(1);
+  const target = new URL('/vod-checker/', location.origin);
+  if (/^[yti][a-f0-9]{10}$/.test(post)) {
+    const source = { y: 'youtube', t: 'tiktok', i: 'instagram' }[post[0]];
+    target.search = new URLSearchParams({
+      utm_source: source, utm_medium: 'social', utm_campaign: 'clipspike_video', utm_content: post
+    });
+  }
+  location.replace(target);
+</script>
+<a href="/vod-checker/">Open the free ClipSpike VOD checker</a>
+</html>

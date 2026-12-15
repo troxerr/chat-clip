@@ -11,7 +11,52 @@
     }
   }
 
+  // One count per stage per consenting document. No client identifier.
+  const counted = new Set();
+  let channel;
+  function sourceGroup() {
+    const params = new URLSearchParams(location.search);
+    let source = params.get('utm_source')?.toLowerCase();
+    const post = params.get('utm_content');
+    const postSources = { y: 'youtube', t: 'tiktok', i: 'instagram' };
+    if (params.get('utm_campaign') === 'clipspike_video' && /^[yti][a-f0-9]{10}$/.test(post) &&
+        source === postSources[post[0]]) return source + ':' + post;
+    if (!source && document.referrer) {
+      try {
+        const ref = new URL(document.referrer);
+        source = ref.origin === location.origin ? 'internal' : ref.hostname;
+      } catch { source = 'other'; }
+    }
+    if (!source) return 'direct';
+    if (source === 'clipspike_share' || source === 'clipspike_chart') return 'share';
+    if (/^creator(?:_|$)/.test(source)) return 'creator';
+    if (source === 'twitter' || source === 't.co') return 'x';
+    for (const name of ['internal','google','bing','reddit','community','youtube','instagram','tiktok','discord','twitch','x','share','guide']) {
+      if (source === name || source === name + '.com' || source.endsWith('.' + name + '.com') ||
+          (name === 'twitch' && source.endsWith('twitch.tv'))) return name;
+    }
+    return 'other';
+  }
+
+  function count(event) {
+    if (!event || counted.has(event) || readConsent()?.analytics !== true ||
+        !['clipspike.com', 'www.clipspike.com'].includes(location.hostname)) return;
+    try {
+      channel ??= sourceGroup();
+      counted.add(event);
+      fetch('https://clipspike-counts.austintaylor0216.workers.dev/count', {
+        method: 'POST', mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer',
+        keepalive: true, body: channel + '|' + event
+      }).catch(() => {});
+    } catch { /* Analytics must never interrupt the page. */ }
+  }
+
+  function countView() {
+    count(location.pathname.startsWith('/vod-checker/') ? 'checker' : 'page');
+  }
+
   function init(analytics) {
+    countView();
     if (!analytics || window.plausible) return;
     window.plausible = (...args) => (window.plausible.q ||= []).push(args);
     // Plausible's per-site scripts (plausible.io/js/pa-….js) stay idle until init() runs; the legacy script.js ignores it.
@@ -27,11 +72,23 @@
   }
 
   window.clipSpikeTrack = (name, props) => {
-    if (readConsent()?.analytics === true) window.plausible?.(name, { props });
+    if (readConsent()?.analytics !== true) return;
+    countView();
+    if (props?.source !== 'sample') {
+      const stages = {
+        vod_scan_click: 'scan', vod_scan_failed: 'failed',
+        vod_scan_complete: props?.source === 'cached' ? 'cached' : 'complete',
+        vod_scan_completed: 'complete', vod_timestamp_opened: 'timestamp',
+        vod_copy_timestamps_click: 'copy', vod_result_link_copied: 'share', vod_chart_download: 'chart_download',
+        windows_download: 'download', pro_checkout_click: 'checkout'
+      };
+      if (Object.hasOwn(stages, name)) count(stages[name]);
+    }
+    window.plausible?.(name, { props });
   };
 
   config.then((analytics) => {
-    if (analytics?.provider !== 'plausible') return;
+    if (analytics?.provider !== 'plausible') analytics = null;
     const footer = document.querySelector('footer');
     if (!footer) return;
     const consent = readConsent();
@@ -88,6 +145,8 @@
   });
 
   document.addEventListener('click', (event) => {
+    const funnel = event.target.closest?.('[data-funnel]');
+    if (funnel) window.clipSpikeTrack('download_or_upgrade_click', { entry: funnel.dataset.funnel });
     const link = event.target.closest?.('[data-download], [data-checkout]');
     if (link) {
       if (link.dataset.checkout) {

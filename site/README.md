@@ -7,6 +7,8 @@ Static marketing site for the ClipSpike apps (macOS and Windows). There is no bu
 | File | Purpose |
 |---|---|
 | `index.html` | Landing page. Leads with the Windows trial, $39 Polar license and interactive chat demo. Also links the Mac waitlist and live clip browser. |
+| `vod-checker/` | Free Twitch chat-replay scanner. See [API setup and local preview](../server/vod-checker/README.md). |
+| `twitch-vod-highlight-finder/`, `twitch-chat-spike-detector/`, `twitch-to-tiktok-auto-clipper/` | Search landing pages for replay review, chat signals, and vertical workflows. |
 | `windows.html` | Windows download page. The 7-day trial and $39 Polar checkout are available here. The published `win-v0.1.7` setup and portable assets follow, with publisher verification and SmartScreen information. |
 | `privacy.html`, `terms.html`, `eula.html` | Privacy policy, terms, and EULA for the Windows license. |
 

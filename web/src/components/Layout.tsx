@@ -73,6 +73,7 @@ export default function Layout() {
         <div className="content">
           <nav className="layout-cta" aria-label="Product">
             <Link to="/clips">Browse Twitch clips</Link>
+            <a href="/vod-checker/">Find VOD highlights</a>
             <a href="/capture.html">Capture your stream</a>
             <Link to="/pro">ClipSpike Pro</Link>
           </nav>
