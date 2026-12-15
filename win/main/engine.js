@@ -24,10 +24,7 @@ const HEALTHY_UPTIME_MS = 60000;
 // Turns what the user typed into a Twitch channel name, or throws an Error
 // whose message can be shown as is.
 function channelFromInput(input) {
-  let source;
-  try { source = parseSource(input); } catch (error) { throw new Error(error.message); }
-  if (source.platform !== "twitch") throw new Error("This version records Twitch channels only.");
-  return source.slug;
+  return parseSource(input).slug;
 }
 
 class Engine extends EventEmitter {

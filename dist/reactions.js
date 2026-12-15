@@ -7,7 +7,11 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (config) {
   "use strict";
 
-  const REACTION_WORDS = /\b(?:l+o+l+|lmao+|lmfao+|omg|wtf|no way|clip (?:it|that)|insane|crazy|sheesh|bruh|pog(?:gers|champ)?|kekw?|lulw?|omegalul|monkas)\b/i;
+  const REACTION_WORDS = /\b(?:l+o+l+|lmao+|lmfao+|omg|wtf|no way|insane|crazy|sheesh|bruh|pog(?:gers|champ)?|kekw?|lulw?|omegalul|monkas)\b/i;
+
+  function isClipRequest(message) {
+    return /\bclip\s+(?:it|that|this)\b/i.test(String(message || ""));
+  }
 
   function round(value) {
     return Math.round(value * 100) / 100;
@@ -26,7 +30,46 @@
     return sorted[index];
   }
 
-  function evaluateReaction({ history = [], participants = 0, reactions = 0, settings = {} } = {}) {
+  const BOTS = new Set(["nightbot", "streamelements", "streamlabs", "fossabot"]);
+
+  function isScorableChat(user, message) {
+    const text = String(message || "").trim();
+    return Boolean(user && text && !text.startsWith("!") && !BOTS.has(String(user).toLowerCase()));
+  }
+
+  function paceBaseline(values) {
+    const center = median(values);
+    const mad = median(values.map(value => Math.abs(value - center)));
+    // Count noise grows more slowly than chat volume. MAD keeps prior spikes
+    // from inflating the variance used to judge a new one.
+    return { center, scale: Math.max(1, Math.sqrt(center / 2), mad * 1.4826) };
+  }
+
+  function actionTime(peakEnd, windowSec) {
+    return peakEnd - windowSec / 2 - 5;
+  }
+
+  function highlightBounds({ first, last, peak, windowSec, from = 0, to = Infinity, pre = 15, post = 15 }) {
+    const action = actionTime(peak, windowSec);
+    // Sustained reactions can outlast the chat peak. Leave room for the payoff.
+    const tail = last - first >= 25 ? 15 : 0;
+    const clamp = (time) => Math.min(to, Math.max(from, time));
+    return {
+      start: clamp(Math.min(action, first) - pre),
+      end: clamp(Math.max(action + 1, last - windowSec / 2 + post + tail))
+    };
+  }
+
+  function burstRank(rank, duration, clipRequests = 0) {
+    // A brief chat reaction is weaker evidence unless viewers ask for a clip.
+    return rank * (clipRequests > 0 ? 1 : Math.min(1, 0.65 + duration * 0.014));
+  }
+
+  function continuesBurst({ firstIndex, lastIndex }, index, windowSec, mergeSec) {
+    return index === lastIndex + 1 && (index - firstIndex) * windowSec <= mergeSec;
+  }
+
+  function evaluateReaction({ history = [], participants = 0, reactions = 0, clipRequests = 0, settings = {} } = {}) {
     const merged = config.mergeSettings(settings);
     const values = history.map(Number).filter((value) => Number.isFinite(value) && value >= 0);
     const participantCount = Math.max(0, Number(participants) || 0);
@@ -36,6 +79,8 @@
       return {
         trigger: false,
         score: 0,
+        rank: 0,
+        vodCandidate: false,
         threshold: 0,
         median: 0,
         reactionFloor: 0,
@@ -43,13 +88,9 @@
       };
     }
 
-    const sorted = [...values].sort((a, b) => a - b);
-    const ceiling = quantile(sorted, 0.95);
-    const baseline = values.map((value) => Math.min(value, ceiling));
-    const middle = median(baseline);
-    const mad = median(baseline.map((value) => Math.abs(value - middle))) * 1.4826;
-    const adaptive = middle + merged.sensitivity * Math.max(2, 3 * mad, middle * 0.5);
-    const threshold = Math.max(merged.minParticipants, middle * 1.5, adaptive);
+    const { center: middle, scale } = paceBaseline(values);
+    const zScore = (participantCount - middle) / scale;
+    const threshold = Math.max(merged.minParticipants, middle + 2.5 * merged.sensitivity * scale);
     const reactionFloor = Math.max(merged.minReactions, Math.ceil(participantCount * merged.minReactionShare));
 
     const reasons = [];
@@ -70,6 +111,10 @@
     return {
       trigger,
       score: round(participantCount / Math.max(1, middle)),
+      zScore: round(zScore),
+      rank: Math.min(8, zScore) * (0.5 + reactionCount / Math.max(1, participantCount)) +
+        Math.min(1.5, Math.max(0, clipRequests) * 0.5),
+      vodCandidate: participantCount >= merged.minParticipants && reactionCount >= reactionFloor && (trigger || zScore >= 2),
       threshold: round(threshold),
       median: round(middle),
       reactionFloor,
@@ -89,7 +134,7 @@
 
   function isReaction(message, emotes) {
     const text = String(message || "");
-    if (REACTION_WORDS.test(text)) return true;
+    if (isClipRequest(text) || REACTION_WORDS.test(text)) return true;
     if (!emotes || typeof emotes.has !== "function") return false;
     return text.split(/\s+/).some((word) => emotes.has(word));
   }
@@ -114,6 +159,13 @@
 
   return {
     evaluateReaction,
+    paceBaseline,
+    isScorableChat,
+    highlightBounds,
+    actionTime,
+    continuesBurst,
+    burstRank,
+    isClipRequest,
     strongReaction,
     isReaction,
     collectEmotes,

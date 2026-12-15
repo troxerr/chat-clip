@@ -29,7 +29,7 @@ Every `CLIPSPIKE_*` variable also accepts its former `CHATCLIP_*` and `HIGHLIGHT
 
 ## Events (stdout)
 
-One JSON object per line. Every event has `type` and `at` (ISO timestamp). `background.cjs` also adds `platform` (`twitch` or `kick`). Unknown fields should be ignored; new ones may be added.
+One JSON object per line. Every event has `type` and `at` (ISO timestamp). `background.cjs` also adds `platform: "twitch"`. Unknown fields should be ignored; new ones may be added.
 
 ### Recorder (`background.cjs`)
 
@@ -62,10 +62,21 @@ One JSON object per line. Every event has `type` and `at` (ISO timestamp). `back
 | `vod-info` | The VOD was looked up | `channelName`, `title`, `lengthSeconds`, `url`, `version` |
 | `vod-download-progress` | Video download | `fraction`, `path`, `done`, `bytes` |
 | `vod-chat-progress` | Chat replay download | `fraction`, `comments`, `done`, `path` |
-| `vod-moments` | Chat was scanned | `total`, `strong`, `moments`, `activity`, `windowSec` |
+| `vod-transcript` | Desktop export is waiting for individual word selections | `requestId`, `words` (text and clip-relative start/end), `index`, `at`, `duration` |
+| `vod-review-progress` | Reviewing candidate audio | `index`, `total` |
+| `vod-ai-progress` | Reviewing an unselected VOD candidate with Ollama | `index`, `total` |
+| `vod-ai-status` | No extra suggestion was available | `applied`, `message` |
+| `vod-ai-suggestion` | One extra review candidate is available | `offset` (seconds), `url`, `aiReview` |
+| `vod-viewer-status` | Twitch has no eligible viewer clip or nominations are unavailable | `message` |
+| `vod-viewer-suggestion` | One viewer-created Twitch clip is available for review | `slug`, `title`, `url`, `start`, `end`, `nominators`, `views` |
+| `vod-moments` | Moment selection finished | `total`, `strong`, `moments`, `activity`, `windowSec`, `incomplete` |
 | `caption-model-progress` | The captions model is downloading | `fraction`, `bytes`, `total` |
 | `caption-progress` | Captioning one moment | `index`, `stage` (`transcribing`, `transcribed`), `at`, `cues`, `seconds` |
 | `vod-done` | The run finished | `saved`, `total`, `folder`, `chat` |
+
+The suggestion carries an `aiReview` object with `score`, `reason`, `transcriptUsed`, `spikeRank`, and `rank` (rank among the AI-reviewed candidates). Ranks are one-based. Vision suggestions also include `framesUsed` (3). The normal `vod-moments` list and export counts cover the standard picks.
+
+`--viewer-nomination` sets the standard pick count to three for highlight scans and uses Twitch clip metadata for a separate review suggestion. It takes precedence over the AI suggestion flags. The suggestion time range is in VOD seconds, and the Mac app stores Keep or Skip locally by clip slug. Ratings do not create exports.
 
 ## Commands (stdin, `background.cjs` with `CLIPSPIKE_COMMANDS=1`)
 
@@ -87,4 +98,14 @@ On macOS and Linux the signals still work. Windows hosts must use stdin commands
 |---|---|
 | `0` | Stopped normally |
 | `1` | Fatal runtime error (a `fatal` event was emitted) |
-| `2` | Bad arguments or setup (invalid channel, Kick relay not paired) |
+| `2` | Bad arguments or setup (invalid channel) |
+
+
+Desktop VOD jobs start with `--desktop` and JSON events enabled. The app writes
+one JSON object followed by a newline to the job’s stdin. Reply to
+`vod-transcript` with
+`{"type":"vod-mute-selection","requestId":"…","indices":[0,4]}`.
+Indices are zero based and refer to that transcript only. An empty array
+exports without manual mutes. Send `{"type":"cancel"}` to stop the job
+or close stdin if the app exits. The CLI’s interactive manual mode still
+uses numbered terminal input.

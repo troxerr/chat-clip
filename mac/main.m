@@ -203,11 +203,16 @@ static NSString *const kConfigTemplate =
 @property BOOL reframeEnabled;
 @property BOOL quitting;
 @property(strong) NSTask *vodTask;
-@property(strong) NSMutableString *vodStdoutBuffer;
+@property(strong) NSMutableData *vodStdoutBuffer;
+@property(strong) NSFileHandle *vodInput;
+@property(strong) NSAlert *vodTranscriptSheet;
 @property BOOL vodEvents;
 @property BOOL vodCancelled;
 @property BOOL vodFatal;
 @property NSInteger vodMomentCount;
+@property(strong) NSURL *vodAISuggestionURL;
+@property(copy) NSString *vodViewerSlug;
+@property(copy) NSString *vodViewerTitle;
 @property NSInteger vodRequested;
 @property NSInteger vodSaved;
 @property(copy) NSString *lastClipId;
@@ -1059,9 +1064,9 @@ static NSString *HDByteString(unsigned long long bytes) {
 - (void)runMonitorCommand:(NSString *)option {
   if (self.monitorTask) return;
   NSString *name = [self.channel.stringValue.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:@"^([a-z0-9_]{1,25}|kick:[a-z0-9_-]{1,25}|(https?://)?(www\\.)?(twitch\\.tv/[a-z0-9_]{1,25}|kick\\.com/[a-z0-9_-]{1,25})/?)$" options:0 error:nil];
+  NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:@"^([a-z0-9_]{1,25}|(https?://)?(www\\.|m\\.)?twitch\\.tv/[a-z0-9_]{1,25}/?)$" options:0 error:nil];
   if (![pattern firstMatchInString:name options:0 range:NSMakeRange(0, name.length)]) {
-    self.monitorHealth.stringValue = @"Enter a Twitch username or Kick channel URL on Capture to view its learning report.";
+    self.monitorHealth.stringValue = @"Learning reports cover Twitch channels only. Enter a live Twitch channel on Capture.";
     return;
   }
   NSString *resource = NSBundle.mainBundle.resourcePath;
@@ -1922,6 +1927,43 @@ static NSString *HDByteString(unsigned long long bytes) {
   [self writeConfig:config];
 }
 
+- (BOOL)recordingPermissionAcknowledged {
+  id appSettings = [self loadConfig][@"app"];
+  if (![appSettings isKindOfClass:NSDictionary.class]) return NO;
+  return [appSettings[@"permissionVersion"] isEqual:@1] &&
+    [appSettings[@"permissionAt"] isKindOfClass:NSString.class] &&
+    [appSettings[@"permissionAt"] length] > 0;
+}
+
+- (BOOL)saveRecordingPermissionCompletingOnboarding:(BOOL)completeOnboarding {
+  NSMutableDictionary *config = [self loadConfig];
+  if (config) {
+    id appSettings = config[@"app"];
+    NSMutableDictionary *settings = [appSettings isKindOfClass:NSDictionary.class]
+      ? [appSettings mutableCopy] : [NSMutableDictionary dictionary];
+    settings[@"permissionVersion"] = @1;
+    settings[@"permissionAt"] = [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]];
+    config[@"app"] = settings;
+    if (completeOnboarding) config[@"onboardingComplete"] = @YES;
+    if ([self writeConfig:config]) return YES;
+  }
+  [self alert:@"Could not save recording permission" info:@"ClipSpike could not save your acknowledgement in its settings file. Check that the file is readable and writable, then try again."];
+  return NO;
+}
+
+- (BOOL)confirmRecordingPermissionForChannel:(NSString *)channel {
+  if ([self recordingPermissionAcknowledged]) return YES;
+
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = @"Confirm recording permission";
+  alert.informativeText = [NSString stringWithFormat:@"Confirm that you have permission to record %@ and will follow Twitch’s terms and the streamer’s wishes.", channel];
+  [alert addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
+  [alert addButtonWithTitle:@"Confirm and Start Capture"].keyEquivalent = @"";
+  alert.window.defaultButtonCell = nil;
+  if ([alert runModal] != NSAlertSecondButtonReturn) return NO;
+  return [self saveRecordingPermissionCompletingOnboarding:NO];
+}
+
 - (void)showOnboarding:(id)sender {
   if (self.ui) { [self.ui presentOnboarding]; return; }
   if (!self.onboardingWindow) {
@@ -2012,9 +2054,9 @@ static NSString *HDByteString(unsigned long long bytes) {
     [self alert:@"Enter a Twitch username" info:@"Use the channel name from the URL, for example twitch.tv/your_channel."];
     return;
   }
+  if (![self saveRecordingPermissionCompletingOnboarding:YES]) return;
   self.channel.stringValue = name;
   [[NSUserDefaults standardUserDefaults] setObject:name forKey:@"channel"];
-  [self markOnboardingComplete];
   if (self.ui) [self.ui dismissOnboarding];
   else [self.onboardingWindow close];
   if (self.ui && self.ui.onboardingStoragePopup.indexOfSelectedItem > 0) {
@@ -2334,6 +2376,29 @@ static NSString *HDByteString(unsigned long long bytes) {
   [self.ui performSelector:@selector(syncCaptureMode)];
   [self.ui setSessionState:HDSessionStateReady status:@""];
   checks[@"vodSourceVisible"] = @(!self.ui.vodField.superview.superview.hidden && self.ui.channelField.superview.superview.hidden);
+  NSControlStateValue savedViewerMode = self.ui.vodViewerCheckbox.state;
+  self.ui.vodViewerCheckbox.state = NSControlStateValueOn;
+  [self.ui setVodRunning:NO];
+  checks[@"viewerModeDisablesAI"] = @(!self.ui.vodVisionCheckbox.enabled && !self.ui.vodAIRankCheckbox.enabled);
+  self.ui.vodViewerCheckbox.state = savedViewerMode;
+  [self.ui setVodRunning:NO];
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary *savedRatings = [defaults dictionaryForKey:@"vodViewerRatings"];
+  NSDictionary *suggestion = @{@"slug": @"ViewerReviewFixture", @"title": @"The last-second comeback"};
+  [self handleVodEvent:@"vod-viewer-suggestion" event:suggestion];
+  checks[@"viewerReviewVisible"] = @(!self.ui.vodViewerActions.hidden && !self.ui.vodViewerStatus.hidden);
+  [self.ui.vodViewerKeepButton performClick:nil];
+  checks[@"viewerKeepSaved"] = @([[[defaults dictionaryForKey:@"vodViewerRatings"] objectForKey:@"ViewerReviewFixture"] isEqual:@"keep"]);
+  [self.ui.vodViewerSkipButton performClick:nil];
+  checks[@"viewerSkipSaved"] = @([[[defaults dictionaryForKey:@"vodViewerRatings"] objectForKey:@"ViewerReviewFixture"] isEqual:@"skip"]);
+  [self handleVodEvent:@"vod-viewer-suggestion" event:suggestion];
+  checks[@"viewerRatingRestored"] = @(!self.ui.vodViewerSkipButton.enabled && self.ui.vodViewerKeepButton.enabled);
+  if (savedRatings) [defaults setObject:savedRatings forKey:@"vodViewerRatings"];
+  else [defaults removeObjectForKey:@"vodViewerRatings"];
+  self.vodViewerSlug = nil;
+  self.vodViewerTitle = nil;
+  self.ui.vodViewerStatus.hidden = YES;
+  self.ui.vodViewerActions.hidden = YES;
   self.ui.captureModeControl.selectedSegment = savedMode;
   [self.ui performSelector:@selector(syncCaptureMode)];
   [self.ui setSessionState:HDSessionStateReady status:@""];
@@ -2374,6 +2439,9 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSButton *disclosure = [self.ui valueForKey:@"vodOptionsDisclosure"];
     disclosure.state = NSControlStateValueOn;
     [self.ui performSelector:@selector(vodOptionsToggled:) withObject:nil];
+    self.ui.vodViewerCheckbox.state = NSControlStateValueOn;
+    [self.ui setVodRunning:NO];
+    [self handleVodEvent:@"vod-viewer-suggestion" event:@{@"slug": @"ViewerReviewFixture", @"title": @"The last-second comeback"}];
   }
   [self.ui setSessionState:HDSessionStateReady status:@""];
   // Synthetic data so each new surface is visible in review captures. UI only: no recorder, no config writes.
@@ -2470,31 +2538,101 @@ static NSString *HDByteString(unsigned long long bytes) {
   if (self.stdoutBuffer.length > 65536) [self.stdoutBuffer setString:@""];
 }
 
-- (void)consumeVodStdout:(NSString *)text {
-  if (!text.length) return;
-  if (!self.vodStdoutBuffer) self.vodStdoutBuffer = [NSMutableString string];
-  [self.vodStdoutBuffer appendString:text];
-  NSRange newline;
-  while ((newline = [self.vodStdoutBuffer rangeOfString:@"\n"]).location != NSNotFound) {
-    NSString *line = [self.vodStdoutBuffer substringToIndex:newline.location];
-    [self.vodStdoutBuffer deleteCharactersInRange:NSMakeRange(0, newline.location + 1)];
+- (void)consumeVodStdout:(NSData *)data {
+  if (!data.length) return;
+  [self.vodStdoutBuffer appendData:data];
+  const char *bytes = self.vodStdoutBuffer.bytes;
+  NSUInteger consumed = 0;
+  while (consumed < self.vodStdoutBuffer.length) {
+    const char *newline = memchr(bytes + consumed, '\n', self.vodStdoutBuffer.length - consumed);
+    if (!newline) break;
+    NSUInteger length = (NSUInteger)(newline - bytes) - consumed;
+    NSString *line = [[NSString alloc] initWithBytes:bytes + consumed length:length encoding:NSUTF8StringEncoding];
+    consumed += length + 1;
     if (!line.length) continue;
-    [self appendLogLine:[NSString stringWithFormat:@"vod event: %@", line.length > 2000 ? [line substringToIndex:2000] : line]];
+    // Transcript text is only needed by the selection sheet.
+    if (![line hasPrefix:@"{\"type\":\"vod-transcript\""]) {
+      [self appendLogLine:[NSString stringWithFormat:@"vod event: %@", line.length > 2000 ? [line substringToIndex:2000] : line]];
+    }
     self.vodEvents = YES;
     [self handleEventLine:line];
     self.vodEvents = NO;
   }
-  // vod-moments carries the whole activity curve, so allow a bigger partial line than live.
-  if (self.vodStdoutBuffer.length > 8 * 1024 * 1024) [self.vodStdoutBuffer setString:@""];
+  [self.vodStdoutBuffer replaceBytesInRange:NSMakeRange(0, consumed) withBytes:NULL length:0];
+  if (self.vodStdoutBuffer.length > 8 * 1024 * 1024) [self.vodStdoutBuffer setLength:0];
+}
+
+- (void)showVodTranscript:(NSDictionary *)event {
+  NSArray<NSDictionary *> *words = event[@"words"];
+  NSString *requestId = event[@"requestId"];
+  NSTask *task = self.vodTask;
+  if (self.vodTranscriptSheet || !task.running || !words.count || !requestId.length) return;
+  NSAlert *sheet = [NSAlert new];
+  self.vodTranscriptSheet = sheet;
+  sheet.messageText = @"Choose Words to Mute";
+  sheet.informativeText = @"Select individual words from this clip’s transcript.";
+  [sheet addButtonWithTitle:@"Export Clip"];
+  [sheet addButtonWithTitle:@"Cancel Export"].keyEquivalent = @"\e";
+  const CGFloat width = 430, rowHeight = 24;
+  const CGFloat height = words.count * rowHeight;
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, width, MIN(288, height))];
+  scroll.hasVerticalScroller = YES;
+  scroll.borderType = NSBezelBorder;
+  NSView *list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width - 20, height)];
+  NSMutableArray<NSButton *> *choices = [NSMutableArray arrayWithCapacity:words.count];
+  [words enumerateObjectsUsingBlock:^(NSDictionary *word, NSUInteger index, BOOL *stop) {
+    NSString *title = [NSString stringWithFormat:@"%.2fs · %@", [word[@"start"] doubleValue], word[@"text"]];
+    NSButton *checkbox = [NSButton checkboxWithTitle:title target:nil action:nil];
+    checkbox.frame = NSMakeRect(6, height - rowHeight * (index + 1), width - 28, rowHeight);
+    checkbox.toolTip = title;
+    if (choices.lastObject) choices.lastObject.nextKeyView = checkbox;
+    [choices addObject:checkbox];
+    [list addSubview:checkbox];
+  }];
+  scroll.documentView = list;
+  [scroll.contentView scrollToPoint:NSMakePoint(0, MAX(0, height - scroll.contentView.bounds.size.height))];
+  [scroll reflectScrolledClipView:scroll.contentView];
+  sheet.accessoryView = scroll;
+  sheet.window.initialFirstResponder = choices.firstObject;
+  [self.window makeKeyAndOrderFront:nil];
+  self.telemetry.stringValue = @"Choose words to mute.";
+  __weak typeof(self) weakSelf = self;
+  [sheet beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+    if (weakSelf.vodTranscriptSheet != sheet) return;
+    weakSelf.vodTranscriptSheet = nil;
+    if (weakSelf.vodTask != task || !task.running) return;
+    if (response != NSAlertFirstButtonReturn) {
+      [weakSelf findHighlights:nil];
+      return;
+    }
+    NSMutableArray<NSNumber *> *indices = [NSMutableArray array];
+    [choices enumerateObjectsUsingBlock:^(NSButton *checkbox, NSUInteger index, BOOL *stop) {
+      if (checkbox.state == NSControlStateValueOn) [indices addObject:@(index)];
+    }];
+    NSDictionary *selection = @{@"type": @"vod-mute-selection", @"requestId": requestId, @"indices": indices};
+    NSMutableData *line = [[NSJSONSerialization dataWithJSONObject:selection options:0 error:nil] mutableCopy];
+    [line appendBytes:"\n" length:1];
+    NSError *error = nil;
+    if (![weakSelf.vodInput writeData:line error:&error]) {
+      weakSelf.lastError = error.localizedDescription ?: @"The export is no longer accepting transcript selections.";
+      [task terminate];
+      return;
+    }
+    weakSelf.telemetry.stringValue = @"Rendering the MP4…";
+  }];
 }
 
 // VOD-only events. Returns YES when the event was fully handled here.
 - (BOOL)handleVodEvent:(NSString *)type event:(NSDictionary *)event {
+  if ([type isEqualToString:@"vod-transcript"]) {
+    [self showVodTranscript:event];
+    return YES;
+  }
   if ([type isEqualToString:@"vod-info"]) {
     NSString *channel = [event[@"channelName"] isKindOfClass:[NSString class]] && [event[@"channelName"] length] ? event[@"channelName"] : [event[@"channel"] description];
     NSString *title = [event[@"title"] isKindOfClass:[NSString class]] ? event[@"title"] : @"";
     self.status.stringValue = title.length ? [NSString stringWithFormat:@"%@ · %@", channel ?: @"Twitch", title] : (channel ?: @"Twitch VOD");
-    self.telemetry.stringValue = @"Reading chat…";
+    self.telemetry.stringValue = self.ui.vodExactRangeCheckbox.state == NSControlStateValueOn ? @"Downloading the selected clip…" : @"Reading chat…";
     [self.ui setSessionState:HDSessionStateLive status:self.status.stringValue];
     return YES;
   }
@@ -2506,13 +2644,13 @@ static NSString *HDByteString(unsigned long long bytes) {
   if ([type isEqualToString:@"vod-download-progress"]) return YES;
   if ([type isEqualToString:@"caption-model-progress"]) {
     if ([event[@"done"] boolValue]) {
-      self.telemetry.stringValue = @"Captions model ready";
+      self.telemetry.stringValue = @"Speech model ready";
     } else {
       NSInteger percent = (NSInteger)llround([event[@"fraction"] doubleValue] * 100);
       double megabytes = [event[@"total"] doubleValue] / 1e6;
       self.telemetry.stringValue = megabytes > 0
-        ? [NSString stringWithFormat:@"Downloading captions model… %ld%% of %.0f MB (one time)", (long)MAX(0, MIN(100, percent)), megabytes]
-        : @"Downloading captions model (one time)…";
+        ? [NSString stringWithFormat:@"Downloading the speech model… %ld%% of %.0f MB (one time)", (long)MAX(0, MIN(100, percent)), megabytes]
+        : @"Downloading the speech model (one time)…";
     }
     return YES;
   }
@@ -2526,10 +2664,64 @@ static NSString *HDByteString(unsigned long long bytes) {
     }
     return YES;
   }
+  if ([type isEqualToString:@"vod-review-progress"]) {
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Reviewing moment %@ of %@…", event[@"index"], event[@"total"]];
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-ai-progress"]) {
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Reviewing extra candidate %@ of %@…", event[@"index"], event[@"total"]];
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-ai-status"]) {
+    self.telemetry.stringValue = [event[@"message"] description];
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-ai-suggestion"]) {
+    NSString *link = [event[@"url"] isKindOfClass:NSString.class] ? event[@"url"] : nil;
+    NSURL *url = link.length ? [NSURL URLWithString:link] : nil;
+    if ([url.scheme isEqualToString:@"https"] && [url.host isEqualToString:@"www.twitch.tv"]) {
+      self.vodAISuggestionURL = url;
+      NSButton *button = self.ui.vodAISuggestionButton;
+      button.target = self;
+      button.action = @selector(openVodAISuggestion:);
+      NSDictionary *review = [event[@"aiReview"] isKindOfClass:NSDictionary.class] ? event[@"aiReview"] : nil;
+      button.title = [review[@"framesUsed"] isKindOfClass:NSNumber.class]
+        ? @"Review vision suggestion on Twitch" : @"Review AI suggestion on Twitch";
+      button.toolTip = [review[@"reason"] isKindOfClass:NSString.class] ? review[@"reason"] : nil;
+      button.hidden = NO;
+    }
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-viewer-status"]) {
+    NSString *message = [event[@"message"] isKindOfClass:NSString.class] ? event[@"message"] : nil;
+    self.ui.vodViewerStatus.stringValue = message ?: @"";
+    self.ui.vodViewerStatus.toolTip = message;
+    self.ui.vodViewerStatus.hidden = !message.length;
+    return YES;
+  }
+  if ([type isEqualToString:@"vod-viewer-suggestion"]) {
+    NSString *slug = [event[@"slug"] isKindOfClass:NSString.class] ? event[@"slug"] : nil;
+    NSCharacterSet *slugCharacters = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"];
+    if (!slug.length || [slug rangeOfCharacterFromSet:slugCharacters.invertedSet].location != NSNotFound) return YES;
+    NSString *title = [event[@"title"] isKindOfClass:NSString.class] ? event[@"title"] : nil;
+    self.vodViewerSlug = slug;
+    self.vodViewerTitle = [[title componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
+    self.ui.vodViewerWatchButton.target = self;
+    self.ui.vodViewerWatchButton.action = @selector(openVodViewerSuggestion:);
+    self.ui.vodViewerKeepButton.target = self;
+    self.ui.vodViewerKeepButton.action = @selector(rateVodViewerSuggestion:);
+    self.ui.vodViewerSkipButton.target = self;
+    self.ui.vodViewerSkipButton.action = @selector(rateVodViewerSuggestion:);
+    [self refreshVodViewerRating];
+    self.ui.vodViewerActions.hidden = NO;
+    self.ui.vodViewerStatus.hidden = NO;
+    return YES;
+  }
   if ([type isEqualToString:@"vod-moments"]) {
     NSArray *moments = [event[@"moments"] isKindOfClass:[NSArray class]] ? event[@"moments"] : @[];
     self.vodMomentCount = moments.count;
-    self.telemetry.stringValue = [NSString stringWithFormat:@"Found %ld moment%@", (long)moments.count, moments.count == 1 ? @"" : @"s"];
+    NSString *coverage = [event[@"incomplete"] boolValue] ? @" · Incomplete replay chat" : @"";
+    self.telemetry.stringValue = [NSString stringWithFormat:@"Found %ld moment%@%@", (long)moments.count, moments.count == 1 ? @"" : @"s", coverage];
     return YES;
   }
   if ([type isEqualToString:@"clip-requested"]) {
@@ -2538,10 +2730,14 @@ static NSString *HDByteString(unsigned long long bytes) {
     [self logUsageEvent:@"clip-requested" details:@{@"reason": [event[@"reason"] description] ?: @"", @"source": @"vod"}];
     return YES;
   }
+  if ([type isEqualToString:@"clip-failed"]) {
+    self.lastError = [event[@"error"] description];
+    return NO;
+  }
   if ([type isEqualToString:@"vod-done"]) {
     NSInteger saved = [event[@"saved"] integerValue];
     self.telemetry.stringValue = [NSString stringWithFormat:@"Done · %ld clip%@", (long)saved, saved == 1 ? @"" : @"s"];
-    if (!saved) self.status.stringValue = self.vodMomentCount ? @"No clips were saved." : @"Chat didn't spike anywhere in that range.";
+    if (!saved && !self.lastError.length) self.status.stringValue = self.vodMomentCount ? @"No clips were saved." : @"Chat didn't spike anywhere in that range.";
     self.lastClipButton.enabled = self.lastClipPath.length > 0;
     [self logUsageEvent:@"vod-done" details:@{@"saved": @(saved), @"moments": @(self.vodMomentCount)}];
     return YES;
@@ -2747,7 +2943,7 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSInteger total = MAX(self.vodMomentCount, self.vodSaved);
     self.telemetry.stringValue = self.vodSaved < total
       ? [NSString stringWithFormat:@"Saving clip %ld of %ld", (long)self.vodSaved + 1, (long)total]
-      : [NSString stringWithFormat:@"Saved clip %ld of %ld", (long)self.vodSaved, (long)total];
+      : [NSString stringWithFormat:@"Saved %@", self.lastClipPath.lastPathComponent ?: @"MP4"];
   }
   if ([type isEqualToString:@"free-tier"] || [type isEqualToString:@"clip-saved"]) [self refreshPlanNote];
   [self.ui updateSummaryWithClips:self.clipCount queue:self.queuedCount storage:self.storageLabel trial:self.trialDays];
@@ -2785,10 +2981,11 @@ static NSString *HDByteString(unsigned long long bytes) {
   }
 
   NSString *name = [[self.channel.stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-  if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"([a-z0-9_]{1,25}|kick:[a-z0-9_-]{1,25}|(https?://)?(www\\.)?(twitch\\.tv/[a-z0-9_]{1,25}|kick\\.com/[a-z0-9_-]{1,25})/?)"] evaluateWithObject:name]) {
-    self.status.stringValue = @"Enter a Twitch username or a live Twitch / Kick channel URL.";
+  if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"([a-z0-9_]{1,25}|(https?://)?(www\\.|m\\.)?twitch\\.tv/[a-z0-9_]{1,25}/?)"] evaluateWithObject:name]) {
+    self.status.stringValue = @"ClipSpike records Twitch channels only. Enter a Twitch username or live Twitch channel URL.";
     return;
   }
+  if (![self confirmRecordingPermissionForChannel:name]) return;
 
   NSString *resource = NSBundle.mainBundle.resourcePath;
   NSString *background = [resource stringByAppendingPathComponent:@"background.cjs"];
@@ -2974,8 +3171,22 @@ static NSString *HDByteString(unsigned long long bytes) {
     return;
   }
 
-  NSInteger top = [self.ui vodTopCount];
-  NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:script, link, @"--top", [NSString stringWithFormat:@"%ld", (long)top], nil];
+  BOOL exact = self.ui.vodExactRangeCheckbox.state == NSControlStateValueOn;
+  if (exact && (!startText.length || !endText.length)) {
+    self.status.stringValue = @"Enter both Start and End to export an exact range.";
+    return;
+  }
+  BOOL viewer = !exact && self.ui.vodViewerCheckbox.state == NSControlStateValueOn;
+  BOOL vision = !exact && !viewer && self.ui.vodVisionCheckbox.state == NSControlStateValueOn;
+  NSInteger top = viewer || vision ? 3 : [self.ui vodTopCount];
+  NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:script, link, @"--top", [NSString stringWithFormat:@"%ld", (long)top], @"--desktop", nil];
+  if (exact) [arguments addObject:@"--clip-range"];
+  else if (viewer) [arguments addObject:@"--viewer-nomination"];
+  else if (vision) [arguments addObject:@"--ai-vision"];
+  else if (self.ui.vodAIRankCheckbox.state == NSControlStateValueOn) [arguments addObject:@"--ai-rank"];
+  NSInteger mute = self.ui.vodMuteControl.selectedSegment;
+  NSString *muteMode = mute == 2 ? @"manual" : (mute == 1 ? @"auto" : @"off");
+  [arguments addObjectsFromArray:@[@"--mute", muteMode]];
   if (startText.length) [arguments addObjectsFromArray:@[@"--start", startText]];
   if (endText.length) [arguments addObjectsFromArray:@[@"--end", endText]];
   if (self.ui.vodCaptionsCheckbox.state == NSControlStateValueOn) [arguments addObject:@"--captions"];
@@ -3000,16 +3211,19 @@ static NSString *HDByteString(unsigned long long bytes) {
   NSPipe *stderrPipe = [NSPipe pipe];
   task.standardOutput = stdoutPipe;
   task.standardError = stderrPipe;
-  self.vodStdoutBuffer = [NSMutableString string];
+  NSPipe *stdinPipe = [NSPipe pipe];
+  task.standardInput = stdinPipe;
+  self.vodStdoutBuffer = [NSMutableData data];
   self.lastError = nil;
 
   __weak typeof(self) weakSelf = self;
+  __weak NSTask *weakVodTask = task;
   stdoutPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
     NSData *data = handle.availableData;
     if (!data.length) return;
-    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    if (!text) return;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf consumeVodStdout:text]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (weakSelf.vodTask && weakSelf.vodTask == weakVodTask) [weakSelf consumeVodStdout:data];
+    });
   };
   stderrPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
     NSData *data = handle.availableData;
@@ -3023,6 +3237,10 @@ static NSString *HDByteString(unsigned long long bytes) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (weakSelf.vodTask != finished) return;
       weakSelf.vodTask = nil;
+      weakSelf.vodInput = nil;
+      NSAlert *sheet = weakSelf.vodTranscriptSheet;
+      weakSelf.vodTranscriptSheet = nil;
+      if (sheet.window.sheetParent) [weakSelf.window endSheet:sheet.window returnCode:NSModalResponseAbort];
       weakSelf.caffeinate = nil;
       weakSelf.ui.vodButton.enabled = YES;
       [weakSelf.ui setVodRunning:NO];
@@ -3049,13 +3267,20 @@ static NSString *HDByteString(unsigned long long bytes) {
     return;
   }
   self.vodTask = task;
+  self.vodInput = stdinPipe.fileHandleForWriting;
   self.vodCancelled = NO;
   self.vodFatal = NO;
   self.vodMomentCount = 0;
+  self.vodAISuggestionURL = nil;
+  self.ui.vodAISuggestionButton.hidden = YES;
+  self.vodViewerSlug = nil;
+  self.vodViewerTitle = nil;
+  self.ui.vodViewerStatus.hidden = YES;
+  self.ui.vodViewerActions.hidden = YES;
   self.vodRequested = 0;
   self.vodSaved = 0;
   self.clipCount = 0;
-  [self logUsageEvent:@"vod-start" details:@{@"top": @(top), @"start": startText, @"end": endText}];
+  [self logUsageEvent:@"vod-start" details:@{@"top": @(top), @"start": startText, @"end": endText, @"mute": muteMode}];
   [self.ui setVodRunning:YES];
   self.status.stringValue = @"Looking up the VOD…";
   self.telemetry.stringValue = @"";
@@ -3072,6 +3297,38 @@ static NSString *HDByteString(unsigned long long bytes) {
   if (!self.task.running) return;
   kill(self.task.processIdentifier, SIGUSR2);
   self.status.stringValue = @"Saving the last 30 seconds…";
+}
+
+- (void)openVodAISuggestion:(id)sender {
+  if (self.vodAISuggestionURL) [[NSWorkspace sharedWorkspace] openURL:self.vodAISuggestionURL];
+}
+
+- (void)openVodViewerSuggestion:(id)sender {
+  if (!self.vodViewerSlug.length) return;
+  NSURL *url = [NSURL URLWithString:[@"https://clips.twitch.tv/" stringByAppendingString:self.vodViewerSlug]];
+  [[NSWorkspace sharedWorkspace] openURL:url];
+}
+
+- (void)refreshVodViewerRating {
+  NSDictionary *ratings = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"vodViewerRatings"];
+  NSString *rating = ratings[self.vodViewerSlug];
+  BOOL kept = [rating isEqual:@"keep"];
+  BOOL skipped = [rating isEqual:@"skip"];
+  NSString *heading = kept ? @"Viewer pick · Kept" : (skipped ? @"Viewer pick · Skipped" : @"Viewer pick");
+  self.ui.vodViewerStatus.stringValue = self.vodViewerTitle.length
+    ? [NSString stringWithFormat:@"%@ · %@", heading, self.vodViewerTitle] : heading;
+  self.ui.vodViewerStatus.toolTip = self.ui.vodViewerStatus.stringValue;
+  self.ui.vodViewerKeepButton.enabled = !kept;
+  self.ui.vodViewerSkipButton.enabled = !skipped;
+}
+
+- (void)rateVodViewerSuggestion:(id)sender {
+  if (!self.vodViewerSlug.length) return;
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary *ratings = [[defaults dictionaryForKey:@"vodViewerRatings"] mutableCopy] ?: [NSMutableDictionary dictionary];
+  ratings[self.vodViewerSlug] = sender == self.ui.vodViewerKeepButton ? @"keep" : @"skip";
+  [defaults setObject:ratings forKey:@"vodViewerRatings"];
+  [self refreshVodViewerRating];
 }
 
 - (void)openLastClip:(id)sender {
@@ -3543,27 +3800,27 @@ static NSString *HDByteString(unsigned long long bytes) {
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-  if (self.vodTask.running && !self.task.running) {
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Still finding highlights.";
-    alert.informativeText = @"Cancel the VOD scan and quit ClipSpike?";
-    [alert addButtonWithTitle:@"Cancel Scan and Quit"];
-    [alert addButtonWithTitle:@"Keep Running"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return NO;
-    self.quitting = YES;
-    [self.vodTask terminate];
-  }
-  if (self.task.running) {
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Capture is still running.";
-    alert.informativeText = @"Stop recording and quit ClipSpike?";
-    [alert addButtonWithTitle:@"Stop and Quit"];
-    [alert addButtonWithTitle:@"Keep Running"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return NO;
-    self.quitting = YES;
-    [self.task terminate];
-  }
-  return YES;
+  if (!self.task.running && !self.vodTask.running) return YES;
+
+  // An active-job window close is a quit request. Keep the window open until
+  // AppKit has asked the application delegate and committed to termination.
+  [NSApp terminate:sender];
+  return NO;
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)application {
+  BOOL capturing = self.task.running;
+  if (!capturing && !self.vodTask.running) return NSTerminateNow;
+
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = capturing ? @"Capture is still running." : @"Still finding highlights.";
+  alert.informativeText = capturing ? @"Stop recording and quit ClipSpike?" : @"Cancel the VOD scan and quit ClipSpike?";
+  NSButton *quit = [alert addButtonWithTitle:capturing ? @"Stop and Quit" : @"Cancel Scan and Quit"];
+  NSButton *keepRunning = [alert addButtonWithTitle:@"Keep Running"];
+  quit.keyEquivalent = @"";
+  keepRunning.keyEquivalent = @"\e";
+  alert.window.defaultButtonCell = nil;
+  return [alert runModal] == NSAlertFirstButtonReturn ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)application {

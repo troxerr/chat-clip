@@ -126,7 +126,10 @@ test("reframes a landscape clip into a 1080x1920 MP4", { skip: !ffmpeg || !ffpro
     assert.equal(splitResult.layout, "split");
     assert.equal(fs.existsSync(splitOutput), true);
 
-    for (const target of [output, splitOutput]) {
+    const cropOutput = path.join(dir, "vertical-crop.mp4");
+    const cropResult = await reframeClip({ input, output: cropOutput, layout: "crop" });
+    assert.equal(cropResult.ok, true, cropResult.error);
+    for (const target of [output, splitOutput, cropOutput]) {
       const dimensions = spawnSync("ffprobe", [
         "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", target
@@ -145,6 +148,51 @@ test("reframes a landscape clip into a 1080x1920 MP4", { skip: !ffmpeg || !ffpro
       ], { encoding: "utf8", timeout: 30000 });
       assert.equal(audio.stdout.trim(), "aac");
     }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("word muting survives landscape and vertical exports without silencing neighboring speech", { skip: !ffmpeg || !ffprobe }, async () => {
+  const { muteIntervals, renderMutedClip } = require("../lib/vod-edit");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clipspike-mute-"));
+  const input = path.join(dir, "input.mp4");
+  const vertical = path.join(dir, "vertical.mp4");
+  const run = (command, args) => {
+    const result = spawnSync(command, args, { encoding: "utf8", timeout: 30000 });
+    return { code: result.status, stderr: result.stderr || result.error?.message };
+  };
+  try {
+    const generated = run("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=24",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "2",
+      ...videoEncoderArgs({ codec: resolveEncoder() }), "-pix_fmt", "yuv420p", "-c:a", "aac", input
+    ]);
+    assert.equal(generated.code, 0, generated.stderr);
+    const intervals = muteIntervals([{ start: 0.65, end: 1.25 }], new Set([0]), 2);
+    const muted = await renderMutedClip({ run, input, workDir: dir, intervals });
+    const reframed = await reframeClip({ input: muted, output: vertical, width: 360, height: 640 });
+    assert.equal(reframed.ok, true, reframed.error);
+
+    for (const file of [muted, vertical]) {
+      const decoded = spawnSync("ffmpeg", [
+        "-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"
+      ], { timeout: 30000 });
+      assert.equal(decoded.status, 0, String(decoded.stderr));
+      const peak = (start, end) => {
+        let value = 0;
+        for (let i = start * 8000; i < end * 8000; i++) {
+          value = Math.max(value, Math.abs(decoded.stdout.readInt16LE(i * 2)));
+        }
+        return value;
+      };
+      assert.ok(peak(0.2, 0.45) > 500);
+      assert.ok(peak(0.8, 1.1) < 50);
+      assert.ok(peak(1.5, 1.75) > 500);
+    }
+
+    await assert.rejects(renderMutedClip({ run, input: path.join(dir, "missing.mp4"), workDir: dir, intervals }),
+      /Could not mute the selected words/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

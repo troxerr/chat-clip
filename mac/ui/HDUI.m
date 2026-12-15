@@ -78,6 +78,13 @@ static NSColor *HDGood(void) { return HDHex(@"#10B981"); }
 static NSColor *HDWarn(void) { return HDHex(@"#F59E0B"); }
 static NSColor *HDLive(void) { return HDHex(@"#EF4444"); }
 
+static NSColor *HDLicenseStatusColor(BOOL valid) {
+  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+    if (HDDark(appearance)) return valid ? HDGood() : HDWarn();
+    return valid ? HDHex(@"#087A55") : HDHex(@"#8A5300");
+  }];
+}
+
 static NSFont *HDMono(CGFloat size) {
   NSFont *font = [NSFont fontWithName:@"JetBrainsMono-Regular" size:size];
   if (!font) font = [NSFont fontWithName:@"GeistMono-Regular" size:size];
@@ -789,6 +796,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 @property(strong) NSStackView *liveBox;
 @property(strong) NSStackView *vodBox;
 @property(strong) NSStackView *vodOptionsBox;
+@property(strong) NSStackView *vodTopRow;
 @property(strong) NSButton *vodOptionsDisclosure;
 @property BOOL liveRunning;
 @property(strong) HDChatPulseView *chatPulse;
@@ -1116,7 +1124,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   input.alignment = NSLayoutAttributeCenterY;
   input.spacing = 8;
   self.channelField = [NSTextField textFieldWithString:[[NSUserDefaults standardUserDefaults] stringForKey:@"channel"] ?: @""];
-  self.channelField.placeholderString = @"Twitch username or Kick channel URL";
+  self.channelField.placeholderString = @"Twitch username or channel URL";
   self.channelField.font = [NSFont systemFontOfSize:14];
   self.channelField.bezelStyle = NSTextFieldRoundedBezel;
   self.channelField.accessibilityLabel = @"Live channel username or URL";
@@ -1130,7 +1138,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [input addArrangedSubview:self.toggleButton];
   [channelBox addArrangedSubview:input];
   [input.widthAnchor constraintEqualToAnchor:channelBox.widthAnchor].active = YES;
-  [channelBox addArrangedSubview:HDCaption(@"Twitch: enter a username. Kick: paste the channel URL (requires a paired relay).")];
+  [channelBox addArrangedSubview:HDCaption(@"Enter a Twitch username or paste a live Twitch channel URL.")];
 
   self.captureModeControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Live Stream", @"Past Broadcast"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(captureModeChanged:)];
   self.captureModeControl.controlSize = NSControlSizeRegular;
@@ -1209,6 +1217,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [topRow addArrangedSubview:self.vodTopValue];
   [topRow addArrangedSubview:self.vodTopStepper];
   [self.vodOptionsBox addArrangedSubview:topRow];
+  self.vodTopRow = topRow;
   NSStackView *rangeRow = [NSStackView new];
   rangeRow.alignment = NSLayoutAttributeCenterY;
   rangeRow.spacing = 6;
@@ -1216,11 +1225,13 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [startLabel.widthAnchor constraintEqualToConstant:90].active = YES;
   self.vodStartField = [NSTextField textFieldWithString:@""];
   self.vodStartField.placeholderString = @"h:mm:ss";
+  self.vodStartField.accessibilityLabel = @"Start time";
   self.vodStartField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
   [self.vodStartField.widthAnchor constraintEqualToConstant:84].active = YES;
   NSTextField *endLabel = HDLabel(@"End", 12, NSFontWeightRegular, NSColor.labelColor);
   self.vodEndField = [NSTextField textFieldWithString:@""];
   self.vodEndField.placeholderString = @"h:mm:ss";
+  self.vodEndField.accessibilityLabel = @"End time";
   self.vodEndField.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular];
   [self.vodEndField.widthAnchor constraintEqualToConstant:84].active = YES;
   [rangeRow addArrangedSubview:startLabel];
@@ -1229,6 +1240,32 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [rangeRow addArrangedSubview:self.vodEndField];
   [self.vodOptionsBox addArrangedSubview:rangeRow];
   [self.vodOptionsBox addArrangedSubview:HDCaption(@"Leave Start and End empty to scan the whole VOD.")];
+  self.vodExactRangeCheckbox = [NSButton checkboxWithTitle:@"Export this exact range" target:self action:@selector(vodRangeChanged:)];
+  [self.vodOptionsBox addArrangedSubview:self.vodExactRangeCheckbox];
+  self.vodViewerCheckbox = [NSButton checkboxWithTitle:@"Suggest a viewer-nominated clip (Beta)" target:self action:@selector(vodOverlayChanged:)];
+  self.vodViewerCheckbox.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"vodViewerBeta"] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.vodViewerCheckbox.toolTip = @"Exports the top three spike picks and offers one viewer-created Twitch clip to review. Keep and Skip save your rating on this Mac.";
+  [self.vodOptionsBox addArrangedSubview:self.vodViewerCheckbox];
+  self.vodAIRankCheckbox = [NSButton checkboxWithTitle:@"Suggest one extra clip with local AI" target:self action:@selector(vodOverlayChanged:)];
+  self.vodAIRankCheckbox.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"vodAIRank"] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.vodAIRankCheckbox.toolTip = @"Uses chat and available transcripts. Requires Ollama with qwen3:4b.";
+  [self.vodOptionsBox addArrangedSubview:self.vodAIRankCheckbox];
+  self.vodVisionCheckbox = [NSButton checkboxWithTitle:@"Suggest an extra clip with vision (Beta)" target:self action:@selector(vodOverlayChanged:)];
+  self.vodVisionCheckbox.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"vodVisionBeta"] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.vodVisionCheckbox.toolTip = @"Keeps the top three picks and uses three frames, chat, and a local transcript for one extra suggestion. Requires Ollama with qwen3.5:9b.";
+  [self.vodOptionsBox addArrangedSubview:self.vodVisionCheckbox];
+  NSStackView *muteRow = [NSStackView new];
+  muteRow.alignment = NSLayoutAttributeCenterY;
+  muteRow.spacing = 8;
+  [muteRow addArrangedSubview:HDLabel(@"Mute spoken words", 12, NSFontWeightRegular, NSColor.labelColor)];
+  self.vodMuteControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Off", @"Automatic", @"Select Words"]
+                                                       trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
+  self.vodMuteControl.selectedSegment = 0;
+  self.vodMuteControl.accessibilityLabel = @"Mute spoken words";
+  [self.vodMuteControl setToolTip:@"Mute recognized English profanity" forSegment:1];
+  [self.vodMuteControl setToolTip:@"Choose individual words from the transcript" forSegment:2];
+  [muteRow addArrangedSubview:self.vodMuteControl];
+  [self.vodOptionsBox addArrangedSubview:muteRow];
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   self.vodCaptionsCheckbox = [NSButton checkboxWithTitle:@"Burn in captions" target:self action:@selector(vodOverlayChanged:)];
   self.vodCaptionsCheckbox.state = [defaults boolForKey:@"vodCaptions"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1248,6 +1285,28 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   self.vodHookTextField.hidden = self.vodHookCheckbox.state != NSControlStateValueOn;
   self.vodOptionsBox.hidden = YES;
   [vodBox addArrangedSubview:self.vodOptionsBox];
+  self.vodAISuggestionButton = [NSButton buttonWithTitle:@"Review AI suggestion on Twitch" target:nil action:nil];
+  self.vodAISuggestionButton.hidden = YES;
+  [vodBox addArrangedSubview:self.vodAISuggestionButton];
+  self.vodViewerStatus = HDLabel(@"", 12, NSFontWeightMedium, NSColor.labelColor);
+  self.vodViewerStatus.lineBreakMode = NSLineBreakByTruncatingTail;
+  self.vodViewerStatus.hidden = YES;
+  [vodBox addArrangedSubview:self.vodViewerStatus];
+  [self.vodViewerStatus.widthAnchor constraintLessThanOrEqualToAnchor:vodBox.widthAnchor].active = YES;
+  self.vodViewerActions = [NSStackView new];
+  self.vodViewerActions.alignment = NSLayoutAttributeCenterY;
+  self.vodViewerActions.spacing = 8;
+  self.vodViewerWatchButton = [NSButton buttonWithTitle:@"Review on Twitch" target:nil action:nil];
+  self.vodViewerKeepButton = [NSButton buttonWithTitle:@"Keep" target:nil action:nil];
+  self.vodViewerSkipButton = [NSButton buttonWithTitle:@"Skip" target:nil action:nil];
+  self.vodViewerKeepButton.accessibilityLabel = @"Keep viewer suggestion";
+  self.vodViewerSkipButton.accessibilityLabel = @"Skip viewer suggestion";
+  [self.vodViewerActions addArrangedSubview:self.vodViewerWatchButton];
+  [self.vodViewerActions addArrangedSubview:self.vodViewerKeepButton];
+  [self.vodViewerActions addArrangedSubview:self.vodViewerSkipButton];
+  self.vodViewerActions.hidden = YES;
+  [vodBox addArrangedSubview:self.vodViewerActions];
+  [self setVodRunning:NO];
 
   self.vodBox = vodBox;
   [stack addArrangedSubview:vodBox];
@@ -1368,7 +1427,15 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 
 - (void)vodOverlayChanged:(id)sender {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  if (sender == self.vodViewerCheckbox && self.vodViewerCheckbox.state == NSControlStateValueOn) {
+    self.vodAIRankCheckbox.state = NSControlStateValueOff;
+    self.vodVisionCheckbox.state = NSControlStateValueOff;
+  }
   [defaults setBool:self.vodCaptionsCheckbox.state == NSControlStateValueOn forKey:@"vodCaptions"];
+  [defaults setBool:self.vodAIRankCheckbox.state == NSControlStateValueOn forKey:@"vodAIRank"];
+  [defaults setBool:self.vodVisionCheckbox.state == NSControlStateValueOn forKey:@"vodVisionBeta"];
+  [defaults setBool:self.vodViewerCheckbox.state == NSControlStateValueOn forKey:@"vodViewerBeta"];
+  if (sender == self.vodVisionCheckbox || sender == self.vodViewerCheckbox) [self setVodRunning:self.vodRunning];
   [defaults setBool:self.vodHookCheckbox.state == NSControlStateValueOn forKey:@"vodHook"];
   self.vodHookTextField.hidden = self.vodHookCheckbox.state != NSControlStateValueOn;
 }
@@ -1386,18 +1453,31 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   return self.vodTopStepper.integerValue;
 }
 
+- (void)vodRangeChanged:(id)sender {
+  [self setVodRunning:self.vodRunning];
+}
+
 - (void)setVodRunning:(BOOL)running {
   _vodRunning = running;
   self.vodField.enabled = !running;
   self.vodStartField.enabled = !running;
   self.vodEndField.enabled = !running;
-  self.vodTopValue.enabled = !running;
-  self.vodTopStepper.enabled = !running;
+  BOOL exact = self.vodExactRangeCheckbox.state == NSControlStateValueOn;
+  self.vodTopValue.enabled = !running && !exact;
+  self.vodTopStepper.enabled = !running && !exact;
+  self.vodExactRangeCheckbox.enabled = !running;
+  BOOL vision = self.vodVisionCheckbox.state == NSControlStateValueOn;
+  BOOL viewer = self.vodViewerCheckbox.state == NSControlStateValueOn;
+  self.vodTopRow.hidden = (vision || viewer) && !exact;
+  self.vodAIRankCheckbox.enabled = !running && !exact && !vision && !viewer;
+  self.vodVisionCheckbox.enabled = !running && !exact && !viewer;
+  self.vodViewerCheckbox.enabled = !running && !exact;
+  self.vodMuteControl.enabled = !running;
   self.vodCaptionsCheckbox.enabled = !running;
   self.vodHookCheckbox.enabled = !running;
   self.vodHookTextField.enabled = !running;
-  self.vodButton.title = running ? @"Cancel" : @"Find Highlights";
-  self.vodButton.image = HDSymbolImage(running ? HDSymbolRoleStop : HDSymbolRoleRecord, 13, NSFontWeightSemibold, running ? @"Cancel" : @"Find highlights");
+  self.vodButton.title = running ? @"Cancel" : (exact ? @"Export Clip" : @"Find Highlights");
+  self.vodButton.image = HDSymbolImage(running ? HDSymbolRoleStop : HDSymbolRoleRecord, 13, NSFontWeightSemibold, self.vodButton.title);
   self.vodButton.imagePosition = NSImageLeading;
   self.vodButton.imageHugsTitle = YES;
   self.toggleButton.enabled = !running;
@@ -2292,8 +2372,9 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
       heroTitle = self.vodRunning ? @"Finding highlights" : @"Find highlights in a VOD";
       heroSubtitle = status.length ? status : @"Paste a past broadcast link. ClipSpike reads the chat replay and saves the moments chat reacted to.";
     } else if (state == HDSessionStateLive) {
-      label = @"Scanning VOD";
-      heroTitle = @"Finding highlights";
+      BOOL exact = self.vodExactRangeCheckbox.state == NSControlStateValueOn;
+      label = exact ? @"Exporting VOD" : @"Scanning VOD";
+      heroTitle = exact ? @"Exporting clip" : @"Finding highlights";
     } else if (state == HDSessionStateStopping) {
       label = @"Cancelling";
       heroTitle = @"Cancelling…";
@@ -2302,7 +2383,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
     }
   }
   self.sidebarStatusText.stringValue = label;
-  self.sidebarStatusText.textColor = state == HDSessionStateLive ? HDLive() : HDText();
+  self.sidebarStatusText.textColor = HDText();
   self.sidebarStatusIcon.image = HDSymbolImage(role, 11, NSFontWeightSemibold, @"Session status");
   self.sidebarStatusIcon.contentTintColor = color;
   [self setLiveIndicatorPulsing:state == HDSessionStateLive];
@@ -2366,10 +2447,10 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   HDSymbolRole role = HDSymbolRoleLicenseTrial;
   NSColor *color = NSColor.secondaryLabelColor;
   switch (state) {
-    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDGood(); break;
-    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDWarn(); break;
+    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDLicenseStatusColor(YES); break;
+    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDLicenseStatusColor(NO); break;
     case HDLicenseStateDisabled: role = HDSymbolRoleLicenseDisabled; color = HDMuted(); break;
-    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDWarn(); break;
+    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDLicenseStatusColor(NO); break;
   }
   self.licenseStatusIcon.image = HDSymbolImage(role, 22, NSFontWeightSemibold, @"License status");
   self.licenseStatusIcon.contentTintColor = color;

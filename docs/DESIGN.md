@@ -50,3 +50,14 @@ The existing 204-point sidebar, 28-point page margins, 24-point titles and nativ
 - Populated review uses a generated two-second local test video plus synthetic cloud and queued entries. Destination badges and rating buttons are visible at the minimum window width.
 - Live recording, real cloud sign-in/uploads, and paid licensing were not exercised by this presentation review.
 - Original UI/controller copies: `mac/ui-backups/before-presentation/`. No Git metadata exists in this working folder, so no commit was made.
+
+
+## VOD export
+
+Paste a Twitch VOD link and set the range, choose Off, Automatic, or Select
+Words from Transcript, then export. Windows exposes the controls under
+Export a Twitch VOD Clip in Capture. The Mac keeps them in Past Broadcast
+options and supports both exact ranges and highlight batches. Manual mode opens
+a scrollable, keyboard-accessible selection sheet for each spoken transcript.
+Cancel stops the job. Successful exports appear in Clips with the generated
+description, and each export reports its progress and errors in the app.

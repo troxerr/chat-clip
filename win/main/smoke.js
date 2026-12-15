@@ -21,10 +21,13 @@ async function verifyClip(file) {
   const { streams, format } = JSON.parse(stdout);
   const video = streams.find((stream) => stream.codec_type === "video");
   const duration = Number(format?.duration);
+  // The synthetic spike runs on a one-second window after a full pre-roll.
+  // Default desktop padding is 15s on each side, with 8s/3s reaction-lag compensation.
+  const expectedDuration = 36;
   if (video?.width !== 1080 || video.height !== 1920 ||
       !streams.some((stream) => stream.codec_type === "audio") ||
-      !Number.isFinite(duration) || duration < 28 || duration > 32) {
-    throw new Error(`Expected a ~30-second 1080×1920 clip with audio. ffprobe: ${stdout}`);
+      !Number.isFinite(duration) || Math.abs(duration - expectedDuration) > 1) {
+    throw new Error(`Expected a ~${expectedDuration}-second 1080×1920 clip with audio. ffprobe: ${stdout}`);
   }
   await runBinary(path.join(binDir, "ffmpeg.exe"), [
     "-nostdin", "-v", "error", "-xerror", "-i", file, "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"
