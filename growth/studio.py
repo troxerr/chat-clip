@@ -54,15 +54,16 @@ for k in range(int(duration*3.2)):
 for a,*_ in segments:
     note(a-.08,740,.15,1350);note(a,988,.19,1000)
 wav('mix.wav',array.array('h',(int(max(-32000,min(32000,v+music[j]))) for j,v in enumerate(audio))))
-mint=['#65ffca','#ffbd70','#c6a7ff','#8edfff','#ff9aaf'][spec['seriesId']]
+mint='#BF94FF'
+tw='#9146FF'
 white='#f9fbff'
-bg=Image.new('RGB',(1080,1920),'#090d19')
+bg=Image.new('RGB',(1080,1920),'#0e0918')
 d=ImageDraw.Draw(bg)
 for y in range(1920):
     m=math.exp(-((y-920)/500)**2)
-    d.line((0,y,1080,y),fill=(int(9+18*m),int(13+24*m),int(25+38*m)))
+    d.line((0,y,1080,y),fill=(int(14+26*m),int(9+8*m),int(24+42*m)))
 for x in range(0,1080,42):
-    for y in range(0,1920,42):d.ellipse((x,y,x+2,y+2),'#293344')
+    for y in range(0,1920,42):d.ellipse((x,y,x+2,y+2),'#35274F')
 @functools.lru_cache(None)
 def font(size):
     return ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Black.ttf',size)
@@ -81,19 +82,19 @@ def frame(t):
     n=max([j for j,v in enumerate(segments) if v[0]<=t+.1] or [0])
     a,b,line,times=segments[n]
     u=max(0,t-a+.1)
-    for j,h in enumerate((22,45,70,38,18)):box(82+j*14,175-h/2,9,h,mint,4)
+    for j,h in enumerate((22,45,70,38,18)):box(82+j*14,175-h/2,9,h,tw,4)
     text(170,175,'ClipSpike',46)
     text(937,175,spec['series'].upper(),27,mint,460,'rm')
     head=spec['heads'][n]
     for j,h in enumerate(head.split('|')):
         text(80,337+107*j+24*(1-ease(5*u)),h,96,mint if j else white)
-    text(84,570,'SAMPLE   /   '+spec['sample'].upper(),28,'#c4cbdd')
+    text(84,570,'SAMPLE   /   '+spec['sample'].upper(),28,'#CFC6E6')
     text(939,570,'0'+str(n+1)+'   /   04',27,mint,200,'rm')
     src=panels[n]
     w=858+int(34*ease(u/3))
     h=round(src.height*w/src.width)
     x=516-w//2;y=956-h//2+int(42*(1-ease(5*u)))
-    box(x-5,y-5,w+10,h+10,mint,27)
+    box(x-5,y-5,w+10,h+10,tw,27)
     mask=Image.new('L',(w,h));ImageDraw.Draw(mask).rounded_rectangle((0,0,w-1,h-1),23,fill=255)
     im.paste(src.resize((w,h),Image.Resampling.BILINEAR),(x,y),mask)
     which=spec['panels'][n]
@@ -114,8 +115,8 @@ def frame(t):
     for k,word in enumerate(group):
         text(xx,1390,word,size,mint if k+j==idx else white)
         xx+=font(size).getlength(word)+18
-    box(82,1485,852,7,'#3d4860',3)
-    box(82,1485,max(7,int(852*t/duration)),7,mint,3)
+    box(82,1485,852,7,'#44365F',3)
+    box(82,1485,max(7,int(852*t/duration)),7,tw,3)
     text(82,1575,'clipspike.com',54,mint)
     text(934,1575,'FREE VOD CHECKER',26,white,362,'rm')
     return im
