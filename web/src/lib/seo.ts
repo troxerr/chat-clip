@@ -47,6 +47,13 @@ export const defaultContext = (): SeoContext => ({ streamers: allStreamers(DEFAU
 
 export const streamerPath = (login: string) => `/streamer/${login.toLowerCase()}`
 
+/**
+ * Streamer pages that search engines may index. The rest stay live for visitors but are noindex and
+ * left out of the sitemap, because pages that differ only by a clip list read as thin and dilute a
+ * young domain. Widen this list as Search Console shows which names actually get impressions.
+ */
+export const INDEXED_STREAMERS = ['jynxzi', 'kaicenat', 'xqc', 'ishowspeed', 'pokimane', 'asmongold', 'shroud', 'ninja', 'ludwig', 'summit1g']
+
 interface StaticPage {
   path: string
   title: string
@@ -187,7 +194,7 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
       title: `${name} Twitch Clips & Highlights | ${SITE_NAME}`,
       description: `Watch the best recent ${name} Twitch clips and highlights, ranked by views and chat activity on ${SITE_NAME}.`,
       path,
-      indexable: true,
+      indexable: INDEXED_STREAMERS.includes(login),
       ogType: 'profile',
       jsonLd,
     }
