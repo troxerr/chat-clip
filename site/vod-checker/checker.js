@@ -480,7 +480,7 @@ function render(data, moveFocus, source = 'sample') {
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
   select('coverage').hidden = !data.incomplete;
   select('coverage').textContent = data.replayFallback
-    ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} of the requested range.`
+    ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} (${Math.round((data.scanEnd - data.scanStart) / 60)} of ${Math.round((data.replayFallback.requestedEnd - data.replayFallback.requestedStart) / 60)} requested minutes). For a faster, more complete result, tick “Scan 15 minutes” or pick a start time.`
     : !data.incomplete ? '' : data.throttled
     ? 'Twitch stopped returning chat during this scan, so some spikes may be missing. Scan again in a few minutes.'
     : 'Twitch capped some dense chat pages. Spike counts may be incomplete.';
@@ -664,7 +664,7 @@ async function load(value, fresh, start) {
     if (data.windowRequired) {
       showWindow(data.duration, 0);
       results.hidden = true;
-      showStatus('Choose a start time, then select Find chat spikes.');
+      showStatus('This VOD is over 5 hours. Choose a start time, or tick “Scan 15 minutes” for a faster scan, then select Find chat spikes.');
       windowInput.focus();
       return;
     }
