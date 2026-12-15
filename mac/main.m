@@ -2371,29 +2371,6 @@ static NSString *HDByteString(unsigned long long bytes) {
   [self.ui performSelector:@selector(syncCaptureMode)];
   [self.ui setSessionState:HDSessionStateReady status:@""];
   checks[@"vodSourceVisible"] = @(!self.ui.vodField.superview.superview.hidden && self.ui.channelField.superview.superview.hidden);
-  NSControlStateValue savedViewerMode = self.ui.vodViewerCheckbox.state;
-  self.ui.vodViewerCheckbox.state = NSControlStateValueOn;
-  [self.ui setVodRunning:NO];
-  checks[@"viewerModeDisablesAI"] = @(!self.ui.vodVisionCheckbox.enabled && !self.ui.vodAIRankCheckbox.enabled);
-  self.ui.vodViewerCheckbox.state = savedViewerMode;
-  [self.ui setVodRunning:NO];
-  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-  NSDictionary *savedRatings = [defaults dictionaryForKey:@"vodViewerRatings"];
-  NSDictionary *suggestion = @{@"slug": @"ViewerReviewFixture", @"title": @"The last-second comeback"};
-  [self handleVodEvent:@"vod-viewer-suggestion" event:suggestion];
-  checks[@"viewerReviewVisible"] = @(!self.ui.vodViewerActions.hidden && !self.ui.vodViewerStatus.hidden);
-  [self.ui.vodViewerKeepButton performClick:nil];
-  checks[@"viewerKeepSaved"] = @([[[defaults dictionaryForKey:@"vodViewerRatings"] objectForKey:@"ViewerReviewFixture"] isEqual:@"keep"]);
-  [self.ui.vodViewerSkipButton performClick:nil];
-  checks[@"viewerSkipSaved"] = @([[[defaults dictionaryForKey:@"vodViewerRatings"] objectForKey:@"ViewerReviewFixture"] isEqual:@"skip"]);
-  [self handleVodEvent:@"vod-viewer-suggestion" event:suggestion];
-  checks[@"viewerRatingRestored"] = @(!self.ui.vodViewerSkipButton.enabled && self.ui.vodViewerKeepButton.enabled);
-  if (savedRatings) [defaults setObject:savedRatings forKey:@"vodViewerRatings"];
-  else [defaults removeObjectForKey:@"vodViewerRatings"];
-  self.vodViewerSlug = nil;
-  self.vodViewerTitle = nil;
-  self.ui.vodViewerStatus.hidden = YES;
-  self.ui.vodViewerActions.hidden = YES;
   self.ui.captureModeControl.selectedSegment = savedMode;
   [self.ui performSelector:@selector(syncCaptureMode)];
   [self.ui setSessionState:HDSessionStateReady status:@""];
@@ -2434,9 +2411,6 @@ static NSString *HDByteString(unsigned long long bytes) {
     NSButton *disclosure = [self.ui valueForKey:@"vodOptionsDisclosure"];
     disclosure.state = NSControlStateValueOn;
     [self.ui performSelector:@selector(vodOptionsToggled:) withObject:nil];
-    self.ui.vodViewerCheckbox.state = NSControlStateValueOn;
-    [self.ui setVodRunning:NO];
-    [self handleVodEvent:@"vod-viewer-suggestion" event:@{@"slug": @"ViewerReviewFixture", @"title": @"The last-second comeback"}];
   }
   [self.ui setSessionState:HDSessionStateReady status:@""];
   // Synthetic data so each new surface is visible in review captures. UI only: no recorder, no config writes.

@@ -1458,10 +1458,6 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
 
 - (void)vodOverlayChanged:(id)sender {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-  if (sender == self.vodViewerCheckbox && self.vodViewerCheckbox.state == NSControlStateValueOn) {
-    self.vodAIRankCheckbox.state = NSControlStateValueOff;
-    self.vodVisionCheckbox.state = NSControlStateValueOff;
-  }
   [defaults setBool:self.vodCaptionsCheckbox.state == NSControlStateValueOn forKey:@"vodCaptions"];
   [defaults setBool:self.vodAIRankCheckbox.state == NSControlStateValueOn forKey:@"vodAIRank"];
   [defaults setBool:self.vodVisionCheckbox.state == NSControlStateValueOn forKey:@"vodVisionBeta"];
@@ -2512,10 +2508,10 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   HDSymbolRole role = HDSymbolRoleLicenseTrial;
   NSColor *color = HDMuted();
   switch (state) {
-    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDLicenseStatusColor(YES); break;
-    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDLicenseStatusColor(NO); break;
+    case HDLicenseStateValid: role = HDSymbolRoleLicenseValid; color = HDGood(); break;
+    case HDLicenseStateExpired: role = HDSymbolRoleLicenseExpired; color = HDWarn(); break;
     case HDLicenseStateDisabled: role = HDSymbolRoleLicenseDisabled; color = HDMuted(); break;
-    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDLicenseStatusColor(NO); break;
+    case HDLicenseStateTrial: role = HDSymbolRoleLicenseTrial; color = HDWarn(); break;
   }
   self.licenseStatusIcon.image = HDSymbolImage(role, 22, NSFontWeightSemibold, @"License status");
   self.licenseStatusIcon.contentTintColor = color;
