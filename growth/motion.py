@@ -6,16 +6,17 @@ sin,exp,pi=math.sin,math.exp,math.pi
 spec=json.load(sys.stdin)
 index=spec['index']
 mode=index%3
-mint=['#6BFFD0','#FFB879','#B7A1FF'][mode]
+mint='#BF94FF'
+tw='#9146FF'
 white='#FAFAFF'
-muted='#ACC1CB'
+muted='#B9AFD2'
 bg=Image.new('RGB',(720,1280))
 base=ImageDraw.Draw(bg)
 for y in range(1280):
     f=exp(-((y-700)/410)**2)
-    base.line((0,y,720,y),fill=(int(8+f*9),int(11+f*18),int(23+f*22)))
+    base.line((0,y,720,y),fill=(int(14+f*26),int(9+f*8),int(24+f*42)))
 for x in range(0,720,36):
-    for y in range(450,960,36): base.point((x,y),'#4B5366')
+    for y in range(450,960,36): base.point((x,y),'#4A3B6E')
 @lru_cache(None)
 def font(size,bold):
     return ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial '+('Black' if bold else 'Bold')+'.ttf',size)
@@ -28,10 +29,10 @@ def ease(x):return 1-(1-min(1,max(0,x)))**3
 def stamp(s):return '%02d:%02d'%(s//60,s%60)
 peak=spec['peak']
 def graph(t,phase):
-    box(48,480,578,370,'#182333',28)
+    box(48,480,578,370,'#1F1637',28)
     label(76,528,'CHAT ACTIVITY',21,muted)
     label(599,528,stamp(peak),32,mint,True,'rm')
-    for y in (600,660,720,780):d.line((76,y,599,y),fill='#334256')
+    for y in (600,660,720,780):d.line((76,y,599,y),fill='#3A2D5C')
     center=39+index%5
     cursor=round(center*ease(t/2.8))
     if mode==1 and phase>=1: cursor-=round(10*ease((t-3.75)/1.5))
@@ -39,7 +40,7 @@ def graph(t,phase):
         h=13+abs(15*sin(i*2.1+index)+9*sin(i*.52))+68*exp(-((i-13)/3)**2)+166*exp(-((i-center)/2.6)**2)
         h*=ease((t-i*.014)*2)
         x=78+i*9
-        box(x,780-h,5,h,mint if i<=cursor else '#51627A',2)
+        box(x,780-h,5,h,tw if i<=cursor else '#5B4C82',2)
     x=80+cursor*9
     d.line((x,566,x,788),fill=white,width=2)
     d.polygon([(x-8,563),(x+8,563),(x,574)],fill=white)
@@ -54,7 +55,7 @@ def frame(t):
     local=t%3.75
     for i,h in enumerate([15,33,53,26,13]):
         h+=6*sin(10*t+i)
-        box(53+10*i,98-h/2,6,h,mint,3)
+        box(53+10*i,98-h/2,6,h,tw,3)
     label(117,97,'ClipSpike',33,white,True)
     label(620,99,'VOD TIP   /   %02d'%(index+1),19,mint,False,'rm')
     lines=spec['lines'][phase]
@@ -66,14 +67,14 @@ def frame(t):
             if progress==0:continue
             if phase==0: msg=['wait what','NO WAY','look at chat','what happened?'][i]
             y=477+i*91+int((1-progress)*35)
-            box(48,y,574,77,'#1D2C40')
+            box(48,y,574,77,'#241A3E')
             label(71,y+39,name,22,[mint,'#73EBDD','#FFBD76',mint][i])
             label(220,y+39,msg,27,white,False,'lm',370)
     elif phase==2 and mode!=2:
         for i,part in enumerate(spec['steps']):
             offset=round(55*(1-ease((local-i*.32)*3)))
             y=488+i*120
-            box(48+offset,y,563,102,'#1D2B40')
+            box(48+offset,y,563,102,'#241A3E')
             active=i<=int(local/.85)
             label(75+offset,y+51,'0'+str(i+1),27,mint if active else muted,True)
             label(148+offset,y+51,part,33,white if active else muted,False,'lm',440)
@@ -81,8 +82,8 @@ def frame(t):
     label(53,897,'ILLUSTRATIVE EXAMPLE',18,muted)
     label(53,985,'clipspike.com' if phase==3 else spec['tag'],44 if phase==3 else 28,mint,True)
     for i in range(4):
-        box(53+i*143,1067,132,6,'#364357',3)
-        if i<=phase:box(53+i*143,1067,132*(1 if i<phase else local/3.75),6,mint,3)
+        box(53+i*143,1067,132,6,'#3C2F5F',3)
+        if i<=phase:box(53+i*143,1067,132*(1 if i<phase else local/3.75),6,tw,3)
     return im.tobytes()
 
 def score(path):
