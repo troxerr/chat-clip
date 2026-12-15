@@ -329,3 +329,9 @@ input:hover, select:hover { border-color: var(--muted); }
   .filters-toggle { display: inline-flex; }
   .clip-filters:not(.open) .field:not(.field-grow) { display: none; }
 }
+.live-strip { display: flex; gap: .75rem; margin: 0; padding: 0 0 .5rem; list-style: none; overflow-x: auto; }
+.live-strip li { flex: 0 0 auto; }
+.live-strip a { display: flex; flex-direction: column; gap: .15rem; min-width: 11rem; max-width: 16rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-decoration: none; }
+.live-strip a:hover { border-color: var(--accent); }
+.live-strip .meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.live-dot { color: var(--live); }
