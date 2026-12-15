@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatOffset, formatViews } from '../lib/clips'
 import ClipCard from '../components/ClipCard'
 import ClipPlayer from '../components/ClipPlayer'
+import VodCheckerCta from '../components/VodCheckerCta'
 import { useClipStore } from '../store/useClipStore'
 import SupportCard from '../monetization/SupportCard'
 import AffiliateCards from '../monetization/AffiliateCards'
@@ -116,6 +117,11 @@ export default function ClipDetail() {
           <div className="grid">{related.map((item) => <ClipCard key={item.id} clip={item} />)}</div>
         </section>
       )}
+      <VodCheckerCta
+        placement="clip"
+        heading="Want moments like this from your own stream?"
+        body="ClipSpike finds where chat spiked in a Twitch replay. Try the free VOD checker."
+      />
       <SupportCard />
       <AffiliateCards />
     </>

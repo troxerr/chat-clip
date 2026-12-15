@@ -17,6 +17,7 @@ export type AnalyticsEvent =
   | 'windows_trial_click'
   | 'alerts_signup_submit'
   | 'discord_join_click'
+  | 'app_vodchecker_click'
 
 type Plausible = ((name: string, opts?: { props?: Record<string, string> }) => void) & {
   q?: unknown[]
