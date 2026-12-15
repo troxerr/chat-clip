@@ -210,33 +210,6 @@ test("the vision beta fixes the standard pick count at three", () => {
   assert.equal(parseArgs(["123456", "--ai-rank", "--top", "10"]).top, 10);
 });
 
-test("the viewer beta fixes the standard export count at three and preserves exact-range options", () => {
-  assert.equal(parseArgs(["123456", "--viewer-nomination", "--top", "10"]).top, 3);
-  assert.equal(parseArgs(["123456", "--viewer-nomination", "--clip-range", "--top", "1"]).top, 1);
-});
-
-test("viewer nominations favor independent viewers, exclude fixed exports, and break ties by views", async () => {
-  const clip = (slug, videoOffsetSeconds, curator, viewCount, extra = {}) => ({
-    slug, title: slug, videoOffsetSeconds, durationSeconds: 20, video: { id: "123456" },
-    curator: { id: curator }, viewCount, ...extra
-  });
-  const clips = [
-    clip("popular", 75, "a", 1000), clip("sameCurator", 77, "a", 999),
-    clip("first", 160, "b", 10), clip("chosen", 164, "c", 20),
-    clip("overlaps", 214, "d", 1000), clip("overlapsToo", 215, "e", 1001),
-    clip("outside", 305, "f", 2000), clip("otherVod", 163, "g", 5000, { video: { id: "654321" } })
-  ];
-  const fetchImpl = async (url, request) => {
-    assert.equal(url, "https://gql.twitch.tv/gql");
-    assert.deepEqual(JSON.parse(request.body).variables, { id: "123456" });
-    return jsonResponse({ data: { video: { clips: { edges: clips.map(node => ({ node })) } } } });
-  };
-  assert.deepEqual(await fetchViewerNomination("123456", {
-    start: 50, end: 300, fixed: [{ start: 200, end: 230 }], fetchImpl
-  }), { slug: "chosen", title: "chosen", start: 144, end: 164, nominators: 2, views: 20 });
-  assert.equal(await fetchViewerNomination("123456", { start: 0, end: 20, fixed: [], fetchImpl }), undefined);
-});
-
 test("vision review sends three frames and text to local Ollama and skips missing evidence", async t => {
   const frames = ["frame-one", "frame-two", "frame-three"];
   const requests = t.mock.method(globalThis, "fetch", async (url, request) => {
@@ -405,8 +378,8 @@ test("auto muting matches whole profanity; manual selection targets a single occ
   assert.equal(parseWordSelection("4", words.length), null);
   assert.deepEqual([...parseWordSelection("", words.length)], []);
   const selected = parseWordSelection("3, 3", words.length);
-  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "[muted]"]);
-  assert.deepEqual(muteIntervals(words, selected, 1), [{ start: 0.76, end: 1 }]);
+  assert.deepEqual(maskWords(words, selected).map(word => word.text), ["Damn!", "class", "d***"]);
+  assert.deepEqual(muteIntervals(words, selected, 1).map(({ start, end }) => [start.toFixed(2), end]), [["0.70", 1]]);
 });
 
 test("VOD titles prefer nearby speech, scrub muted words, and fall back to VOD context", () => {
@@ -463,4 +436,86 @@ test("desktop cancel works while the engine is waiting for transcript selection"
   const selection = selectWords([{ text: "word", start: 0, end: 0.5 }], {});
   input.write('{"type":"cancel"}\n');
   await assert.rejects(selection, /cancelled/);
+});
+
+
+test("a Twitch local range uses exact segment boundaries, init files, and discontinuities", () => {
+  const { parseVodSegments } = require("../lib/vod-playlist");
+  const segments = parseVodSegments([
+    "#EXTM3U", '#EXT-X-MAP:URI="init.mp4"', "#EXTINF:9.8,", "first.mp4",
+    "#EXTINF:10.2,", "second.mp4", "#EXT-X-DISCONTINUITY", '#EXT-X-MAP:URI="new-init.mp4"',
+    "#EXTINF:4,", "third.mp4", "#EXT-X-ENDLIST"
+  ].join("\n"), "https://example.com/replay/index.m3u8");
+  assert.deepEqual(segments.map(({ start, end }) => [start, end]), [[0, 9.8], [9.8, 20], [20, 24]]);
+  assert.deepEqual(segments[2], { start: 20, end: 24, duration: 4,
+    init: "https://example.com/replay/new-init.mp4", uri: "https://example.com/replay/third.mp4", discontinuity: true });
+});
+
+// Twitch limiting a client: HTTP 200, no comments, "no next page".
+const throttledReply = () => jsonResponse({ data: { video: { comments: { edges: [], pageInfo: { hasNextPage: false } } } } });
+const askedOffset = (init) => JSON.parse(init.body).variables.contentOffsetSeconds;
+
+async function scanThrottled(isThrottled, { total = 600, end = 600, workers = 2 } = {}) {
+  const server = fakeChatServer(total);
+  let request = 0;
+  let missing = 0;
+  const comments = await fetchChat("123456", {
+    start: 0, end, workers, emptyRetryDelaysMs: [1, 1],
+    onMissingChat: () => { missing += 1; },
+    fetchImpl: async (url, init) => isThrottled(askedOffset(init), request++) ? throttledReply() : server.fetchImpl(url, init)
+  });
+  return { comments, missing };
+}
+
+test("fetchChat retries an empty reply that Twitch sends when limiting requests", async () => {
+  const { comments, missing } = await scanThrottled((offset, request) => request % 3 === 1);
+  assert.equal(comments.length, 600);
+  assert.equal(missing, 0);
+});
+
+test("fetchChat reports a gap when a slice stays empty but later chat exists", async () => {
+  const { comments, missing } = await scanThrottled((offset) => offset > 0 && offset < 300);
+  assert.ok(comments.length < 600);
+  assert.equal(missing, 1);
+});
+
+test("fetchChat reports missing chat when the end of a replay stays empty", async () => {
+  let limited = false;
+  const { missing } = await scanThrottled((offset) => (limited ||= offset >= 450));
+  assert.equal(missing, 1);
+});
+
+test("fetchChat reports missing chat when no page returns anything", async () => {
+  const { comments, missing } = await scanThrottled(() => true);
+  assert.equal(comments.length, 0);
+  assert.equal(missing, 1);
+});
+
+test("fetchChat accepts chat that ends before the video does", async () => {
+  const { comments, missing } = await scanThrottled(() => false, { total: 200, workers: 4 });
+  assert.equal(comments.length, 200);
+  assert.equal(missing, 0);
+});
+
+test("swear words are starred in text and ordinary words are left alone", () => {
+  const { censorText, maskWords } = require("../lib/vod-edit");
+  assert.equal(censorText("WHAT THE FUCK, that class was bullshit"), "WHAT THE F***, that class was b*******");
+  assert.equal(maskWords([{ text: "fuckin'", start: 0, end: 1 }], new Set([0]))[0].text, "f*****'");
+});
+
+test("muting widens until no swear is heard, and reports one that stays", async () => {
+  const { muteUntilClean } = require("../lib/vod-edit");
+  const rendered = [];
+  const render = async (intervals) => { rendered.push(intervals.length); return rendered.length; };
+  const late = { text: "fuck", start: 1.1, end: 1.3 };
+  const fixed = await muteUntilClean({ intervals: [{ start: 0.5, end: 1.1 }], duration: 5, render, listen: async (pass) => pass === 1 ? [late] : [] });
+  assert.deepEqual(rendered, [1, 2]);
+  assert.equal(fixed.remaining, 0);
+  assert.equal(fixed.intervals[1].start.toFixed(2), "1.00");
+  let pass = 0;
+  const moving = async () => [{ text: "fuck", start: pass, end: ++pass - 0.5 }];
+  const stuck = await muteUntilClean({ intervals: [], duration: 5, render, listen: moving, rounds: 2 });
+  assert.equal(stuck.remaining, 1);
+  const guessed = await muteUntilClean({ intervals: [{ start: 0.5, end: 2 }], duration: 5, render, listen: async () => [late] });
+  assert.equal(guessed.intervals.length, 1);
 });

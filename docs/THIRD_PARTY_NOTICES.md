@@ -53,6 +53,13 @@ Configure line, verbatim:
 - **Version:** 8.6.3 (`streamlink-8.6.3-1-py315-x86_64.zip`, portable build from `streamlink/windows-builds`, SHA-256 `3b1f1470d4b135080a8107ca2917379ca3ff5acadbcdc215568b79eea1450497`).
 - **Licence:** BSD 2-Clause, as for the macOS build. The portable folder also carries its own Python and Python packages; their licences ship in that folder.
 
+## Fonts (Windows app)
+
+Licensed under the SIL Open Font License 1.1 and bundled unmodified in `win/renderer/fonts/`, with each licence text beside the files.
+
+- **Archivo**: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** and **IBM Plex Mono**: Copyright 2017, 2019 IBM Corp.
+
 ## Streamlink
 
 - **Version:** 8.6.2
@@ -71,6 +78,16 @@ Configure line, verbatim:
 - **License:** GPL v2 with a special exception that permits distribution of bundled applications.
 - **Use:** builds the self-contained Streamlink executable.
 
+## Fonts (Mac app)
+
+The Mac app bundles these fonts from the Google Fonts repository. All three are
+licensed under the SIL Open Font License 1.1. The licence texts ship beside the
+font files in `Contents/Resources/fonts`.
+
+- **Archivo** — Copyright 2020 The Archivo Project Authors.
+- **IBM Plex Sans** and **IBM Plex Mono** — Copyright 2017 IBM Corp. with
+  Reserved Font Name "Plex".
+
 ## Node.js
 
 - **Version:** bundled Node runtime (currently 24.x)
@@ -82,6 +99,14 @@ Configure line, verbatim:
 - **Version:** 2.10.1
 - **License:** MIT
 - **Use:** auto-update and EdDSA update signature verification.
+
+## Fonts (web app)
+
+Licensed under the SIL Open Font License 1.1 (https://openfontlicense.org), served with the web app from the `@fontsource` packages; each package carries the full licence text and the font files carry the copyright notice.
+
+- **Archivo** 5.3.1 (`@fontsource-variable/archivo`): Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** 5.3.1 (`@fontsource/ibm-plex-sans`): Copyright 2019 IBM Corp.
+- **IBM Plex Mono** 5.3.2 (`@fontsource/ibm-plex-mono`): Copyright 2017 IBM Corp.
 
 ## Apple frameworks
 

@@ -1,39 +1,7 @@
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
-const { tmpdir } = require('node:os');
 const { join, resolve, extname, sep } = require('node:path');
 const handleVod = require('../../api/vod');
-const { scan } = require('./fetcher');
-const { createStore } = require('./store');
-const { publicResult } = require('./detect');
-
-const preview = process.env.CLIPSPIKE_VOD_RANK_PREVIEW === '1';
-const previewCache = process.env.VOD_RANK_PREVIEW_CACHE_FILE || join(tmpdir(), 'clipspike-vod-rank-preview.json');
-
-function previewHandler(started) {
-  const { benchmark } = require('../../tools/benchmark-vod-community.cjs');
-  return handleVod.createHandler({
-    getStore: () => createStore({ VOD_CACHE_FILE: previewCache }),
-    async scanVod(id, options) {
-      const result = await scan(id, options);
-      if (options.viewerBeta || result.incomplete || result.spikes.length < 4 || options.signal.aborted) return result;
-      options.onProgress?.({ stage: 'ranking', preview: publicResult(result) });
-      const ranking = await benchmark({ id, startAt: options.window.start }, {
-        prepared: { ...options.window, result },
-        requestSignal: options.signal,
-        started,
-        postScanMs: 25_000,
-        parallelMedia: true,
-        earlyExit: true
-      });
-      if (ranking.swap && /^[a-zA-Z0-9_-]+$/.test(ranking.nominee?.slug ?? '')) {
-        const { slug, start, end } = ranking.nominee;
-        result.aiSuggestion = { slug, start, end };
-      }
-      return result;
-    }
-  });
-}
 
 const site = resolve(__dirname, '../../site');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -44,7 +12,6 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/vod') {
-      const started = performance.now();
       if (req.method === 'POST') {
         let body = '';
         for await (const chunk of req) {
@@ -56,7 +23,7 @@ createServer(async (req, res) => {
         }
         try { req.body = JSON.parse(body); } catch { req.body = {}; }
       }
-      await (preview ? previewHandler(started) : handleVod)(req, res);
+      await handleVod(req, res);
       return;
     }
     const file = resolve(site, '.' + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : ''));

@@ -17,9 +17,9 @@
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/vod-checker/checker.css">
-  <script type="module" src="/vod-checker/checker.js"></script>
-  <script src="/analytics.js" defer></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css?v=5">
+  <script type="module" src="/vod-checker/checker.js?v=15"></script>
+  <script src="/analytics.js?v=4" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -84,25 +84,32 @@
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
           <button class="checker-primary" type="submit">Find chat spikes</button>
         </div>
+        <label class="checker-viewer-option"><input type="checkbox" id="short-scan"> Scan 15 minutes</label>
+        <label class="checker-viewer-option"><input type="checkbox" id="fourth-beta"> Show bonus clip #4 automatically (Beta)</label>
         <label class="checker-viewer-option"><input type="checkbox" id="viewer-beta"> Add one viewer-nominated clip (Beta)</label>
         <fieldset id="scan-window" class="checker-trim" hidden disabled>
-          <legend>Choose a five-hour scan window</legend>
+          <legend id="window-label">Choose a five-hour scan window</legend>
           <label>Start time (H:MM:SS)
             <input id="scan-start" value="0:00:00" aria-describedby="scan-window-note" autocomplete="off">
           </label>
           <small id="scan-window-note" aria-live="polite"></small>
         </fieldset>
-        <small id="limits">Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
+        <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       </form>
       <div class="checker-samples">
-        <span>Try a Sample VOD</span>
-        <button type="button" data-sample="ranked">Ranked match</button>
+        <button type="button" data-sample="ranked">Try a sample</button>
+        <span>Simulated chat replay</span>
         <button type="button" data-sample="speedrun">Speedrun</button>
         <button type="button" data-sample="tournament">Tournament final</button>
       </div>
+      <p><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Watch how to find Twitch highlights with the checker</a></p>
       <div class="checker-scan-status">
         <p id="status" role="status" aria-live="polite"></p>
         <button id="cancel" type="button" hidden>Cancel scan</button>
+      </div>
+      <div id="scan-recovery" class="checker-samples" hidden>
+        <button type="button" data-sample="ranked">Try a sample</button>
+        <button id="another-vod" type="button">Use another VOD</button>
       </div>
       <noscript>Enable JavaScript to scan Twitch VODs and view samples.</noscript>
     </section>
@@ -115,13 +122,50 @@
       </div>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
-        <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
-        <button id="share-card" type="button" hidden>Download chart PNG</button>
+        <div class="checker-result-actions">
+          <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
+          <button id="copy-result" type="button">Copy result link</button>
+          <button id="share-card" type="button" hidden>Download chart PNG</button>
+        </div>
       </div>
       <p id="coverage" role="status" hidden></p>
       <p id="ai-review-note" hidden></p>
+      <p class="fine" id="ai-review-disclosure" hidden>Google Gemini generates this note from aggregate chat activity.</p>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
+      <section id="bonus-offer" class="checker-card checker-viewer-card" hidden aria-label="Bonus clip">
+        <strong>We found one more potential highlight.</strong>
+        <button type="button" id="bonus-reveal" aria-controls="fourth-suggestion">Review bonus clip</button>
+      </section>
+      <p id="fourth-status" role="status" hidden></p>
+      <section class="checker-card checker-viewer-card" id="fourth-suggestion" hidden aria-labelledby="fourth-heading">
+        <h2 id="fourth-heading">Bonus clip · Spike #4</h2>
+        <p id="fourth-range"></p>
+        <a class="checker-cut" id="fourth-link" target="_blank" rel="noopener noreferrer">Review on Twitch ↗</a>
+        <div id="bonus-review">
+          <strong id="bonus-question" role="status">Was this worth clipping?</strong>
+          <div class="checker-viewer-actions" role="group" aria-labelledby="bonus-question">
+            <button type="button" id="fourth-keep" aria-pressed="false">Keep</button>
+            <button type="button" id="fourth-skip" aria-pressed="false">Skip</button>
+          </div>
+          <small id="fourth-rating" role="status"></small>
+          <div id="bonus-sharing" hidden>
+            <button type="button" class="checker-primary" id="bonus-share">Share this rating</button>
+            <small>Optional. Sends your choice and any selected reason to ClipSpike. <a href="/privacy.html#fourth-feedback">Privacy details</a></small>
+          </div>
+          <fieldset id="skip-reasons" hidden>
+            <legend>Why skip? (optional)</legend>
+            <div class="checker-viewer-actions">
+              <button type="button" value="routine" aria-pressed="false">Routine gameplay</button>
+              <button type="button" value="menu" aria-pressed="false">Loading screen or menu</button>
+              <button type="button" value="uneventful" aria-pressed="false">Nothing happened</button>
+              <button type="button" value="timing" aria-pressed="false">Bad timing</button>
+              <button type="button" value="duplicate" aria-pressed="false">Duplicate clip</button>
+              <button type="button" value="other" aria-pressed="false">Other</button>
+            </div>
+          </fieldset>
+        </div>
+      </section>
       <p id="viewer-status" role="status" hidden></p>
       <section class="checker-card checker-viewer-card" id="viewer-suggestion" hidden aria-labelledby="viewer-heading">
         <h2 id="viewer-heading">Viewer-nominated clip</h2>
@@ -134,12 +178,11 @@
         </div>
         <small id="viewer-rating" role="status"></small>
       </section>
-      <section class="checker-card checker-suggestion" id="ai-suggestion" hidden aria-labelledby="ai-suggestion-title">
-        <h2 id="ai-suggestion-title">AI clip suggestion</h2>
-        <p id="ai-suggestion-range"></p>
-        <a class="checker-cut" id="ai-suggestion-link" target="_blank" rel="noopener noreferrer">Review clip on Twitch</a>
-      </section>
-      <p class="fine">Share the page URL to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
+        <label class="checker-viewer-option" id="share-rating-option" hidden>
+          <input type="checkbox" id="share-rating" autocomplete="off"> Share new viewer nomination ratings via Plausible on this page.
+        </label>
+      <p class="fine"><a href="/privacy.html#fourth-feedback">How rating data is used</a></p>
+      <p class="fine">Copy the result link to reopen the scan. Copy a clip command to export your selected range with the ClipSpike CLI.</p>
       <section class="checker-panel checker-upgrade" id="upgrade" hidden aria-labelledby="upgrade-title">
         <div class="checker-grid checker-blur" id="locked" aria-hidden="true"></div>
         <div class="checker-offer">

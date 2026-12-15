@@ -89,6 +89,8 @@ plutil -lint "$APP_DIR/Contents/Info.plist" >/dev/null
 cp "$ROOT/background.cjs" "$APP_DIR/Contents/Resources/background.cjs"
 cp "$ROOT/vod.cjs" "$APP_DIR/Contents/Resources/vod.cjs"
 mkdir -p "$APP_DIR/Contents/Resources/tools"
+# The interface fonts and their licences; Info.plist points ATSApplicationFontsPath here.
+cp -R "$ROOT/mac/fonts" "$APP_DIR/Contents/Resources/fonts"
 cp "$ROOT/docs/THIRD_PARTY_NOTICES.md" "$APP_DIR/Contents/Resources/THIRD_PARTY_NOTICES.md"
 cp "$ROOT/tools/oauth-bridge.js" "$ROOT/tools/license.js" "$ROOT/tools/review-export.js" "$APP_DIR/Contents/Resources/tools/"
 cp "$ROOT/dist/config.js" "$ROOT/dist/irc.js" "$ROOT/dist/reactions.js" "$APP_DIR/Contents/Resources/dist/"

@@ -36,7 +36,6 @@
 .checker-keywords { display: flex; flex-wrap: wrap; gap: .35rem; }
 .checker-keywords span { border-radius: .3rem; padding: .15rem .4rem; background: var(--raise); overflow-wrap: anywhere; }
 .checker-card .checker-cut { border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .6rem; text-decoration: none; font-weight: 700; justify-self: start; }
-.checker-suggestion { margin-top: .85rem; }
 .checker-upgrade { margin-top: 1rem; position: relative; display: grid; place-items: center; overflow: hidden; }
 .checker-upgrade > * { grid-area: 1 / 1; }
 .checker-blur { width: 100%; opacity: .45; filter: blur(5px); pointer-events: none; user-select: none; }
@@ -62,3 +61,12 @@
 .checker-viewer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
 .checker-viewer-actions button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #viewer-status, #viewer-range, #viewer-rating { color: var(--muted); }
+
+#bonus-offer { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+#fourth-link { justify-self: start; }
+#bonus-review { border-top: 1px solid var(--line); padding-top: .85rem; }
+#bonus-review .checker-viewer-actions, #bonus-sharing { margin-top: .65rem; }
+#bonus-review.returned { outline: 2px solid var(--accent); outline-offset: .4rem; border-radius: .45rem; }
+#skip-reasons { border: 0; padding: 0; margin: .9rem 0; min-width: 0; }
+#skip-reasons legend { padding: 0; }
+#skip-reasons button { font-size: .9rem; }

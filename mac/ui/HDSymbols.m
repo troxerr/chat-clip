@@ -1,4 +1,5 @@
 #import "HDSymbols.h"
+#import "HDUI.h"
 
 NSString *HDSymbolName(HDSymbolRole role) {
   switch (role) {
@@ -128,7 +129,7 @@ NSImageView *HDSymbolImageView(HDSymbolRole role, CGFloat pointSize, NSColor *co
   NSImageView *view = [[NSImageView alloc] initWithFrame:NSZeroRect];
   view.image = HDSymbolImage(role, pointSize, NSFontWeightSemibold, accessibility);
   view.imageScaling = NSImageScaleProportionallyDown;
-  view.contentTintColor = color ?: NSColor.secondaryLabelColor;
+  view.contentTintColor = color ?: HDMuted();
   view.translatesAutoresizingMaskIntoConstraints = NO;
   [view.widthAnchor constraintEqualToConstant:pointSize + 3].active = YES;
   [view.heightAnchor constraintEqualToConstant:pointSize + 3].active = YES;
@@ -152,10 +153,10 @@ NSAttributedString *HDSymbolAttributedString(HDSymbolRole role, CGFloat pointSiz
   NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
   NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
   style.lineBreakMode = NSLineBreakByTruncatingMiddle;
-  [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"  " attributes:@{NSFontAttributeName: [NSFont systemFontOfSize:11], NSParagraphStyleAttributeName: style}]];
+  [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"  " attributes:@{NSFontAttributeName: HDSans(11.5, NSFontWeightRegular), NSParagraphStyleAttributeName: style}]];
   [result appendAttributedString:[[NSAttributedString alloc] initWithString:text ?: @"" attributes:@{
-    NSFontAttributeName: [NSFont systemFontOfSize:11],
-    NSForegroundColorAttributeName: NSColor.labelColor,
+    NSFontAttributeName: HDSans(11.5, NSFontWeightRegular),
+    NSForegroundColorAttributeName: HDText(),
     NSParagraphStyleAttributeName: style
   }]];
   return result;
@@ -178,17 +179,18 @@ HDSymbolRole HDSymbolRoleForProvider(NSString *provider) {
   return HDSymbolRoleProviderUnknown;
 }
 
-static NSColor *HDStatusHex(NSString *hex) {
-  unsigned int v = 0;
-  NSScanner *scanner = [NSScanner scannerWithString:[hex stringByReplacingOccurrencesOfString:@"#" withString:@""]];
-  [scanner scanHexInt:&v];
-  return [NSColor colorWithSRGBRed:((v >> 16) & 0xff) / 255.0 green:((v >> 8) & 0xff) / 255.0 blue:(v & 0xff) / 255.0 alpha:1];
+static NSColor *HDStatusColor(int light, int dark) {
+  return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+    BOOL isDark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameDarkAqua, NSAppearanceNameAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+    int v = isDark ? dark : light;
+    return [NSColor colorWithSRGBRed:((v >> 16) & 0xff) / 255.0 green:((v >> 8) & 0xff) / 255.0 blue:(v & 0xff) / 255.0 alpha:1];
+  }];
 }
 
 NSColor *HDSymbolColorForStatus(NSString *status) {
   HDSymbolRole role = HDSymbolRoleForStatus(status);
-  if (role == HDSymbolRoleTableUploaded) return HDStatusHex(@"#10B981");
-  if (role == HDSymbolRoleTableQueued || role == HDSymbolRoleTableUploading) return HDStatusHex(@"#F59E0B");
-  if (role == HDSymbolRoleTableFailed) return HDStatusHex(@"#F59E0B");
-  return [NSColor colorWithSRGBRed:0xA1 / 255.0 green:0xA1 / 255.0 blue:0xAA / 255.0 alpha:1];
+  if (role == HDSymbolRoleTableUploaded) return HDStatusColor(0x15613A, 0x7AD9A1);
+  if (role == HDSymbolRoleTableQueued || role == HDSymbolRoleTableUploading) return HDStatusColor(0x7A4E00, 0xF5C451);
+  if (role == HDSymbolRoleTableFailed) return HDStatusColor(0xA3231B, 0xFF9D96);
+  return HDMuted();
 }

@@ -77,4 +77,17 @@ document.querySelectorAll("[data-chat-demo]").forEach((demo) => {
   });
   for (const button of buttons) button.addEventListener("click", () => run(button.dataset.trigger));
   draw(history);
+  preview.poster = "/media/sample-highlight-poster.webp";
+  preview.src = "/media/sample-highlight.mp4";
+  preview.hidden = false;
+  placeholder.hidden = true;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const seen = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      seen.disconnect();
+      run("spike");
+    }, { threshold: 0.6 });
+    seen.observe(demo.querySelector(".plot"));
+    controls.addEventListener("click", () => seen.disconnect(), { once: true });
+  }
 });

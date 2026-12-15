@@ -224,11 +224,11 @@ describe('data states', () => {
     expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
   })
 
-  it('links the clip browser, capture page, and Pro from the layout', () => {
+  it('links the clip browser, VOD checker and capture page', () => {
     renderAt('/')
-    expect(screen.getByRole('link', { name: 'Browse Twitch clips' })).toHaveAttribute('href', '/clips')
+    expect(screen.getByRole('link', { name: 'Browse highlights' })).toHaveAttribute('href', '/clips')
     expect(screen.getByRole('link', { name: 'Capture your stream' })).toHaveAttribute('href', '/capture.html')
-    expect(screen.getByRole('link', { name: 'ClipSpike Pro' })).toHaveAttribute('href', '/pro')
+    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/')
   })
 
   it('exposes landmarks', () => {

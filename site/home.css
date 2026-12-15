@@ -328,3 +328,10 @@ footer nav a { color: inherit; }
   .comparison-copy h1 { font-size: 1.65rem; }
   .comparison-table { font-size: 0.75rem; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-demo .bars .trig { animation: spike-rise .45s cubic-bezier(.2,.9,.3,1.2) backwards; transform-origin: bottom; }
+  @keyframes spike-rise { from { transform: scaleY(.2); } }
+}
+/* Keep the threshold label clear of the spike, which lands on the right. */
+.chat-demo .thr b { left: 0; right: auto; }

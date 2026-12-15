@@ -8,11 +8,11 @@ import { publicOffer } from './offer'
 const html = readFileSync('../site/windows.html', 'utf8')
 const capture = readFileSync('../site/capture.html', 'utf8')
 const home = readFileSync('../site/index.html', 'utf8')
-const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.7/ClipSpike-0.1.7-x64.exe'
-const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.7/ClipSpike-0.1.7-x64-portable.exe'
+const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.13/ClipSpike-0.1.13-x64.exe'
+const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.13/ClipSpike-0.1.13-x64-portable.exe'
 
 describe('site/windows.html', () => {
-  it('links the published 0.1.7 trial and the Polar checkout, and identifies the signed installer', () => {
+  it('links the published 0.1.13 trial and the Polar checkout, and identifies the signed installer', () => {
     expect(html).toContain(setup)
     expect(html).toContain(portable)
     expect(html).toContain(publicOffer.checkoutUrl)
@@ -35,12 +35,18 @@ describe('site/windows.html', () => {
 })
 
 describe('ClipSpike landing pages', () => {
-  it('links the viewer and creator paths and puts the trial before checkout', () => {
+  it('keeps the homepage structured data on the same release as the download page', () => {
+    expect(home).toContain('"softwareVersion": "0.1.13"')
+    expect(home).toContain(`"downloadUrl": "${setup}"`)
+  })
+
+  it('leads with the VOD checker and keeps the Windows trial before checkout', () => {
     expect(home).toContain('href="/app/clips/"')
     expect(home).toContain('href="/capture.html"')
-    expect(home).toContain('class="btn primary" href="windows.html"')
+    expect(home).toContain('class="btn primary" href="/vod-checker/"')
+    expect(home).toContain('href="windows.html" data-funnel="homepage_download"')
     expect(home).toContain(`href="${publicOffer.checkoutUrl}" data-checkout="homepage"`)
-    expect(home.indexOf('class="btn primary" href="windows.html"'))
+    expect(home.indexOf('href="windows.html" data-funnel="homepage_download"'))
       .toBeLessThan(home.indexOf(`href="${publicOffer.checkoutUrl}"`))
   })
 

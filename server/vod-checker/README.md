@@ -11,17 +11,6 @@ represent simulated chat activity. Live scans require Twitch connectivity.
 Development uses a JSON file in the OS temp directory by default. Set
 `VOD_CACHE_FILE` to choose a different backing file for a single server process.
 
-Set `CLIPSPIKE_VOD_RANK_PREVIEW=1` when starting the local server to test
-viewer-nominated clips with Ollama, Qwen3 4B, Streamlink, FFmpeg, and Whisper.
-When both transcript comparisons prefer the nominee, the API returns its
-Twitch clip slug and time range in `aiSuggestion`. The preview uses a separate
-local cache. Set `VOD_RANK_PREVIEW_CACHE_FILE` to override its path. The API
-streams the three spike picks before ranking starts. The suggestion updates
-separately so edits to spike ranges remain in place. The API returns the spike
-results if the ranking pass times out.
-The [ranking evaluation](../../docs/VOD_RANKING_EVALUATION.md) records the
-matched experiments and their coverage limits.
-
 ## Viewer nominations beta
 
 Enable **Add one viewer-nominated clip (Beta)** in the checker. The three
@@ -43,10 +32,12 @@ four-second deadline. The beta uses Twitch metadata and bypasses AI review.
 4. Deploy the API and publish the GitHub Pages site. Verify a live scan, then open
    its shared URL in a second browser and confirm the saved result loads.
 
-Set `OPENAI_API_KEY` and `VOD_AI_MODEL` in the Vercel project to enable AI review
-notes. Choose a Responses API text model that supports a small output budget.
+Set `GEMINI_API_KEY` in Vercel using a Google AI Studio project on the free
+tier. The checker uses Gemini 3.1 Flash-Lite and silently skips the note if
+Google's quota is exhausted.
 Each fresh scan with spikes sends up to three sets of aggregate chat metrics to
-OpenAI. The request omits chat messages, usernames, video titles, and VOD IDs.
+Google's Gemini API. The request omits chat messages, usernames, video titles,
+and VOD IDs. Google may use free-tier requests to improve its products.
 The four-second timeout keeps the scan usable during provider outages. Cached
 scans reuse their saved note, if present. For release verification, use a fresh
 VOD scan and confirm the note also appears at the shared URL.
@@ -55,9 +46,19 @@ VOD scan and confirm the note also appears at the shared URL.
 served by the CDN for 60 seconds. `POST /api/vod` accepts
 `{"vod":"12345"}` and checks the cache before claiming a scan. Redis stores
 results for seven days and atomically claims a 75-second VOD lease and one of two daily IP
-scan slots. Starting a new chat scan counts toward the limit. Checking the VOD length does not. Slots reset at
-midnight UTC. The public response includes the waveform, total count, and top
+scan slots. Starting a new chat scan counts toward the limit. Checking the VOD length does not.
+A scan that fails gives its slot back, up to three times a day; a scan the visitor
+cancels still counts. Slots reset at
+midnight UTC. Authenticated QA requests share a separate five-scan daily
+allowance. `VOD_QA_TOKEN` and `VOD_QA_SECONDARY_TOKEN` accept 64 lowercase
+hexadecimal characters and use the same allowance. The public response includes the waveform, total count, and top
 three ranked peaks. Locked cards use generic labels.
+
+For production QA, set `VOD_QA_TOKEN` to a secret 64-character lowercase hex
+token. A POST with its bearer credential uses a shared pool of five fresh scans
+per UTC day. The pool is independent of the public IP quota. Inject the header
+only on the scan POST in the QA client. Keep the token out of page scripts and
+URLs. Requests with invalid bearer credentials receive HTTP 401.
 
 For a VOD longer than five hours, the first POST returns a window-selection
 response with `windowRequired`, `duration`, and `maxStart`. The next POST includes
@@ -68,13 +69,17 @@ Spikes and clip bounds use absolute VOD timestamps, and the result includes
 
 The Twitch adapter
 uses the desktop application's anonymous GraphQL replay fetcher, whose persisted
-query and pagination behavior depend on Twitch's web API. Dense chat may hit the
+query and pagination behavior depend on Twitch's web API. The web scanner queues
+short replay slices across up to eight workers. It preserves offset pagination
+and deduplication across the full selected window. If chat stalls, the API can rank the longest
+contiguous range with verified coverage. The page labels that range, and its
+saved result lasts five minutes so a later scan can retry the full window. Dense chat may hit the
 scan deadline or exceed an offset page's capacity. Synthetic samples never call
 Twitch. Fresh scans, cache misses, and Redis operations count toward provider usage.
 
 Scans count unique chatters and reacting viewers in five-second windows. Adjacent
-qualifying windows merge within 40 seconds of the first qualifying window. The
-result cache is versioned so older rankings are refreshed on the next scan. Cancelling a request stops in-flight Twitch work
+qualifying windows merge within 40 seconds of the first qualifying window. Window scans use separate cache keys. Existing full-VOD share links continue to
+load their saved results until they expire. Cancelling a request stops in-flight Twitch work
 when the runtime delivers the disconnect. POST clients that send
 `Accept: application/x-ndjson` receive progress events and a final result with a
 `status` field for a fresh scan. The lease expires on its own if the

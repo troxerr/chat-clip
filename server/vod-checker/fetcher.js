@@ -1,6 +1,7 @@
 // The desktop and web scanners share Twitch's anonymous Client-ID and persisted
 // replay query in lib/twitch-vod.js. Replace this adapter if Twitch changes it.
 const { fetchVodInfo, fetchChat } = require('../../lib/twitch-vod');
+const { fetchEmoteNames } = require('../../lib/emotes');
 const { detect } = require('./detect');
 
 class ScanError extends Error {
@@ -22,6 +23,15 @@ async function prepareScan(id, start, options = {}) {
     throw new ScanError(502, 'Could not check the Twitch VOD. Try again later.');
   }
   if (!vod.lengthSeconds) throw new ScanError(422, 'This VOD is still processing. Try again once the replay is ready.');
+  if (options.short) {
+    const from = start ?? 0;
+    if (from + 900 > vod.lengthSeconds) {
+      throw new ScanError(422, vod.lengthSeconds < 900
+        ? 'This VOD is shorter than 15 minutes. Use the standard scan.'
+        : 'Choose an earlier start with at least 15 minutes left in the VOD.');
+    }
+    return { vod, start: from, end: from + 900 };
+  }
   const maxStart = Math.max(0, vod.lengthSeconds - maxScanSeconds);
   if (maxStart && start === undefined) return { vodId: id, duration: vod.lengthSeconds, maxStart, windowRequired: true };
   if (start !== undefined && (!maxStart || start > maxStart)) {
@@ -30,26 +40,79 @@ async function prepareScan(id, start, options = {}) {
   return { vod, start: start ?? 0, end: Math.min(vod.lengthSeconds, (start ?? 0) + maxScanSeconds) };
 }
 
+// Rank one contiguous covered window. Combining slices on either side of a
+// gap would treat the missing chat as silence and distort the spike baseline.
+function coveredWindow(slices) {
+  let best;
+  let current;
+  for (const slice of [...slices].sort((a, b) => a.start - b.start)) {
+    if (current?.end === slice.start) {
+      current.end = slice.end;
+      current.slices.push(slice);
+    } else {
+      current = { start: slice.start, end: slice.end, slices: [slice] };
+    }
+    if (current.slices.some(part => part.messages.length) &&
+        (!best || current.end - current.start > best.end - best.start)) best = current;
+  }
+  return best;
+}
+
 async function scan(id, { signal, onProgress, window } = {}) {
   const deadline = AbortSignal.timeout(50_000);
   const options = {
-    retries: 2,
-    timeoutMs: 8_000,
+    retries: 1,
+    timeoutMs: 5_000,
     signal: signal ? AbortSignal.any([deadline, signal]) : deadline
   };
   try {
     const { vod, start, end } = window;
     let incomplete = false;
+    let throttled = false;
     onProgress?.({ stage: 'chat', fraction: 0 });
-    const messages = await fetchChat(id, {
-      ...options, start, end, workers: 4, maxComments: 250_000,
-      onProgress: ({ fraction }) => onProgress?.({ stage: 'chat', fraction }),
-      onDensePage: () => { incomplete = true; }
-    });
+    // Fetched alongside chat. A failed lookup only means fewer emotes count as reactions.
+    const emoteNames = fetchEmoteNames(vod.channelId, { timeoutMs: 4_000, signal: options.signal }).catch(() => []);
+    const covered = [];
+    async function fallback() {
+      const range = coveredWindow(covered);
+      if (!range || (range.start === start && range.end >= end)) return null;
+      signal?.throwIfAborted();
+      onProgress?.({ stage: 'scoring' });
+      const messages = range.slices.flatMap(slice => slice.messages);
+      const emotes = new Set(await emoteNames);
+      return {
+        ...detect(vod, messages, { start: range.start, end: Math.min(end, range.end), emotes }),
+        incomplete: true,
+        replayFallback: { requestedStart: start, requestedEnd: end }
+      };
+    }
+    let messages;
+    try {
+      messages = await fetchChat(id, {
+        ...options, start, end, workers: 8, sliceSeconds: 900, maxComments: 250_000,
+        emptyRetryDelaysMs: [500, 1_250, 2_500],
+        onProgress: ({ fraction }) => onProgress?.({ stage: 'chat', fraction }),
+        onDensePage: () => { incomplete = true; },
+        onMissingChat: () => { throttled = true; },
+        onSliceComplete: slice => covered.push(slice)
+      });
+    } catch (error) {
+      if (!signal?.aborted && (deadline.aborted || error.name === 'TimeoutError')) {
+        const partial = await fallback();
+        if (partial) return partial;
+      }
+      throw error;
+    }
+    if (throttled) {
+      const partial = await fallback();
+      if (partial) return partial;
+    }
+    if (!messages.length && throttled) throw new ScanError(503, 'Twitch returned no chat. It may be limiting requests, so try again in a few minutes. A replay with chat turned off looks the same.');
     if (!messages.length) throw new ScanError(422, 'No public chat replay is available. Chat may be empty, disabled, or subscriber-only.');
     options.signal.throwIfAborted();
     onProgress?.({ stage: 'scoring' });
-    return { ...detect(vod, messages, { start, end }), incomplete };
+    const emotes = new Set(await emoteNames);
+    return { ...detect(vod, messages, { start, end, emotes }), incomplete: incomplete || throttled, throttled };
   } catch (error) {
     if (signal?.aborted || error instanceof ScanError) throw error;
     if (error.code === 'CHAT_LIMIT') throw new ScanError(422, 'This replay has too much chat to scan on the web. Try the desktop VOD scanner.');

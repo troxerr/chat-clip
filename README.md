@@ -1,5 +1,7 @@
 # ClipSpike
 
+Visit the [ClipSpike website](https://clipspike.com/) or try the free [Twitch VOD Checker](https://clipspike.com/vod-checker/) to find chat spikes and copy highlight timestamps from a public Twitch replay.
+
 ## Capture Monitor
 
 Open **Monitor…** on Capture (or Command–Shift–M) for live recorder health, chat decisions and per-channel learning. Rate clips with thumbs up/down; right-click for Duplicate / Started Late / Ended Early. **Mark Missed Moment** records a review timestamp. A separate worker logs decisions and tests bounded settings; validated changes apply only on a future capture after enough explicit ratings and later-session validation. Pause or roll back tuning from the monitor. See [Monitoring](docs/MONITORING.md) for evaluation limits, retention and CLI commands.

@@ -69,7 +69,10 @@
     script.src = analytics.src;
     script.dataset.domain = analytics.domain;
     document.head.append(script);
+    window.dispatchEvent(new Event('clipspike-analytics-ready'));
   }
+
+  window.clipSpikeAnalyticsAllowed = () => Boolean(window.plausible && readConsent()?.analytics === true);
 
   window.clipSpikeTrack = (name, props) => {
     if (readConsent()?.analytics !== true) return;

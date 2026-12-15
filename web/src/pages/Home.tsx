@@ -17,25 +17,44 @@ export default function Home() {
     return clips.filter((clip) => names.has(clip.streamer.toLowerCase()))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 6)
   }, [clips, follows])
-  const top = [...clips].sort((a, b) => b.score - a.score).slice(0, 3)
+  const [lead, ...ranked] = [...clips].sort((a, b) => b.score - a.score).slice(0, 5)
   const trending = useMemo(() => trendingClips(clips, 3), [clips])
   const featured = clips.filter((c) => c.streamer === primary).length
   const avg = clips.length ? Math.round(clips.reduce((n, c) => n + c.score, 0) / clips.length) : 0
   return (
     <>
-      <section className="hero">
-        <h1>Recent Twitch highlights</h1>
-        <p>
-          Find clips by streamer, game, or date, and follow channels to keep their recent highlights together.
-        </p>
-        <Link className="btn" to="/clips">
-          Browse highlights
-        </Link>
-      </section>
-      <section className="stats">
-        <div className="stat"><strong>{clips.length}</strong><span>highlights</span></div>
-        <div className="stat"><strong>{avg}</strong><span>avg score</span></div>
-        <div className="stat"><strong>{featured}</strong><span>from {primary}</span></div>
+      <div className="home-head">
+        <div>
+          <h1>Recent Twitch highlights</h1>
+          <p className="lede">
+            Find clips by streamer, game, or date, and follow channels to keep their recent highlights together.
+          </p>
+        </div>
+        <dl className="tally">
+          <div><dt>highlights</dt><dd>{clips.length}</dd></div>
+          <div><dt>avg score</dt><dd>{avg}</dd></div>
+          <div><dt>from {primary}</dt><dd>{featured}</dd></div>
+        </dl>
+      </div>
+      <section aria-labelledby="top-heading">
+        <div className="section-head">
+          <h2 id="top-heading">Top highlights</h2>
+          <Link to="/clips">Browse highlights</Link>
+        </div>
+        {loading ? (
+          <SkeletonGrid count={3} />
+        ) : lead ? (
+          <div className="spotlight">
+            <ClipCard clip={lead} />
+            <ol className="ranked">
+              {ranked.map((c) => (
+                <li key={c.id}><ClipCard clip={c} compact /></li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p className="empty">No highlights yet. Check back once a stream gets going.</p>
+        )}
       </section>
       {follows.length > 0 && (
         <section aria-labelledby="following-heading">
@@ -67,18 +86,6 @@ export default function Home() {
           <p className="empty">Nothing trending this week. Browse all highlights instead.</p>
         )}
       </section>
-      <h2>Top highlights</h2>
-      {loading ? (
-        <SkeletonGrid count={3} />
-      ) : top.length ? (
-        <div className="grid">
-          {top.map((c) => (
-            <ClipCard key={c.id} clip={c} />
-          ))}
-        </div>
-      ) : (
-        <p className="empty">No highlights yet. Check back once a stream gets going.</p>
-      )}
     </>
   )
 }

@@ -1,4 +1,4 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const { isIP } = require('node:net');
 const { parseVodUrl, fetchViewerNomination } = require('../lib/twitch-vod');
 const { createStore } = require('../server/vod-checker/store');
@@ -28,7 +28,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       res.statusCode = 204;
       return res.end();
     }
@@ -48,10 +48,24 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       if (start !== undefined && (!Number.isSafeInteger(start) || start < 0)) {
         return send(400, { error: 'Enter a valid window start in whole seconds.' });
       }
+      const minutes = req.method === 'GET' ? url.searchParams.get('minutes') ?? undefined : req.body?.minutes;
+      const short = minutes === (req.method === 'GET' ? '15' : 15);
+      if (minutes !== undefined && !short) return send(400, { error: 'Invalid scan length.' });
+      const authorization = req.headers.authorization;
+      const presented = typeof authorization === 'string' && /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
+      const qaTokens = [process.env.VOD_QA_TOKEN, process.env.VOD_QA_SECONDARY_TOKEN];
+      const qa = req.method === 'POST' && presented && qaTokens.some(token =>
+        /^[a-f0-9]{64}$/.test(token ?? '') && timingSafeEqual(Buffer.from(presented), Buffer.from(token)));
+      if (req.method === 'POST' && authorization !== undefined && !qa) {
+        return send(401, { error: 'Invalid QA credential.' });
+      }
+      const fourth = req.method === 'GET' ? url.searchParams.get('fourth') === '1' : req.body?.fourth === true;
       const viewerBeta = req.method === 'GET' ? url.searchParams.get('viewer') === '1' : req.body?.viewer === true;
       if (viewerBeta) betaDeadline = AbortSignal.timeout(61_000);
       async function present(result, requestSignal) {
         const data = publicResult(result);
+        if (short) data.minutes = 15;
+        if (fourth) data.fourthSpike = result.spikes[3] ?? null;
         if (!viewerBeta) return data;
         delete data.aiReviewNote;
         delete data.aiSuggestion;
@@ -75,7 +89,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           return { ...data, viewerStatus: 'unavailable' };
         }
       }
-      const scanKey = start === undefined ? id : `${id}:${start}`;
+      const scanKey = short ? `${id}:${start ?? 0}:15` : start === undefined ? id : `${id}:${start}`;
       const store = getStore();
       const cached = await store.get(scanKey);
       if (cached) {
@@ -89,7 +103,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       const now = Date.now();
       const day = Math.floor(now / 86_400_000);
       const remaining = Math.ceil(((day + 1) * 86_400_000 - now) / 1000);
-      const visitor = createHash('sha256').update(`${day}:${ip}`).digest('hex');
+      const visitor = qa ? `qa:${day}` : createHash('sha256').update(`${day}:${ip}`).digest('hex');
       const lease = randomUUID();
       const work = (async () => {
         const cancel = new AbortController();
@@ -115,13 +129,13 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
         let claimed = false;
         try {
           cancel.signal.throwIfAborted();
-          const window = await prepare(id, start, { signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
+          const window = await prepare(id, start, { short, signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
           cancel.signal.throwIfAborted();
           if (window.windowRequired) return send(200, window);
-          const claim = await store.claim(scanKey, visitor, lease, remaining);
+          const claim = await store.claim(scanKey, visitor, lease, remaining, qa ? 5 : 2);
           if (claim === 'limited') {
             res.setHeader('Retry-After', remaining);
-            return send(429, { error: 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
+            return send(429, { error: qa ? 'The QA allowance of 5 new scans resets at midnight UTC.' : 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
           }
           if (claim === 'cached') {
             const result = await store.get(scanKey);
@@ -131,12 +145,15 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           claimed = true;
           onProgress?.({ stage: 'metadata' });
           cancel.signal.throwIfAborted();
-          result = await scanVod(id, { signal: scanSignal, onProgress, window, viewerBeta });
+          result = await scanVod(id, { signal: scanSignal, onProgress, window });
           if (!viewerBeta) await review(result, { signal: cancel.signal });
         } finally {
           res.off('close', onClose);
           req.off('error', onClose);
-          if (claimed) await store.finish(scanKey, lease, result);
+          // A partial replay must not be served from the cache as if it were the whole one.
+          // A scan that failed gives its daily slot back; one the visitor cancelled does not.
+          if (claimed) await store.finish(scanKey, lease, result?.throttled ? undefined : result,
+            result || cancel.signal.aborted ? undefined : visitor);
         }
         if (!res.destroyed) {
           const data = await present(result, cancel.signal);

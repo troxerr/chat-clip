@@ -55,51 +55,61 @@ export default function ClipDetail() {
   return (
     <>
       <Link to="/clips" className="back">← All highlights</Link>
-      <h1>{clip.title}</h1>
-      <ClipPlayer
-        key={clip.id}
-        clip={clip}
-        preloadEmbed={!clip.mature &&
-          document.head.querySelector('meta[property="og:type"]')?.getAttribute('content') === 'video.other' &&
-          document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
-          document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
-      />
-      {clip.url && (
-        <a className="back" href={clip.url} target="_blank" rel="noreferrer">
-          Open on Twitch
-        </a>
-      )}
-      <p className="meta">
-        <span className="streamer">{clip.streamer}</span> · {clip.game} ·{' '}
-        {new Date(clip.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' })}
-      </p>
-      <FollowButton login={clip.streamer} />
-      <dl className="facts">
-        <div><dt>Highlight score</dt><dd>{clip.score}/100</dd></div>
-        <div><dt>Detected signal</dt><dd>{clip.signal}</dd></div>
-        <div><dt>VOD timestamp</dt><dd>{formatOffset(clip.vodOffset)}</dd></div>
-        <div><dt>Length</dt><dd>{clip.duration}s</dd></div>
-        {clip.chatRate > 0 && <div><dt>Chat rate</dt><dd>{clip.chatRate} msg/min</dd></div>}
-        <div><dt>Views</dt><dd>{formatViews(clip.views)}</dd></div>
-      </dl>
-      <div className="row">
-        <button className="btn" onClick={() => toggleFavorite(clip.id)} aria-pressed={clip.favorite}>
-          {clip.favorite ? '★ Saved' : '☆ Save'}
-        </button>
-        <button className="btn" onClick={onShare}>
-          Share
-        </button>
-        <button
-          className="btn btn-ghost"
-          onClick={() => {
-            removeClip(clip.id)
-            navigate('/clips')
-          }}
-        >
-          Dismiss
-        </button>
+      <div className="clip-layout">
+        <div className="clip-stage">
+          <ClipPlayer
+            key={clip.id}
+            clip={clip}
+            preloadEmbed={!clip.mature &&
+              document.head.querySelector('meta[property="og:type"]')?.getAttribute('content') === 'video.other' &&
+              document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
+              document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
+          />
+          {clip.url && (
+            <a className="back" href={clip.url} target="_blank" rel="noreferrer">
+              Open on Twitch
+            </a>
+          )}
+        </div>
+        <div className="clip-side">
+          <h1>{clip.title}</h1>
+          <p className="meta">
+            <span className="streamer">{clip.streamer}</span> · {clip.game} ·{' '}
+            {new Date(clip.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' })}
+          </p>
+          <FollowButton login={clip.streamer} />
+          <dl className="facts">
+            <div>
+              <dt>Highlight score</dt>
+              <dd>{clip.score}/100</dd>
+              <meter min={0} max={100} value={clip.score} aria-hidden="true" />
+            </div>
+            <div><dt>Detected signal</dt><dd>{clip.signal}</dd></div>
+            <div><dt>VOD timestamp</dt><dd>{formatOffset(clip.vodOffset)}</dd></div>
+            <div><dt>Length</dt><dd>{clip.duration}s</dd></div>
+            {clip.chatRate > 0 && <div><dt>Chat rate</dt><dd>{clip.chatRate} msg/min</dd></div>}
+            <div><dt>Views</dt><dd>{formatViews(clip.views)}</dd></div>
+          </dl>
+          <div className="row">
+            <button className="btn" onClick={onShare}>
+              Share
+            </button>
+            <button className="btn btn-ghost" onClick={() => toggleFavorite(clip.id)} aria-pressed={clip.favorite}>
+              {clip.favorite ? '★ Saved' : '☆ Save'}
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                removeClip(clip.id)
+                navigate('/clips')
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="toast" role="status" aria-live="polite">{toast}</p>
+        </div>
       </div>
-      <p className="toast" role="status" aria-live="polite">{toast}</p>
       {related.length > 0 && (
         <section aria-labelledby="related-heading">
           <h2 id="related-heading">More from {clip.streamer}</h2>

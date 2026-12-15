@@ -1,5 +1,17 @@
 #import <Cocoa/Cocoa.h>
 
+// Design tokens and type, shared by every Mac window (docs/DESIGN.md).
+NSColor *HDInk(void);
+NSColor *HDSurface(void);
+NSColor *HDRaise(void);
+NSColor *HDHairline(void);
+NSColor *HDText(void);
+NSColor *HDMuted(void);
+NSColor *HDAccentText(void);
+NSFont *HDSans(CGFloat size, NSFontWeight weight);
+NSFont *HDDisplay(CGFloat size);
+NSFont *HDMono(CGFloat size);
+
 typedef NS_ENUM(NSInteger, HDSessionState) {
   HDSessionStateReady = 0,
   HDSessionStateLive,
@@ -70,12 +82,6 @@ typedef NS_ENUM(NSInteger, HDPage) {
 @property(strong) NSButton *vodAIRankCheckbox;
 @property(strong) NSButton *vodVisionCheckbox;
 @property(strong) NSButton *vodAISuggestionButton;
-@property(strong) NSButton *vodViewerCheckbox;
-@property(strong) NSTextField *vodViewerStatus;
-@property(strong) NSStackView *vodViewerActions;
-@property(strong) NSButton *vodViewerWatchButton;
-@property(strong) NSButton *vodViewerKeepButton;
-@property(strong) NSButton *vodViewerSkipButton;
 @property(strong) NSButton *vodExactRangeCheckbox;
 @property(strong) NSSegmentedControl *vodMuteControl;
 @property(strong) NSButton *vodHookCheckbox;

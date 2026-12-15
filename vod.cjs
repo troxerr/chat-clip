@@ -8,8 +8,13 @@ require("./lib/migrate.js").runMigration();
 //
 //   node vod.cjs <vod link> [--top 15] [--start 1:00:00] [--end 2:30:00]
 //                           [--scan-only] [--full] [--sensitivity 1] [--gap 300]
-//                           [--ai-rank | --ai-vision | --viewer-nomination]
+//                           [--ai-rank | --ai-vision]
 //                           [--hook] [--hook-text "TEXT"] [--captions] [--mute off|auto|manual]
+//                           [--social] [--facecam x,y,w,h]
+//
+// --social is for clips to post: captions, swear words muted and starred, and a
+// TikTok-safe layout. --facecam gives the webcam's place in the stream as
+// fractions of the frame; without it the whole frame stays centered.
 //
 // With CLIPSPIKE_EVENTS=1 it writes the same JSONL event protocol as the
 // live recorder so the macOS app can drive it.
@@ -20,7 +25,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 
-const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat, fetchViewerNomination } = require("./lib/twitch-vod.js");
+const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("./lib/twitch-vod.js");
+const { fetchEmoteNames } = require("./lib/emotes.js");
 const { validateVideo } = require("./lib/media-probe.js");
 const { withEncoderFallback, videoEncoderArgs } = require("./lib/encoder.js");
 const { highlightBounds } = require("./dist/reactions.js");
@@ -28,7 +34,7 @@ const { scanChat } = require("./lib/vodscan.js");
 const { MAX_CANDIDATES, VISION_MODEL, checkModel, checkVisionModel, suggestVodMoment } = require("./lib/vod-rank.js");
 const { readConfig, reframeSettings, storageSettings } = require("./lib/appconfig.js");
 const { createJobStore } = require("./lib/jobstore.js");
-const { reframeClip, killAll: killReframes } = require("./lib/reframe.js");
+const { reframeClip, killAll: killReframes, tiktokGeometry } = require("./lib/reframe.js");
 const platform = require("./lib/platform.js");
 const overlays = require("./lib/overlays.js");
 const captions = require("./lib/captions.js");
@@ -77,7 +83,6 @@ function parseArgs(argv) {
     else if (arg === "--scan-only") options.scanOnly = true;
     else if (arg === "--ai-rank") options.aiRank = true;
     else if (arg === "--ai-vision") options.aiVision = true;
-    else if (arg === "--viewer-nomination") options.viewerNomination = true;
     else if (arg === "--full") options.full = true;
     else if (arg === "--clip-range") options.clipRange = true;
     else if (arg === "--sensitivity") options.sensitivity = Number(value());
@@ -87,11 +92,17 @@ function parseArgs(argv) {
     else if (arg === "--captions") options.captions = true;
     else if (arg === "--mute") options.mute = value();
     else if (arg === "--desktop") options.desktop = true;
+    else if (arg === "--social") options.social = true;
+    else if (arg === "--facecam") options.facecam = String(value() || "").split(",").map(Number);
     else if (arg === "--pre") options.pre = Math.max(0, Number(value()) || 0);
     else if (arg === "--post") options.post = Math.max(1, Number(value()) || 1);
     else if (!options.url) options.url = arg;
   }
-  if ((options.aiVision || options.viewerNomination) && !options.clipRange) options.top = 3;
+  if (options.aiVision && !options.clipRange) options.top = 3;
+  if (options.social) {
+    options.captions = true;
+    if (options.mute === "off") options.mute = "auto";
+  }
   return options;
 }
 
@@ -105,8 +116,6 @@ function emit(type, data = {}) {
   else if (type === "vod-review-progress") console.log(`Reviewing moment ${data.index} of ${data.total}…`);
   else if (type === "vod-ai-progress") console.log(`Reviewing extra candidate ${data.index} of ${data.total} with Ollama…`);
   else if (type === "vod-ai-status") console.log(data.message);
-  else if (type === "vod-viewer-status") console.log(data.message);
-  else if (type === "vod-viewer-suggestion") console.log(`Viewer nomination: ${data.title || data.slug}\n  ${data.url}`);
   else if (type === "vod-ai-suggestion") {
     console.log(`${data.aiReview.framesUsed ? "Vision" : "AI"} suggestion at ${formatTimestamp(data.offset)} (spike #${data.aiReview.spikeRank}, ${data.aiReview.score}/100)`);
     console.log(`  ${data.aiReview.reason}\n  ${data.url}`);
@@ -141,10 +150,6 @@ function shutdown(code = 0) {
     child.kill("SIGKILL");
   }));
   closed.push(killReframes());
-  // Large activity charts can still be buffered when scan-only exits over a pipe.
-  if (EVENTS && process.stdout.writable) {
-    closed.push(new Promise(resolve => process.stdout.write("", resolve)));
-  }
   if (pendingModel) closed.push(pendingModel.catch(() => {}));
   // Give child handles a chance to close before removing files, especially on Windows.
   let timer;
@@ -211,23 +216,6 @@ function run(command, args, { onStdoutLine, timeoutMs = 180_000 } = {}) {
       resolve({ code, stdout, stderr: timedOut ? `${command} timed out. Try a shorter range or retry the download.` : stderr.trim() });
     });
   });
-}
-
-async function fetchEmoteNames(channelId) {
-  const names = [];
-  const urls = ["https://7tv.io/v3/emote-sets/global"];
-  if (channelId) urls.push("https://7tv.io/v3/users/twitch/" + channelId);
-  const results = await Promise.allSettled(urls.map(async (url) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return (data.emote_set || data).emotes || [];
-  }));
-  for (const result of results) {
-    if (result.status !== "fulfilled") continue;
-    for (const emote of result.value) if (emote && emote.name) names.push(emote.name);
-  }
-  return names;
 }
 
 function clipStamp(seconds) {
@@ -303,8 +291,8 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
     const encode = codec => run("ffmpeg", [
       "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-fflags", "+genpts",
       ...(input === playlist ? ["-rw_timeout", "15000000"] : []),
-      ...(input === path.join(mediaDir, "selected.m3u8") ? ["-allowed_extensions", "ALL"] : []),
-      ...(playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
+      ...(input.endsWith("selected.m3u8") ? ["-allowed_extensions", "ALL"] : []),
+      ...(input === playlist || accurate ? ["-ss", String(seek)] : []), "-i", input,
       ...(duration ? ["-t", String(duration)] : []),
       ...(progress ? ["-progress", "pipe:1"] : []),
       "-map", "0:v:0", "-map", "0:a?",
@@ -318,7 +306,7 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
       cancellation.signal.throwIfAborted();
       return { ok: result.code === 0, error: result.stderr || `FFmpeg exited with code ${result.code}.` };
     };
-    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal }, encodeRange)
+    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal, retryTimeout: input !== playlist }, encodeRange)
       : await encodeRange();
     if (!result.ok) throw new Error(result.error);
     await validateVideo(partial, { duration: accurate ? duration : undefined, signal: cancellation.signal });
@@ -372,7 +360,7 @@ function planOverlays(options, reframeConfig) {
 
 // Builds this clip's extra filter steps. Never throws: a failed overlay is
 // reported and the clip is saved without it.
-async function buildClipOverlays({ plan, options, moment, comments, emotes, words, width, height, metadata }) {
+async function buildClipOverlays({ plan, options, moment, comments, emotes, words, width, height, hookBottom, metadata }) {
   const none = { filters: [], cleanup() {} };
   if (!plan.hook && !plan.captions) return none;
   let dir;
@@ -384,9 +372,10 @@ async function buildClipOverlays({ plan, options, moment, comments, emotes, word
   const filters = [];
   if (plan.hook) {
     try {
-      const text = options.hookText || overlays.pickHookText(comments, moment.at, { emotes });
+      let text = options.hookText || overlays.pickHookText(comments, moment.at, { emotes });
+      if (options.mute !== "off") text = vodEdit.censorText(text);
       if (text) {
-        const prepared = overlays.prepareHook(dir, text, { width, height });
+        const prepared = overlays.prepareHook(dir, text, { width, height, hookBottom });
         if (prepared) {
           filters.push(...prepared.filters);
           metadata.hook = { text, lines: prepared.lines, source: options.hookText ? "manual" : "chat", burned: true };
@@ -465,7 +454,21 @@ async function editSpeech({ input, workDir, transcript, mute, selectWords, durat
   }
   const intervals = vodEdit.muteIntervals(words, selected, duration);
   if (!intervals.length) return { words, selected, input };
-  const draft = await vodEdit.renderMutedClip({ run, input, workDir, intervals, signal: cancellation.signal });
+  const render = (ranges) => vodEdit.renderMutedClip({ run, input, workDir, intervals: ranges, signal: cancellation.signal });
+  let draft;
+  if (mute === "auto") {
+    const listen = async (file) => {
+      const again = await captions.transcribeClip({ run, ...transcript, input: file, workDir });
+      cancellation.signal.throwIfAborted();
+      if (!again.ok || !Array.isArray(again.json?.transcription)) throw new Error("Could not check the muted audio.");
+      return overlays.wordsFromWhisperJson(again.json).filter(word => word.end > 0 && word.start < duration);
+    };
+    const result = await vodEdit.muteUntilClean({ intervals, duration, render, listen });
+    if (result.remaining) emit("error", { message: "A swear word may still be audible in this clip. Listen before posting it." });
+    draft = result.output;
+  } else {
+    draft = await render(intervals);
+  }
   await validateVideo(draft, { duration, signal: cancellation.signal });
   cancellation.signal.throwIfAborted();
   return { words, selected, input: draft };
@@ -621,6 +624,12 @@ async function main() {
   if (options.mute === "manual" && !options.desktop && (EVENTS || !process.stdin.isTTY || !process.stdout.isTTY)) {
     return fatal("Manual word muting requires an interactive terminal.");
   }
+  if (options.facecam) {
+    const [x, y, w, h] = options.facecam;
+    if (!options.social || options.facecam.length !== 4 || !(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.001 && y + h <= 1.001)) {
+      return fatal("Use --facecam x,y,w,h (fractions of the frame) together with --social.");
+    }
+  }
   const parsed = parseVodUrl(options.url);
   if (!parsed) {
     console.error("Paste a Twitch VOD link, like https://www.twitch.tv/videos/1234567890");
@@ -632,14 +641,17 @@ async function main() {
     ? vodEdit.desktopTranscriptInput({ input: process.stdin, emit, signal: cancellation.signal, cancel: () => shutdown(130) })
     : (words) => vodEdit.chooseWords(words);
   const needsVideo = !options.scanOnly;
-  const viewerRequested = options.viewerNomination && !options.clipRange;
-  const aiRequested = !viewerRequested && (options.aiRank || options.aiVision) && !options.clipRange && options.top > 0;
+  const aiRequested = (options.aiRank || options.aiVision) && !options.clipRange && options.top > 0;
   if (!have("ffmpeg", ["-version"]) && needsVideo) return fatal("Missing ffmpeg. Install it with: brew install ffmpeg");
   if (!have("ffprobe", ["-version"]) && needsVideo) return fatal("Missing FFprobe. Install the full FFmpeg package.");
   if (!have("streamlink", ["--version"]) && needsVideo) return fatal("Missing streamlink. Install it with: brew install streamlink");
 
   const configResult = readConfig();
-  const reframeConfig = reframeSettings(configResult.config);
+  let reframeConfig = reframeSettings(configResult.config);
+  if (options.social) {
+    const [x, y, w, h] = options.facecam ?? [];
+    reframeConfig = { ...reframeConfig, layout: options.facecam ? "tiktok" : "blur", facecam: options.facecam ? { x, y, w, h } : null };
+  }
   const storageConfig = storageSettings(configResult.config);
   const jobStore = createJobStore();
 
@@ -710,6 +722,8 @@ async function main() {
   let emoteNames = [];
   let scan;
   let incomplete = false;
+  let densePage = false;
+  let missingChat = false;
   const whisperPath = aiRequested || (!options.scanOnly && !options.clipRange && options.top > 0) ? captions.findWhisper() : null;
   const model = whisperPath ? captions.modelPath() : null;
   const reviewSpeech = !options.scanOnly && options.top > 0 && model && captions.modelReady(model);
@@ -722,7 +736,8 @@ async function main() {
       comments = await fetchChat(info.id, {
         start: chatStart,
         signal: cancellation.signal,
-        onDensePage: () => { incomplete = true; },
+        onDensePage: () => { densePage = true; },
+        onMissingChat: () => { missingChat = true; },
         end: Number.isFinite(end) ? end : start + 86400,
         onProgress: ({ fraction, comments: count }) => {
           if (Date.now() - lastSent < 500) return;
@@ -733,7 +748,9 @@ async function main() {
     } catch (error) {
       return fatal(`Could not download chat: ${error.message}`);
     }
-    if (incomplete) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    incomplete = densePage || missingChat;
+    if (densePage) emit("error", { message: "Twitch returned a full chat page within one second. Some messages may be missing." });
+    if (missingChat) emit("error", { message: "Twitch stopped returning chat, so part of this replay may be missing. Scan it again in a few minutes. A replay with chat turned off looks the same." });
     chatFile = path.join(vodFolder, `chat-${clipStamp(chatStart)}-${clipStamp(Number.isFinite(end) ? end : comments.length ? comments[comments.length - 1].offset : start)}.json`);
     fs.writeFileSync(chatFile, JSON.stringify({ vod: info, start, end, incomplete, comments }, null, 0));
     emit("vod-chat-progress", { fraction: 1, comments: comments.length, done: true, path: chatFile });
@@ -758,25 +775,6 @@ async function main() {
       scan.total = scan.moments.length;
     }
     emitVodMoments(scan);
-
-    if (viewerRequested) {
-      try {
-        const fixed = scan.moments.map(moment => momentBounds(moment, scan.windowSec, {
-          start, end, pre: options.pre, post: options.post
-        }));
-        const nominee = fixed.length ? await fetchViewerNomination(info.id, {
-          start, end, fixed, signal: cancellation.signal
-        }) : null;
-        if (nominee) {
-          emit("vod-viewer-suggestion", { ...nominee, url: `https://clips.twitch.tv/${nominee.slug}` });
-        } else {
-          emit("vod-viewer-status", { message: "No extra viewer clip found in this range." });
-        }
-      } catch {
-        cancellation.signal.throwIfAborted();
-        emit("vod-viewer-status", { message: "Viewer clips are unavailable from Twitch right now." });
-      }
-    }
 
     if (aiRequested && scan.moments.length) {
       try {
@@ -919,7 +917,8 @@ async function main() {
       const verticalTarget = stem + "-9x16.mp4";
       const extras = await buildClipOverlays({
         plan: overlayPlan, options, moment, comments, emotes: emoteNames,
-        words: captionWords, width: reframeConfig.width, height: reframeConfig.height, metadata
+        words: captionWords, width: reframeConfig.width, height: reframeConfig.height, metadata,
+        hookBottom: reframeConfig.layout === "tiktok" ? tiktokGeometry({ width: reframeConfig.width, height: reframeConfig.height, facecam: reframeConfig.facecam }).camTop - 24 : null
       });
       // Free plan: after the weekly allowance, clips carry a watermark.
       cancellation.signal.throwIfAborted();

@@ -94,20 +94,24 @@ export default function Clips() {
         </select>
         </label>
       </div>
-      <div className="quick-filters" role="group" aria-label="Time range">
-        {quickRanges.map(([range, label]) => (
-          <button key={range} type="button" className="btn btn-ghost" aria-pressed={filters.range === range}
-            onClick={() => set('range', range)}>{label}</button>
-        ))}
-        {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
+      <div className="results-bar">
+        <div className="quick-filters" role="group" aria-label="Time range">
+          <div className="segmented">
+            {quickRanges.map(([range, label]) => (
+              <button key={range} type="button" aria-pressed={filters.range === range}
+                onClick={() => set('range', range)}>{label}</button>
+            ))}
+          </div>
+          {active && <button type="button" className="linklike" onClick={clearFilters}>Clear filters</button>}
+        </div>
+        <p className="meta clip-results" role="status" aria-live="polite">
+          {loading
+            ? 'Loading highlights…'
+            : active
+              ? `${shown.length} of ${clips.length} highlights`
+              : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
+        </p>
       </div>
-      <p className="meta clip-results" role="status" aria-live="polite">
-        {loading
-          ? 'Loading highlights…'
-          : active
-            ? `${shown.length} of ${clips.length} highlights`
-            : `${shown.length} highlight${shown.length === 1 ? '' : 's'}`}
-      </p>
       {loading ? (
         <SkeletonGrid />
       ) : shown.length ? (
