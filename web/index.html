@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="%BASE_URL%icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- GitHub Pages cannot set response headers, so these are meta-delivered. script-src is deliberately not restricted here. -->
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f5f0fc" media="(prefers-color-scheme: light)" />
     <title>ClipSpike — Live Highlights</title>
