@@ -109,7 +109,7 @@ test("groupWords makes short captions and breaks at pauses and sentence ends", (
   assert.equal(cues[0].end, 0.5);
 });
 
-test("buildAss styles big bold white captions over the lower part of the video", () => {
+test("buildAss styles big bold white captions below the video in the blurred area", () => {
   const ass = overlays.buildAss([{ start: 1.25, end: 2.5, text: "no {way} he" }], { width: 1080, height: 1920 });
   assert.match(ass, /PlayResX: 1080/);
   assert.match(ass, /PlayResY: 1920/);
@@ -117,11 +117,11 @@ test("buildAss styles big bold white captions over the lower part of the video",
   const fields = style.slice(7).split(",");
   assert.equal(fields[2], "84"); // size
   assert.equal(fields[3], "&H00FFFFFF"); // white
-  assert.equal(fields[7], "-1"); // bold
-  assert.equal(fields[18], "2"); // bottom center
+  assert.equal(fields[1], "Inter ExtraBold");
+  assert.equal(fields[18], "8"); // top center
   const marginV = Number(fields[21]);
   const band = overlays.videoBand({ width: 1080, height: 1920 });
-  assert.ok(1920 - marginV < band.bottom && 1920 - marginV > band.top + band.videoHeight * 0.66, "caption baseline in the lower third of the video");
+  assert.ok(marginV > band.bottom && marginV < band.bottom + 100, "caption top sits just below the video");
   assert.match(ass, /Dialogue: 0,0:00:01\.25,0:00:02\.50,Caption,,0,0,0,,NO WAY HE/);
 });
 
