@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat } = require("../lib/twitch-vod.js");
+const { parseVodUrl, parseTimestamp, formatTimestamp, fetchVodInfo, fetchChat, fetchViewerNomination } = require("../lib/twitch-vod.js");
 const { scanChat } = require("../lib/vodscan.js");
 const { rankVodMoments, suggestVodMoment } = require("../lib/vod-rank.js");
 const { parseArgs, clipStamp } = require("../vod.cjs");

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Chat-driven Twitch highlights with 9:16 reframing and local, Dropbox, or Google Drive storage.",
   "scripts": {
+    "growth": "node growth/main.mjs",
     "start": "node background.cjs",
     "vod": "node vod.cjs",
     "test": "node tools/run-tests.js",

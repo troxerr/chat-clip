@@ -69,11 +69,11 @@ describe('ClipSpike landing pages', () => {
 
   it('reopens privacy settings and withdraws analytics without changing ad consent', async () => {
     const script = readFileSync('../site/analytics.js', 'utf8')
-    const sandboxWindow: { plausible?: { init?: () => void; o?: Record<string, unknown> } } = {}
+    const sandboxWindow: { plausible?: { init?: () => void; o?: Record<string, unknown> }; dispatchEvent?: () => boolean } = { dispatchEvent: () => true }
     const page = document.implementation.createHTMLDocument()
     page.body.append(page.createElement('footer'))
     let reloaded = false
-    const locationStub = { reload: () => { reloaded = true } }
+    const locationStub = { pathname: '/', hostname: 'localhost', reload: () => { reloaded = true } }
     localStorage.setItem('clipspike:consent', JSON.stringify({ v: 1, ads: true, analytics: true }))
     const mockFetch = async () => new Response(JSON.stringify({
       provider: 'plausible',
@@ -82,7 +82,7 @@ describe('ClipSpike landing pages', () => {
     }), { status: 200 })
 
     try {
-      runInNewContext(script, { window: sandboxWindow, document: page, localStorage, location: locationStub, fetch: mockFetch })
+      runInNewContext(script, { window: sandboxWindow, document: page, localStorage, location: locationStub, fetch: mockFetch, Event })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(typeof sandboxWindow.plausible?.init).toBe('function')
       const transform = sandboxWindow.plausible?.o?.transformRequest as (event: object) => object | null
