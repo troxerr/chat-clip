@@ -14,6 +14,8 @@ import {
 } from '../lib/clips'
 import { useClipStore } from '../store/useClipStore'
 
+const PAGE_SIZE = 24
+
 const quickRanges = [['all', 'Any time'], ['today', 'Past 24 hours'], ['week', 'Past 7 days']] as const
 
 export default function Clips() {
@@ -27,6 +29,10 @@ export default function Clips() {
   const setBrowse = useClipStore((s) => s.setBrowse)
   const search = params.toString()
   useEffect(() => setBrowse(shown.map((c) => c.id), search), [shown, search, setBrowse])
+  const page = useClipStore((s) => s.page)
+  const setPage = useClipStore((s) => s.setPage)
+  const count = page.search === search && page.count ? page.count : PAGE_SIZE
+  const visible = shown.slice(0, count)
   const [sheetOpen, setSheetOpen] = useState(false)
   const hidden = hiddenFilterCount(filters)
   const update = (next: ClipFilters) => setParams(filtersToParams(next), { replace: true })
@@ -127,7 +133,15 @@ export default function Clips() {
       ) : shown.length ? (
         <>
           <h2 className="sr-only">Clips</h2>
-          <div className="grid">{shown.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
+          <div className="grid">{visible.map((clip) => <ClipCard key={clip.id} clip={clip} />)}</div>
+          {shown.length > visible.length && (
+            <div className="load-more">
+              <button type="button" className="btn btn-ghost" onClick={() => setPage(search, count + PAGE_SIZE)}>
+                Load more
+              </button>
+              <p className="meta">Showing {visible.length} of {shown.length}</p>
+            </div>
+          )}
           <div className="browse-sponsor"><SponsorSlot placement="grid" /></div>
         </>
       ) : (

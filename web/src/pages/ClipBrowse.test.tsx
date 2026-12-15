@@ -31,4 +31,20 @@ describe('clip browsing', () => {
     expect(screen.getByRole('button', { name: 'Hide filters' })).toHaveAttribute('aria-expanded', 'true')
     expect(document.getElementById('clip-filters')).toHaveClass('open')
   })
+
+  it('reveals the grid a page at a time and keeps the count', async () => {
+    const [first] = useClipStore.getState().clips
+    const clips = Array.from({ length: 30 }, (_, i) => ({ ...first, id: `c${i}`, title: `Clip ${i}` }))
+    useClipStore.setState({ clips, page: { search: '', count: 0 } })
+    const view = () => render(<MemoryRouter initialEntries={['/clips']}><App /></MemoryRouter>)
+    const { unmount, container } = view()
+    const cards = (root: HTMLElement) => root.querySelectorAll('.clip-discovery a.card').length
+    expect(cards(container)).toBe(24)
+    expect(useClipStore.getState().browse.ids).toHaveLength(30)
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(cards(container)).toBe(30)
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
+    unmount()
+    expect(cards(view().container)).toBe(30)
+  })
 })
