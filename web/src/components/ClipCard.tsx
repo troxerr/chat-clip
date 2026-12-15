@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { motion } from 'motion/react'
 import type { Clip } from '../data/clips'
 import FollowButton from './FollowButton'
 import { formatOffset, formatViews, scoreTier } from '../lib/clips'
@@ -6,7 +7,13 @@ import { formatOffset, formatViews, scoreTier } from '../lib/clips'
 /** `compact` is the thumbnail-beside-text row used in ranked lists. */
 export default function ClipCard({ clip, compact = false }: { clip: Clip; compact?: boolean }) {
   return (
-    <div className={compact ? 'card-wrap card-compact' : 'card-wrap'}>
+    <motion.div
+      className={compact ? 'card-wrap card-compact' : 'card-wrap'}
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '0px 0px -40px 0px' }}
+      transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+    >
     <Link to={`/clips/${clip.id}`} className="card">
       <div
         className={clip.mature ? 'thumb thumb-mature' : 'thumb'}
@@ -34,6 +41,6 @@ export default function ClipCard({ clip, compact = false }: { clip: Clip; compac
       </p>
     </Link>
     {!compact && <FollowButton login={clip.streamer} className="card-follow" />}
-    </div>
+    </motion.div>
   )
 }
