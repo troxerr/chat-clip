@@ -9,6 +9,7 @@ import SupportCard from '../monetization/SupportCard'
 import AffiliateCards from '../monetization/AffiliateCards'
 import { track } from '../monetization/analytics'
 import { canonicalClipUrl, shareClip } from '../lib/share'
+import { safeTwitchUrl } from '../lib/embed'
 
 export default function ClipDetail() {
   const { id } = useParams()
@@ -65,8 +66,8 @@ export default function ClipDetail() {
               document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
               document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
           />
-          {clip.url && (
-            <a className="back" href={clip.url} target="_blank" rel="noreferrer">
+          {safeTwitchUrl(clip.url) && (
+            <a className="back" href={safeTwitchUrl(clip.url)} target="_blank" rel="noopener noreferrer">
               Open on Twitch
             </a>
           )}
