@@ -1,5 +1,6 @@
 // Receives TikTok leads from Make, Zapier or any server that knows the secret.
-// POST stores a lead (and forwards it, if configured). DELETE erases one by email.
+// POST stores a lead (and forwards it, if configured). DELETE erases one by email and
+// remembers a hash of that address, so it is never stored or emailed again.
 //
 // Environment:
 //   LEAD_WEBHOOK_SECRET  required, 24+ random characters
@@ -57,10 +58,16 @@ function createHandler(env = process.env, fetchImpl = fetch) {
       if (!response.ok || data.error) throw new Error('store unavailable');
       return data.result;
     }
-    const key = 'clipspike:lead:v1:' + sha(email).toString('hex');
+    const id = sha(email).toString('hex');
+    const key = 'clipspike:lead:v1:' + id;
+    const optOutKey = 'clipspike:optout:v1:' + id; // no expiry: an opt-out does not lapse
 
     try {
-      if (req.method === 'DELETE') return send(200, { deleted: (await redis('DEL', key)) === 1 });
+      if (req.method === 'DELETE') {
+        await redis('SET', optOutKey, '1');
+        return send(200, { deleted: (await redis('DEL', key)) === 1 });
+      }
+      if (await redis('EXISTS', optOutKey)) return send(200, { suppressed: true });
 
       const lead = { email: clean(email), source: 'tiktok', received_at: new Date().toISOString() };
       for (const field of fields) if (clean(body[field])) lead[field] = clean(body[field]);

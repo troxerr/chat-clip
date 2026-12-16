@@ -4,13 +4,21 @@ export default function Terms() {
   return (
     <article className="legal">
       <h1>Terms of Service</h1>
-      <p className="meta">Last updated: 2026-11-25 · Operator: AST Labs (ast.labs@outlook.com).</p>
+      <p className="meta">Last updated: 2026-12-16 · Operator: AST Labs (ast.labs@outlook.com).</p>
       <h2>Use of the service</h2>
-      <p>ClipSpike is provided &quot;as is&quot; for personal, non-commercial browsing of Twitch highlights. Don&apos;t abuse, scrape or overload it.</p>
+      <p>ClipSpike is provided &quot;as is&quot; for personal, non-commercial browsing of Twitch highlights. Don&apos;t abuse, scrape or overload it. You must be at least 13 to use ClipSpike or give us your email address.</p>
       <h2>Third-party content</h2>
       <p>
         Clips and channel data come from Twitch and belong to their creators. ClipSpike links to and embeds them and does not host them.
-        ClipSpike is not affiliated with or endorsed by Twitch Interactive, Inc. Takedown requests: contact the operator.
+        ClipSpike is not affiliated with or endorsed by Twitch Interactive, Inc.
+      </p>
+      <h2>Copyright complaints</h2>
+      <p>
+        If you believe something we host or link to infringes your copyright, email <a href="mailto:support@clipspike.com">support@clipspike.com</a> with:
+        the work you own; the address (URL) of the material; your name, postal address, phone number and email; a statement that you believe in good
+        faith the use is not authorized by the owner, its agent, or the law; a statement that your notice is accurate and, under penalty of perjury,
+        that you are the owner or authorized to act for the owner; and your physical or electronic signature. We will review complete notices and
+        remove or disable access where appropriate.
       </p>
       <h2>Advertising, sponsorship and affiliate disclosure</h2>
       <p>
