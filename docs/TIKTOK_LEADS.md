@@ -224,10 +224,11 @@ Headers: Authorization: Bearer YOUR_SECRET
 |---|---|
 | 201 | Stored (and forwarded) |
 | 200 `duplicate` | Already have this email |
+| 200 `suppressed` | This address opted out; nothing stored or sent |
 | 401 / 422 | Wrong secret / bad email |
 | 502 / 503 | Try again (forward or store failed, or not configured) |
 
-To delete someone's data, send `DELETE` with `{"email": "..."}` and the same headers, then remove their sheet row and Leads Center entry.
+To unsubscribe someone or delete their data, send `DELETE` with `{"email": "..."}` and the same headers, then remove their sheet row and Leads Center entry. The webhook keeps a hash of the address so it cannot be added again.
 
 TikTok also has a direct lead webhook for developer apps. This endpoint doesn't verify TikTok's signature, so don't point TikTok at it directly.
 
