@@ -13,6 +13,7 @@ const { videoEncoderArgs, resolveEncoder } = require("../lib/encoder.js");
 // input at playback speed). CI runs it with CLIPSPIKE_E2E=1; the Windows
 // job runs it with only the bundled FFmpeg on PATH.
 const enabled = process.env.CLIPSPIKE_E2E === "1";
+const engine = process.env.CLIPSPIKE_E2E_ENGINE || path.join(__dirname, "..", "background.cjs");
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;
 
 test("the engine turns a video into a 1080x1920 clip on request", { skip: !enabled || !hasFfmpeg, timeout: 180000 }, async () => {
@@ -32,9 +33,9 @@ test("the engine turns a video into a 1080x1920 clip on request", { skip: !enabl
     assert.equal(made.status, 0, `could not make the test video: ${made.stderr}`);
 
     const events = [];
-    child = spawn(process.execPath, [path.join(__dirname, "..", "background.cjs"), "e2e_channel"], {
+    child = spawn(process.execPath, [engine, "e2e_channel"], {
       env: { ...process.env, CLIPSPIKE_EVENTS: "1", CLIPSPIKE_COMMANDS: "1", CLIPSPIKE_KEYCHAIN: "0",
-        CLIPSPIKE_INPUT: input, CLIPSPIKE_STATE: path.join(dir, "state"), CLIPSPIKE_OUTPUT: path.join(dir, "out"),
+        CLIPSPIKE_INPUT: input, CLIPSPIKE_SMOKE: dir, CLIPSPIKE_STATE: path.join(dir, "state"), CLIPSPIKE_OUTPUT: path.join(dir, "out"),
         CLIPSPIKE_CONFIG: path.join(dir, "config.json"), CLIPSPIKE_NOTIFICATIONS: "0" },
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -69,6 +70,10 @@ test("the engine turns a video into a 1080x1920 clip on request", { skip: !enabl
     const [codec, width, height] = probe.stdout.trim().split(",");
     assert.equal(`${width}x${height}`, "1080x1920");
     assert.equal(codec, "h264");
+    const audio = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a:0",
+      "-show_entries", "stream=codec_name", "-of", "csv=p=0", saved.path], { encoding: "utf8" });
+    assert.equal(audio.status, 0, audio.stderr);
+    assert.equal(audio.stdout.trim(), "aac");
     assert.ok(fs.statSync(saved.path).size > 10000, "the clip has real video in it");
 
     child.stdin.write("stop\n");

@@ -40,6 +40,12 @@ describe('seo', () => {
     expect(home).toContain('"Organization"')
   })
 
+  it('keeps only the curated streamers indexable', () => {
+    const wide = { ...ctx, streamers: ['jynxzi', 'someonesmall'] }
+    expect(pageMeta('/streamer/jynxzi/', '/app/', wide).indexable).toBe(true)
+    expect(pageMeta('/streamer/someonesmall/', '/app/', wide).indexable).toBe(false)
+  })
+
   it('marks unknown paths, unlisted streamers and clip permalinks noindex', () => {
     for (const p of ['/nope', '/streamer/someoneelse', '/clips/123']) {
       const m = pageMeta(p, '/app/', ctx)

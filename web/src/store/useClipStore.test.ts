@@ -42,6 +42,14 @@ describe('useClipStore', () => {
       expect(s.dataSource).toBe('live')
       expect(s.streamStatus.xqc).toBe('live')
       expect(s.clips.map((c) => c.id)).toEqual(['z'])
+
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })))
+      await useClipStore.getState().refreshData()
+      expect(useClipStore.getState()).toMatchObject({ loadState: 'ready', refreshFailed: true, clips: s.clips })
+
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => files[url.split('/').pop()!] })))
+      await useClipStore.getState().refreshData()
+      expect(useClipStore.getState().refreshFailed).toBe(false)
     })
 
     it('falls back to demo data when the fetch fails', async () => {

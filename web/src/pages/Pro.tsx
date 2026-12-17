@@ -9,7 +9,7 @@ import { isEmail, joinWaitlist, mailtoHref, type WaitlistResult } from '../monet
 const features = [
   ['Free clip browser', 'Browse Twitch clips on the web at no charge. That does not require a license.'],
   ['Desktop capture', 'The Windows app watches chat and saves the moment as a vertical clip.'],
-  ['7-day trial', 'Capture runs for 7 days. After that, a license is required to keep capturing.'],
+  ['7-day free trial', 'Start capturing without a card. After 7 days, activate a license to start new captures.'],
 ]
 
 export default function Pro({ config = monetization, mac = false }: { config?: MonetizationConfig; mac?: boolean }) {
@@ -45,44 +45,8 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
     if (r === 'mailto' && !mac) window.location.href = signupMail
   }
 
-  return (
-    <>
-      <h1>{mac ? 'ClipSpike for macOS waitlist' : 'ClipSpike Pro'}</h1>
-      {mac ? (
-        <p className="meta">Get an email when ClipSpike is available for macOS.</p>
-      ) : (
-        <>
-          <p className="meta">
-            Web clip browsing stays free. Pro is {publicOffer.priceLabel} {publicOffer.billing} for the Windows app.
-            The app includes a {publicOffer.trialDays}-day trial, then the license is required to keep capturing.
-            One license covers {publicOffer.computers} computers.
-          </p>
-          <ul className="pro-features">
-            {features.map(([t, d]) => (
-              <li key={t}>
-                <strong>{t}</strong>
-                <span>{d}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="row">
-            <a className="btn" href="/windows.html" onClick={() => track('windows_trial_click', { entry: 'pro' }, config)}>
-              Download free trial
-            </a>
-            {config.checkoutUrl && (
-              <a
-                className="btn btn-ghost"
-                href={config.checkoutUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => track('pro_checkout_click', { entry: 'pro' }, config)}
-              >
-                Get ClipSpike Pro
-              </a>
-            )}
-          </div>
-        </>
-      )}
+  const signup = (
+    <div>
       {canSubmit ? (
         <section className="waitlist" aria-label={mac ? 'macOS signup form' : undefined} aria-labelledby={mac ? undefined : 'waitlist-h'}>
           {!mac && <h2 id="waitlist-h">Join the macOS waitlist</h2>}
@@ -113,7 +77,7 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
               {result === 'unavailable' && (
                 <p role="alert" className="field-error">Could not join right now. Please try again later.</p>
               )}
-              <button type="submit" className="btn" disabled={busy} onClick={() => track('pro_cta_click', undefined, config)}>
+              <button type="submit" className={mac ? 'btn' : 'btn btn-ghost'} disabled={busy} onClick={() => track('pro_cta_click', undefined, config)}>
                 {busy ? 'Joining…' : mac && !config.waitlist.endpoint ? 'Continue by email' : 'Notify me'}
               </button>
               <p className="meta">We only use your email to tell you about macOS availability. <a href="/privacy.html">Privacy Policy</a></p>
@@ -122,6 +86,65 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
         </section>
       ) : null}
       {!mac && <LiveAlertsSignup config={config} />}
+    </div>
+  )
+
+  if (mac) {
+    return (
+      <div className="narrow">
+        <div className="page-head">
+          <h1>ClipSpike for macOS waitlist</h1>
+          <p className="lede">Get an email when ClipSpike is available for macOS.</p>
+        </div>
+        {signup}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>ClipSpike Pro</h1>
+        <p className="lede">
+          Web clip browsing stays free. Pro is {publicOffer.priceLabel} {publicOffer.billing} for the Windows app.
+          The app includes a {publicOffer.trialDays}-day trial, then the license is required to keep capturing.
+          One license covers {publicOffer.computers} computers.
+        </p>
+      </div>
+      <div className="pro-layout">
+        <div>
+          <p className="price">{publicOffer.priceLabel}<small>{publicOffer.billing}</small></p>
+          <div className="row">
+            <a className="btn" href="/windows.html" onClick={() => track('windows_trial_click', { entry: 'pro' }, config)}>
+              Download free Windows trial
+            </a>
+            {config.checkoutUrl && (
+              <a
+                className="btn btn-ghost"
+                href={config.checkoutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('pro_checkout_click', { entry: 'pro' }, config)}
+              >
+                Buy Windows license · {publicOffer.priceLabel}
+              </a>
+            )}
+          </div>
+          <ul className="pro-features">
+            {features.map(([t, d]) => (
+              <li key={t}>
+                <strong>{t}</strong>
+                <span>{d}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="meta">
+            After checkout, paste the key from your Polar email into Settings → License.
+            {' '}<a href="/windows.html#activate">Get activation help</a>.
+          </p>
+        </div>
+        {signup}
+      </div>
     </>
   )
 }

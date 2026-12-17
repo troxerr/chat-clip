@@ -26,6 +26,13 @@ try {
   if (!status.streamers || !Array.isArray(clips.clips)) throw new Error('Invalid Twitch feed shape')
   feedAge('Live status', status.generatedAt)
   feedAge('Clips', clips.generatedAt)
+  if (Array.isArray(clips.partialChannels)) {
+    for (const login of clips.partialChannels) {
+      const fetchedAt = clips.clipFetchedAt?.[login]
+      if (fetchedAt) feedAge(`Clips for ${login}`, fetchedAt)
+      else console.warn(`No cached clip data for ${login}`)
+    }
+  }
   if (!featured) {
     console.log('The feed is fresh and has no eligible featured clip to check')
   } else {

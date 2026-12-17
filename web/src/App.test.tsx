@@ -154,9 +154,15 @@ describe('backup streamer', () => {
   beforeEach(() => useClipStore.setState(initial, true))
 
   it('switches to a backup when the featured streamer goes offline and back', () => {
+    useClipStore.setState({
+      dataSource: 'live',
+      loadState: 'ready',
+      generatedAt: new Date().toISOString(),
+      streamStatus: { jynxzi: 'live', xqc: 'live' },
+    })
     renderAt('/')
     expect(screen.getByLabelText('Current streamer')).toHaveTextContent('jynxzi')
-    act(() => useClipStore.getState().advanceMockStatus())
+    act(() => useClipStore.getState().setStreamStatus({ jynxzi: 'offline', xqc: 'live' }))
     expect(screen.getByLabelText('Current streamer')).toHaveTextContent('xqc')
     expect(screen.getByText(/Switched to backup/)).toBeInTheDocument()
     act(() => useClipStore.getState().setStreamStatus({ jynxzi: 'live' }))
@@ -197,7 +203,7 @@ describe('data states', () => {
   it('shows an updated-ago indicator from generatedAt and hides it when missing', () => {
     useClipStore.setState({ generatedAt: new Date(Date.now() - 5 * 60_000).toISOString() })
     const { unmount } = renderAt('/')
-    expect(screen.getByText(/Updated/)).toBeInTheDocument()
+    expect(screen.getByText(/Last updated/)).toBeInTheDocument()
     expect(screen.getByText('5 min ago')).toBeInTheDocument()
     unmount()
     useClipStore.setState({ generatedAt: null })
@@ -205,11 +211,24 @@ describe('data states', () => {
     expect(document.querySelector('.updated')).toBeNull()
   })
 
-  it('links the clip browser, capture page, and Pro from the layout', () => {
+  it('hides stale live badges while keeping the last clip catalog browsable', () => {
+    useClipStore.setState({
+      dataSource: 'live',
+      loadState: 'ready',
+      generatedAt: new Date(Date.now() - 76 * 60_000).toISOString(),
+    })
+    renderAt('/clips')
+    expect(screen.getByText('Twitch status unavailable')).toBeInTheDocument()
+    expect(screen.queryByText('● Live')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('Twitch status is out of date.')
+    expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
+  })
+
+  it('links the clip browser, VOD checker and capture page', () => {
     renderAt('/')
-    expect(screen.getByRole('link', { name: 'Browse Twitch clips' })).toHaveAttribute('href', '/clips')
+    expect(screen.getByRole('link', { name: 'Browse highlights' })).toHaveAttribute('href', '/clips')
     expect(screen.getByRole('link', { name: 'Capture your stream' })).toHaveAttribute('href', '/capture.html')
-    expect(screen.getByRole('link', { name: 'ClipSpike Pro' })).toHaveAttribute('href', '/pro')
+    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/?utm_source=webapp&utm_medium=cta&utm_campaign=nav')
   })
 
   it('exposes landmarks', () => {

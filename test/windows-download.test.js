@@ -24,3 +24,14 @@ test('selects the newest stable Windows release with both downloads uploaded', a
   ]), '0.1.10');
   assert.equal(windowsReleaseVersion([]), undefined);
 });
+
+test('moves both the homepage and the download page to the selected release', async () => {
+  const { withWindowsVersion } = await import('../tools/update-windows-download.mjs');
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  for (const page of ['index.html', 'windows.html']) {
+    const updated = withWindowsVersion(readFileSync(join(__dirname, '..', 'site', page), 'utf8'), '9.8.7');
+    assert.match(updated, /win-v9\.8\.7\/ClipSpike-9\.8\.7-x64\.exe/);
+    assert.doesNotMatch(updated, /ClipSpike-0\.1\./);
+  }
+});

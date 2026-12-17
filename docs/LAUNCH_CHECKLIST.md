@@ -1,17 +1,16 @@
 # Launch checklist
 
-The remaining launch steps need your own accounts and machines. Work through them in order; each section says what to run, what to expect, and how to tell it worked. Background lives in [RELEASE.md](RELEASE.md), [UPDATE.md](UPDATE.md), [KICK.md](KICK.md), [WINDOWS_RELEASE.md](WINDOWS_RELEASE.md) and [CI.md](CI.md). Run commands from the repo root unless noted.
+The remaining launch steps need your own accounts and machines. Work through them in order; each section says what to run, what to expect, and how to tell it worked. Background lives in [RELEASE.md](RELEASE.md), [UPDATE.md](UPDATE.md), [WINDOWS_RELEASE.md](WINDOWS_RELEASE.md) and [CI.md](CI.md). Run commands from the repo root unless noted.
 
-Order matters: 1–3 need nothing from the release pipeline; 4–7 produce the keys, profiles and hosting the pipeline needs; 8 exercises everything.
+Order matters: 1–2 need nothing from the release pipeline; 3–6 produce the keys, profiles and hosting the pipeline needs; 7 exercises everything.
 
 - [ ] 1. Mac migration from ChatClip or Highlight Desk
-- [ ] 2. Live Kick test
-- [ ] 3. Polar sandbox pass
-- [ ] 4. Sparkle key and appcast
-- [ ] 5. Notary profile
-- [ ] 6. Windows inputs
-- [ ] 7. External renames
-- [ ] 8. Dry runs and clean-machine tests
+- [ ] 2. Polar sandbox pass
+- [ ] 3. Sparkle key and appcast
+- [ ] 4. Notary profile
+- [ ] 5. Windows inputs
+- [ ] 6. External renames
+- [ ] 7. Dry runs and clean-machine tests
 
 ---
 
@@ -65,39 +64,7 @@ Automated coverage of the file/state part: `node tools/run-tests.js test/migrate
 
 ---
 
-## 2. Live Kick test
-
-Prerequisites: Google Chrome or Chromium installed, the Kick developer app (Client ID in [KICK.md](KICK.md)), a Kick channel you can broadcast on (or a live channel with an active chat), and `cloudflared` installed.
-
-> The "12-step" Kick audit list is not written down in the repo. The steps below are the live checks that [KICK.md](KICK.md) ("Verification and remaining live checks") says must pass, split into 12. If your audit list differs, follow it and keep this one as a cross-check.
-
-1. Baseline: `npm run check && npm run test:kick && npm run test:monitor` passes.
-2. Pair the relay: `npm run kick:relay`, open the printed setup link, paste the Kick **Client Secret**. Expect the page to verify it and save `kick.clientSecret` and `kick.relayToken` to Keychain (`security find-generic-password -s com.clipspike.app.credentials -a kick.relayToken`).
-3. Confirm app-token generation: restart `npm run kick:relay`; it starts without asking for the secret again, and `curl http://127.0.0.1:8765/health` returns `{"ok":true,...}`.
-4. In a second terminal: `cloudflared tunnel --url http://127.0.0.1:8766 --no-autoupdate`. Copy the HTTPS address. Tunnel **only** port 8766, never 8765.
-5. In the Kick developer app, set the webhook URL to `<tunnel address>/kick/webhook`, turn webhooks **on**, save.
-6. Go live (or pick a live channel) and start capture: `npm start -- https://kick.com/<channel>`.
-7. Real subscription: the relay subscribes to `chat.message.sent` for that channel. Check `curl http://127.0.0.1:8765/health` shows `channels: 1`, then wait over five minutes to see the periodic subscription re-check not drop it.
-8. Signed webhook arrival: send chat messages in the channel; `received` in `/health` increases.
-9. Streamlink video acquisition: capture logs show video segments being recorded (Chrome/Chromium found; no browser-check error). Do it on both an Apple Silicon and an Intel Mac, with the bundled Streamlink from `npm run build:mac` (verify its Kick plugin loads).
-10. Warmup and automatic spike: wait out the one-minute warmup, then have several people spam an emote. An automatic clip appears.
-11. Commands and permissions: the broadcaster/moderator types `!clip` (and `!highlight`) and a clip is made; a normal viewer typing it does not make one.
-12. Export and timing: the clip lands in `~/Movies/ClipSpike/kick/<channel>/` with its JSON sidecar and plays correctly. Check chat/video alignment against the stream (there is no measured Kick latency offset yet); note the offset in seconds. Optionally run `BUILD_DIR="$PWD/mac/build-kick" zsh mac/build.sh` for the Kick-enabled build and repeat 6–12 in the app.
-
-Stop: Control-C capture, tunnel and relay; disable webhooks in Kick if the relay stays offline.
-
-### Update docs/KICK.md afterwards
-
-- **Current status:** replace "This has not yet been verified against a live Kick broadcast." with what you verified, the date and the channel type; keep any step that failed as an open item.
-- **Registered app:** rename the Kick developer app from `HighlightDesk` to `ClipSpike` (step 7) and delete the "name was set on Kick before the rename" note. Note whether the webhook is now on.
-- **Verification and remaining live checks:** tick off or delete the verified items (app-token, subscription, webhook, Streamlink, exports) and record the measured chat/video latency; delete the "browser packaging has not been validated" line if step 9 passed on both architectures.
-- Delete the paragraph about DNS/VideoToolbox limits of the implementation session once the live checks pass.
-- If you move to a stable tunnel or hosted relay, document its URL setup in place of the temporary `cloudflared` instructions.
-- Update the README's Kick sentence ("being integrated") if Kick is now supported.
-
----
-
-## 3. Polar sandbox pass
+## 2. Polar sandbox pass
 
 Pricing/licensing details: [README.md](../README.md#using-polar-instead-of-lemon-squeezy) and `tools/license.js`.
 
@@ -168,7 +135,7 @@ Automated coverage: `node tools/run-tests.js test/license.test.js`. For producti
 
 ---
 
-## 4. Sparkle EdDSA key and appcast for com.clipspike.app
+## 3. Sparkle EdDSA key and appcast for com.clipspike.app
 
 ```sh
 ./tools/fetch-sparkle.sh
@@ -202,7 +169,7 @@ Expect `/tmp/appcast.xml` with an `sparkle:edSignature` and a `length` matching 
 
 ---
 
-## 5. Create the clipspike-notary profile
+## 4. Create the clipspike-notary profile
 
 On the Mac that does local signing (CI uses an App Store Connect API key instead; see step 8). You need the Developer ID Application certificate installed, your Apple ID, Team ID and an app-specific password from appleid.apple.com:
 
@@ -222,7 +189,7 @@ Expect the history call to succeed (an empty list is fine). Then `NOTARY_PROFILE
 
 ---
 
-## 6. Windows inputs
+## 5. Windows inputs
 
 Set in the repo `troxerr/chat-clip` → Settings → Secrets and variables → Actions (the `windows-release.yml` workflow reads them).
 
@@ -272,10 +239,9 @@ Expect the YAML with `version`, `path` and `sha512` matching the installer. Uplo
 
 ---
 
-## 7. External renames
+## 6. External renames
 
 - **Polar / Lemon Squeezy:** rename the product(s) and checkout page to ClipSpike, and update any customer-facing receipt text.
-- **Kick developer app:** rename `HighlightDesk` to `ClipSpike` in the Kick developer settings (the Client ID does not change).
 - **R2 / appcast:** old DMGs and appcast entries may still be named for Highlight Desk. In the R2 bucket, list the objects, delete or rename the old DMG names, and confirm `appcast.xml` only references `ClipSpike-<version>-<arch>.dmg` URLs that exist (`curl -I <url>` returns 200).
 - **troxerr/chatclip-release:** update the workflow names and secrets for ClipSpike (see [RELEASE.md](RELEASE.md#rename-from-chatclip--highlight-desk-external-steps)), then delete the stale deploy-key secret (the source repo is public, so it is not needed):
 
@@ -286,7 +252,7 @@ Expect the YAML with `version`, `path` and `sha512` matching the installer. Uplo
 
 ---
 
-## 8. Throwaway-tag dry runs and clean-machine tests
+## 7. Throwaway-tag dry runs and clean-machine tests
 
 Do these after steps 4–7. Use throwaway versions so nothing real is published, and delete the tags/artifacts afterwards.
 

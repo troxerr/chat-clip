@@ -75,39 +75,52 @@ function createLicenseManager({
     const key = store.get(KEY);
     const instance = typeof s.instance === "string" ? s.instance : "";
     const left = daysLeft();
+    const trialRemaining = `Trial: ${left} day${left === 1 ? "" : "s"} left.`;
     // A saved key that cannot be decrypted right now (a slow first PowerShell start, antivirus) is not
     // "no key": showing the trial and the Activate box would invite a second activation.
     const keyUnreadable = !key && Boolean(instance) && typeof store.has === "function" && store.has(KEY);
     const hasKey = Boolean((key || keyUnreadable) && instance);
+    const rejected = hasKey && s.rejected === true;
     const lastOk = parse(s.lastValidatedAt);
-    const fresh = lastOk !== null && now().getTime() - lastOk <= GRACE_DAYS * DAY_MS;
+    const fresh = !rejected && lastOk !== null && now().getTime() - lastOk <= GRACE_DAYS * DAY_MS;
     let valid, mode, message;
-    if (hasKey) {
+    if (rejected) {
+      valid = left > 0;
+      mode = "rejected";
+      const trial = left > 0 ? ` ${trialRemaining}` : "";
+      message = `The saved license was rejected. Check it again or enter a replacement key.${trial}`;
+    } else if (hasKey) {
       valid = fresh || left > 0;
       mode = fresh ? "licensed" : (left > 0 ? "licensed-unverified" : "expired");
-      message = keyUnreadable ? `Licensed${s.email ? ` to ${s.email}` : ""}. The saved license key could not be read just now; ClipSpike will try again.`
-        : fresh ? `Licensed${s.email ? ` to ${s.email}` : ""}.`
-        : left > 0 ? "Licensed. The license could not be checked recently; it will be checked again when you are online."
-        : "The license could not be checked for over 14 days. Connect to the internet to keep using the app.";
+      const licensed = `Licensed${s.email ? ` to ${s.email}` : ""}.`;
+      message = fresh ? licensed : "The license could not be checked recently. Connect to the internet and choose Check now.";
+      if (keyUnreadable) {
+        const unreadable = "The saved license key could not be read just now. ClipSpike will try again.";
+        message = fresh ? `${licensed} ${unreadable}` : unreadable;
+      }
+      if (!fresh && left > 0) message += ` ${trialRemaining}`;
     } else {
       valid = left > 0;
       mode = left > 0 ? "trial" : "expired";
-      message = left > 0 ? `Trial: ${left} day${left === 1 ? "" : "s"} left.` : "The trial has ended. Enter a license key to keep capturing.";
+      message = left > 0 ? trialRemaining : "The trial has ended. Enter a license key to keep capturing.";
     }
-    return { required: true, valid, mode, trialDays, daysLeft: left, hasKey, keyUnreadable, stale: hasKey && !fresh,
+    return { required: true, valid, mode, trialDays, daysLeft: left, hasKey, keyUnreadable, stale: hasKey && !fresh && !rejected,
       message, email: s.email || "", productName: s.productName || "", checkoutUrl: build.checkoutUrl || "",
       priceLabel: String(build.priceLabel || "").trim() };
   }
 
-  let activationPending = false;
+  let pending = "";
   async function activate(rawKey) {
     const licenseKey = String(rawKey || "").trim();
     if (!licenseKey) throw new Error("Enter your license key.");
-    if (activationPending) throw new Error("License activation is already in progress.");
-    activationPending = true;
+    if (pending) throw new Error("Another license operation is already in progress.");
+    pending = "activate";
     try {
       const previousKey = store.get(KEY);
-      const previousInstance = section().instance;
+      const { instance: previousInstance, rejected } = section();
+      if (!previousKey && previousInstance && store.has?.(KEY)) {
+        throw new Error("The saved license key could not be read. Try again in a moment.");
+      }
       const commitKey = store.prepareSet(KEY, licenseKey);
       const options = { licenseKey, productId: build.productId || "", ...providerOptions };
       const result = await request("activate", { ...options, instanceName: `ClipSpike (${deviceName})` });
@@ -116,7 +129,7 @@ function createLicenseManager({
       try {
         commitKey();
         keySaved = true;
-        save({ instance: result.instanceId, email: result.customerEmail || "", productName: result.productName || "", lastValidatedAt: now().toISOString() });
+        save({ instance: result.instanceId, email: result.customerEmail || "", productName: result.productName || "", lastValidatedAt: now().toISOString(), rejected: undefined });
       } catch (error) {
         if (keySaved && previousKey !== licenseKey) {
           try {
@@ -124,45 +137,59 @@ function createLicenseManager({
             else store.delete(KEY);
           } catch {}
         }
-        if (result.instanceId !== previousInstance) {
+        if (result.instanceId !== previousInstance || licenseKey !== previousKey) {
           try { await request("deactivate", { ...options, instanceId: result.instanceId }); } catch {}
         }
         throw error;
       }
+      if (rejected && previousKey && previousKey !== licenseKey && previousInstance) {
+        // The replacement is already saved. A revoked key may no longer have a slot to release.
+        try { await request("deactivate", { ...options, licenseKey: previousKey, instanceId: previousInstance }); } catch {}
+      }
       return state();
     } finally {
-      activationPending = false;
+      pending = "";
     }
   }
 
-  // Re-checks the license. Returns the new state. Never throws for network
-  // trouble (the grace period covers it); a license the service says is bad
-  // stops counting as validated.
+  // Only an explicit rejection changes entitlement. Temporary failures retain the last good check.
   async function validate() {
+    if (pending) throw new Error("Another license operation is already in progress.");
     const key = store.get(KEY);
     const instance = section().instance;
     if (!key || !instance) return state();
+    pending = "validate";
     try {
-      const result = await request("validate", { licenseKey: key, instanceId: instance, productId: build.productId || "", ...providerOptions });
-      if (result && result.valid) save({ lastValidatedAt: now().toISOString() });
-      else save({ lastValidatedAt: undefined });
-    } catch (error) {
-      if (!looksOffline(error)) save({ lastValidatedAt: undefined });
+      const result = await request("validate", { licenseKey: key, instanceId: instance, productId: build.productId || "", ...providerOptions }).catch((error) => {
+        if (error.rejected === true) return { valid: false };
+        if (looksOffline(error)) return null;
+        throw error;
+      });
+      if (result?.valid === true) save({ lastValidatedAt: now().toISOString(), rejected: undefined });
+      if (result?.valid === false) save({ lastValidatedAt: undefined, rejected: true });
+      return state();
+    } finally {
+      pending = "";
     }
-    return state();
   }
 
   async function deactivate() {
+    if (pending) throw new Error("Another license operation is already in progress.");
     const key = store.get(KEY);
     const instance = section().instance;
     // Never forget the local record of an activation that could not be released remotely.
     if (!key && instance && typeof store.has === "function" && store.has(KEY)) {
       throw new Error("The saved license key could not be read, so this activation cannot be released yet. Try again in a moment.");
     }
-    if (key && instance) await request("deactivate", { licenseKey: key, instanceId: instance, productId: build.productId || "", ...providerOptions });
-    store.delete(KEY);
-    save({ instance: undefined, email: undefined, productName: undefined, lastValidatedAt: undefined });
-    return state();
+    pending = "deactivate";
+    try {
+      if (key && instance) await request("deactivate", { licenseKey: key, instanceId: instance, productId: build.productId || "", ...providerOptions });
+      store.delete(KEY);
+      save({ instance: undefined, email: undefined, productName: undefined, lastValidatedAt: undefined, rejected: undefined });
+      return state();
+    } finally {
+      pending = "";
+    }
   }
 
   return { state, activate, validate, deactivate, ensureTrialStarted, GRACE_DAYS };

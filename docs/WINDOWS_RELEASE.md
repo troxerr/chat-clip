@@ -4,10 +4,13 @@ CI (`build.yml`) builds an **unsigned** installer for testing (no update feed,
 updater off). Releases use `.github/workflows/windows-release.yml` (manual run,
 or push a `win-v*` tag), which builds with `win/electron-builder.release.yml`.
 
+The runtime preparation step also uses CMake and Visual Studio C++ Build Tools
+to build a standalone whisper.cpp executable for VOD transcription.
+
 ## Names and versions
 Everything Windows is **ClipSpike**: `productName` and `appId` (`com.clipspike.app`) in
 `win/electron-builder.yml`, the install folder, `%APPDATA%\ClipSpike`, and the artifacts. The
-Windows app version is `win/package.json` `version`, currently **0.1.7** (the root `package.json`
+Windows app version is `win/package.json` `version`, currently **0.1.14** (the root `package.json`
 3.0.0 is the Mac/engine version; the two are independent). Bump `win/package.json` before tagging.
 The pre-rename names "ChatClip" and "Highlight Desk" (and `Twitch-Highlight-Desk`) appear only in
 migration code and docs; a package still carrying them predates the rename.

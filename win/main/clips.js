@@ -77,7 +77,7 @@ function createClips({ jobStore, feedback, feedbackDir, openPath, showItem, exis
     return list().find((item) => item.id === id).rating;
   }
 
-  return { list, open, reveal, rate };
+  return { list, open, reveal, rate, usable };
 }
 
 module.exports = { createClips, RATING_ACTIONS };

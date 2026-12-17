@@ -4,17 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy — ClipSpike</title>
+  <link rel="canonical" href="https://clipspike.com/privacy.html">
+  <meta name="description" content="Learn how ClipSpike processes Twitch chat, local clips, and account data.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://clipspike.com/privacy.html">
+  <meta property="og:title" content="Privacy — ClipSpike">
+  <meta property="og:description" content="Learn how ClipSpike processes Twitch chat, local clips, and account data.">
+  <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy — ClipSpike">
+  <meta name="twitter:description" content="Learn how ClipSpike processes Twitch chat, local clips, and account data.">
+  <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700;125,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
   <header><div class="wrap nav"><a class="brand" href="index.html"><img src="icon.png" alt="">ClipSpike</a><a class="btn small" href="index.html">Back</a></div></header>
   <main class="wrap legal">
     <h1>Privacy Policy</h1>
-    <p>Effective date: 2026-11-25 · Controller: Austin Taylor, doing business as AST Labs · Contact: support@clipspike.com</p>
+    <p>Effective date: 2026-11-25 · Controller: Austin Taylor, doing business as AST Labs, 4466 Elvis Presley Blvd, Ste 103 #3173, Memphis, TN 38116 · Contact: support@clipspike.com</p>
     <h2>What ClipSpike does</h2>
     <p>ClipSpike for Windows records a Twitch channel's video and chat, creates local highlight clips, and optionally uploads those clips to a storage account you choose. There is no public Mac release. The app is sold and licensed through Polar, which acts as merchant of record. The license is $39, one-time.</p>
     <h2>Data the app processes</h2>
@@ -28,6 +37,8 @@
     </ul>
     <h2>Data we do not collect</h2>
     <p>The app does not operate a clip server, does not receive your clips, and does not require your Twitch credentials. It does not post to TikTok or any social network.</p>
+    <h2>Free VOD Checker</h2>
+    <p>The checker sends the Twitch VOD ID to our scan service. It reads public Twitch chat replay and caches aggregate message counts, top terms, and timestamps for seven days. A hash derived from your IP address and the UTC date enforces the daily limit. That quota entry expires at the end of the UTC day.</p>
     <h2>Third parties</h2>
     <ul>
       <li><strong>Twitch</strong> — channel video and chat, subject to Twitch's terms.</li>
@@ -38,6 +49,10 @@
       <li><strong>Cloudflare</strong> — hosts the Windows download and update files.</li>
     </ul>
     <h2>Web dashboard</h2>
+    <p id="fourth-feedback">Keep and Skip save your choice in your browser. For spike #4, only selecting “Share this rating” sends your decision and optional Skip reason to ClipSpike. This is independent of analytics. Changing a choice stays local until you share again.</p>
+    <p>With analytics consent, ClipSpike counts browsers that see the bonus review link, open Twitch, select a rating or successfully share. We send the step and a random browser ID that changes each UTC day. We store separate keyed hashes for each step for up to 30 days. Plausible also counts these steps, offers and reveals by scan type. These events omit your decision and reason. The separate viewer nomination sharing box sends new viewer ratings to Plausible while analytics consent is enabled.</p>
+    <p>Sharing a spike #4 rating on a complete scan sends ClipSpike the VOD ID, scan and clip times, decision and a random per-clip browser token with a revision time. We verify the fourth pick against the cached scan. For up to 90 days after the latest shared decision we keep the decision, optional reason, date and revision, scan type, spike scores, clip length, chatter rate and clip request count under a keyed hash so changes replace earlier votes. Feedback records exclude VOD IDs, chat text and usernames. A daily keyed hash of your IP limits submissions for up to 24 hours. Earlier submissions remain until updated or expired.</p>
+    <p>With analytics consent, ClipSpike also uses Cloudflare to count page loads and actions such as scans, timestamp opens, sharing, downloads and checkout clicks. We count each action type once per page load. The counter receives an event name and a source category, plus a public post code when you arrive from a tagged ClipSpike video, without the page URL, replay link or visitor ID. Cloudflare processes network information to deliver the request. Our counter keeps daily totals for up to 30 days and local aggregate reports for historical comparisons. You can change your choice in Privacy settings.</p>
     <p>The web dashboard at clipspike.com/app is separate from the desktop apps and has its own <a href="/app/privacy/">privacy policy</a>. It shows public Twitch clips and can include a consent banner, optional ads, affiliate links, analytics (only after you consent), and a waitlist form.</p>
     <h2>macOS waitlist</h2>
     <p>If you join the macOS waitlist, AST Labs uses your email address to contact you about macOS availability. The form sends your address to our form provider when configured. You can also send the request directly using your email app.</p>

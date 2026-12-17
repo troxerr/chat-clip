@@ -21,10 +21,13 @@ async function verifyClip(file) {
   const { streams, format } = JSON.parse(stdout);
   const video = streams.find((stream) => stream.codec_type === "video");
   const duration = Number(format?.duration);
+  // The synthetic spike runs on a one-second window after a full pre-roll.
+  // Default desktop padding is 15s on each side, with 8s/3s reaction-lag compensation.
+  const expectedDuration = 36;
   if (video?.width !== 1080 || video.height !== 1920 ||
       !streams.some((stream) => stream.codec_type === "audio") ||
-      !Number.isFinite(duration) || duration < 28 || duration > 32) {
-    throw new Error(`Expected a ~30-second 1080×1920 clip with audio. ffprobe: ${stdout}`);
+      !Number.isFinite(duration) || Math.abs(duration - expectedDuration) > 1) {
+    throw new Error(`Expected a ~${expectedDuration}-second 1080×1920 clip with audio. ffprobe: ${stdout}`);
   }
   await runBinary(path.join(binDir, "ffmpeg.exe"), [
     "-nostdin", "-v", "error", "-xerror", "-i", file, "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"
@@ -59,7 +62,7 @@ async function run({ win, services, dir, send }) {
   };
   const page = async (name) => { send("navigate", name); await sleep(300); };
   let finished = false;
-  const watchdog = setTimeout(() => finish(new Error("overall time limit reached")), 240000);
+  const watchdog = setTimeout(() => finish(new Error("overall time limit reached")), process.env.CLIPSPIKE_SMOKE_VOD ? 540000 : 240000);
 
   async function finish(error) {
     if (finished) return;
@@ -68,7 +71,7 @@ async function run({ win, services, dir, send }) {
     if (error) { result.error = String(error.stack || error.message || error); console.error("[smoke] FAILED", result.error); }
     else result.ok = true;
     try { fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify(result, null, 2)); } catch {}
-    try { await services.core.shutdown(); } catch {}
+    await Promise.allSettled([services.core.shutdown(), services.vod.stop()]);
     app.exit(result.ok ? 0 : 1);
   }
 
@@ -76,6 +79,12 @@ async function run({ win, services, dir, send }) {
     await new Promise((resolve) => (win.webContents.isLoading() ? win.webContents.once("did-finish-load", resolve) : resolve()));
     step("window loaded", win.getTitle());
     if (Number(process.versions.node.split(".")[0]) < 22) throw new Error(`Node ${process.versions.node} is too old for the recorder (needs 22+)`);
+    if (process.env.CLIPSPIKE_SMOKE_VOD === "1") {
+      result.vod = await require("./smoke-vod.js").runVodSmoke({ win, services, waitFor, shot });
+      step("real VOD automatic and manual muting", result.vod.manualWord);
+      await finish();
+      return;
+    }
     if (!process.env.CLIPSPIKE_INPUT || !fs.existsSync(process.env.CLIPSPIKE_INPUT)) throw new Error("CLIPSPIKE_INPUT must point at a test video");
 
     await shot("capture-idle");
@@ -115,6 +124,30 @@ async function run({ win, services, dir, send }) {
     step("automatic clip decoded", `${media.width}×${media.height} · ${media.duration}s · audio`);
 
     await page("clips"); await shot("clips-with-clip");
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const button = Array.from(document.querySelectorAll("#page-clips [data-clip-preview]"))
+          .find((item) => item.dataset.clipPreview === ${JSON.stringify(String(clip.id))});
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+      })()
+    `), 10000, "clip preview button");
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const video = document.querySelector("#clip-preview video");
+        return video && !video.hidden && video.videoWidth === 1080 && video.videoHeight === 1920;
+      })()
+    `), 15000, "inline 1080×1920 preview");
+    await win.webContents.executeJavaScript('document.querySelector("#clip-preview video").currentTime = 12; true;');
+    await waitFor(() => win.webContents.executeJavaScript(`
+      (() => {
+        const video = document.querySelector("#clip-preview video");
+        return video && video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - 12) < 0.1;
+      })()
+    `), 15000, "inline preview seek");
+    await shot("clips-inline-preview");
+    step("inline vertical preview loaded and sought");
     await page("capture");
     await services.core.stop();
     step("capture stopped");

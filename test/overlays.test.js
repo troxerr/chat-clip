@@ -179,3 +179,14 @@ test("pickHookText prefers a multi-word message sent by at least 40% as many cha
   // Only single words: the most repeated one.
   assert.equal(overlays.pickHookText([...many("LOL", 3), ...many("WOW", 2)], 100), "LOL");
 });
+
+test("DTW token times replace word timings that stretch over silence", () => {
+  const word = (text, from, to, dtw) => ({ text: ` ${text}`, offsets: { from, to }, tokens: [{ text: ` ${text}`, t_dtw: dtw }] });
+  const [what, swear] = overlays.wordsFromWhisperJson({ transcription: [word("What", 30, 360, 234), word("fuck", 630, 990, 256)] });
+  assert.deepEqual([what.start.toFixed(2), what.end.toFixed(2)], ["2.24", "2.46"]);
+  assert.deepEqual([swear.start.toFixed(2), swear.end.toFixed(2)], ["2.46", "3.06"]);
+  const { dtwPreset } = require("../lib/captions");
+  assert.equal(dtwPreset("/models/ggml-base.en.bin"), "base.en");
+  assert.equal(dtwPreset("/models/ggml-large-v3-turbo.bin"), "large.v3.turbo");
+  assert.equal(dtwPreset("/models/custom.bin"), null);
+});

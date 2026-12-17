@@ -53,6 +53,13 @@ Configure line, verbatim:
 - **Version:** 8.6.3 (`streamlink-8.6.3-1-py315-x86_64.zip`, portable build from `streamlink/windows-builds`, SHA-256 `3b1f1470d4b135080a8107ca2917379ca3ff5acadbcdc215568b79eea1450497`).
 - **Licence:** BSD 2-Clause, as for the macOS build. The portable folder also carries its own Python and Python packages; their licences ship in that folder.
 
+## Fonts (Windows app)
+
+Licensed under the SIL Open Font License 1.1 and bundled unmodified in `win/renderer/fonts/`, with each licence text beside the files.
+
+- **Archivo**: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** and **IBM Plex Mono**: Copyright 2017, 2019 IBM Corp.
+
 ## Streamlink
 
 - **Version:** 8.6.2
@@ -71,6 +78,16 @@ Configure line, verbatim:
 - **License:** GPL v2 with a special exception that permits distribution of bundled applications.
 - **Use:** builds the self-contained Streamlink executable.
 
+## Fonts (Mac app)
+
+The Mac app bundles these fonts from the Google Fonts repository. All three are
+licensed under the SIL Open Font License 1.1. The licence texts ship beside the
+font files in `Contents/Resources/fonts`.
+
+- **Archivo** — Copyright 2020 The Archivo Project Authors.
+- **IBM Plex Sans** and **IBM Plex Mono** — Copyright 2017 IBM Corp. with
+  Reserved Font Name "Plex".
+
 ## Node.js
 
 - **Version:** bundled Node runtime (currently 24.x)
@@ -83,6 +100,14 @@ Configure line, verbatim:
 - **License:** MIT
 - **Use:** auto-update and EdDSA update signature verification.
 
+## Fonts (web app)
+
+Licensed under the SIL Open Font License 1.1 (https://openfontlicense.org), served with the web app from the `@fontsource` packages; each package carries the full licence text and the font files carry the copyright notice.
+
+- **Archivo** 5.3.1 (`@fontsource-variable/archivo`): Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+- **IBM Plex Sans** 5.3.1 (`@fontsource/ibm-plex-sans`): Copyright 2019 IBM Corp.
+- **IBM Plex Mono** 5.3.2 (`@fontsource/ibm-plex-mono`): Copyright 2017 IBM Corp.
+
 ## Apple frameworks
 
 Cocoa, Security, VideoToolbox, AudioToolbox, and other system frameworks are used under the macOS SDK terms.
@@ -94,3 +119,32 @@ Public emote metadata and images are fetched from `7tv.io`/`cdn.7tv.app`; no cod
 ## Trademarks
 
 Twitch, TikTok, Dropbox, Google Drive, and Lemon Squeezy are trademarks of their respective owners. ClipSpike is not affiliated with or endorsed by them.
+
+
+## whisper.cpp (macOS and Windows)
+
+ClipSpike uses whisper.cpp 1.8.3 for on-device VOD transcription. Its source
+and release assets are available at <https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.3>.
+The English speech model downloads on first use.
+
+MIT License
+
+Copyright (c) 2023-2024 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -171,7 +171,11 @@ describe('analytics', () => {
     expect(scripts).toHaveLength(1)
     expect(scripts[0].dataset.domain).toBe('clipspike.com')
     // Per-site Plausible scripts only start once init() has been called.
-    expect(window.plausible?.o).toEqual({})
+    const transform = window.plausible?.o?.transformRequest as (event: object) => object | null
+    const event = { n: 'pageview' }
+    expect(transform(event)).toBe(event)
+    setConsent({ ads: false, analytics: false })
+    expect(transform(event)).toBeNull()
     expect(typeof window.plausible?.init).toBe('function')
     scripts[0].remove()
   })
@@ -192,13 +196,13 @@ describe('checkout URL', () => {
 
   it('shows the Polar price and checkout, and hides the button when checkout is blank', async () => {
     const { unmount } = render(<Pro config={monetization} />)
-    expect(screen.getByRole('link', { name: 'Get ClipSpike Pro' })).toHaveAttribute('href', publicOffer.checkoutUrl)
+    expect(screen.getByRole('link', { name: 'Buy Windows license · $39' })).toHaveAttribute('href', publicOffer.checkoutUrl)
     expect(screen.getByText(/\$39 one-time/)).toBeInTheDocument()
     unmount()
 
     const hidden = { ...monetization, checkoutUrl: '' }
     const { unmount: unmountHidden } = render(<Pro config={hidden} />)
-    expect(screen.queryByRole('link', { name: 'Get ClipSpike Pro' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Buy Windows license · $39' })).toBeNull()
     unmountHidden()
 
     setConsent({ ads: false, analytics: true })
@@ -209,7 +213,7 @@ describe('checkout URL', () => {
       [],
     )
     render(<Pro config={paid} />)
-    const link = screen.getByRole('link', { name: 'Get ClipSpike Pro' })
+    const link = screen.getByRole('link', { name: 'Buy Windows license · $39' })
     expect(link).toHaveAttribute('href', 'https://buy.example/pro')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')

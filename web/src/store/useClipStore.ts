@@ -20,6 +20,12 @@ interface ClipState {
   dismissed: Id[]
   toggleFavorite: (id: Id) => void
   removeClip: (id: Id) => void
+  /** The clip order and query string last shown on /clips, so a clip page can step through it and link back. */
+  browse: { ids: Id[]; search: string }
+  setBrowse: (ids: Id[], search: string) => void
+  /** How many cards /clips has revealed for one query string, so coming back from a clip keeps them. */
+  page: { search: string; count: number }
+  setPage: (search: string, count: number) => void
   streamStatus: StatusMap
   streamDetails: Record<string, StreamDetails>
   timelineIndex: number
@@ -28,6 +34,7 @@ interface ClipState {
   /** Logins present in the generated status.json (what the data pipeline covers); null until live data loads. */
   pipelineLogins: string[] | null
   loadState: LoadState
+  refreshFailed: boolean
   setStreamStatus: (status: StatusMap) => void
   advanceMockStatus: () => void
   refreshData: () => Promise<void>
@@ -38,7 +45,7 @@ const currentNames = () => allStreamers(useStreamerStore.getState())
 const statusNames = () => [...new Set([...currentNames(), ...useFollowStore.getState().follows])]
 
 async function fetchJson(file: string): Promise<unknown> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, { cache: 'no-store' })
+  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
@@ -49,6 +56,13 @@ export const useClipStore = create<ClipState>((set, get) => ({
   toggleFavorite: (id) =>
     set((s) => ({ clips: s.clips.map((c) => (c.id === id ? { ...c, favorite: !c.favorite } : c)) })),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id), dismissed: [...s.dismissed, id] })),
+  browse: { ids: [], search: '' },
+  setBrowse: (ids, search) => set((s) => {
+    const same = s.browse.search === search && s.browse.ids.length === ids.length && s.browse.ids.every((v, i) => v === ids[i])
+    return same ? s : { browse: { ids, search } }
+  }),
+  page: { search: '', count: 0 },
+  setPage: (search, count) => set({ page: { search, count } }),
   streamStatus: MOCK_STATUS_TIMELINE[0],
   streamDetails: {},
   timelineIndex: 0,
@@ -56,6 +70,7 @@ export const useClipStore = create<ClipState>((set, get) => ({
   generatedAt: null,
   pipelineLogins: null,
   loadState: 'idle',
+  refreshFailed: false,
   setStreamStatus: (status) => set({ streamStatus: status }),
   advanceMockStatus: () =>
     set((s) => {
@@ -82,13 +97,15 @@ export const useClipStore = create<ClipState>((set, get) => ({
         pipelineLogins: Object.keys((statusJson as { streamers: object }).streamers).map((k) => k.toLowerCase()),
         dataSource: 'live',
         loadState: 'ready',
-        generatedAt: (statusJson as { generatedAt?: string }).generatedAt ?? null,
+        generatedAt: typeof (statusJson as { generatedAt?: unknown }).generatedAt === 'string'
+          ? (statusJson as { generatedAt: string }).generatedAt : null,
+        refreshFailed: false,
       })
     } catch {
       // Never loaded live data: stay on (or return to) bundled demo data.
-      // After a successful load, keep showing last live data and don't flag an error.
+      // After a successful load, keep the catalog visible and surface the refresh failure.
       if (get().dataSource !== 'live') set({ dataSource: 'demo', loadState: 'error' })
-      else set({ loadState: 'ready' })
+      else set({ refreshFailed: true })
     }
   },
 }))

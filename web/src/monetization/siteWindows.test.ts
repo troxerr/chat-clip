@@ -1,17 +1,18 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 import { publicOffer } from './offer'
 
 // vitest runs with cwd = web/
 const html = readFileSync('../site/windows.html', 'utf8')
 const capture = readFileSync('../site/capture.html', 'utf8')
 const home = readFileSync('../site/index.html', 'utf8')
-const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.7/ClipSpike-0.1.7-x64.exe'
-const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.7/ClipSpike-0.1.7-x64-portable.exe'
+const setup = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.15/ClipSpike-0.1.15-x64.exe'
+const portable = 'https://github.com/troxerr/chat-clip/releases/download/win-v0.1.15/ClipSpike-0.1.15-x64-portable.exe'
 
 describe('site/windows.html', () => {
-  it('links the published 0.1.7 trial and the Polar checkout, and identifies the signed installer', () => {
+  it('links the published 0.1.15 trial and the Polar checkout, and identifies the signed installer', () => {
     expect(html).toContain(setup)
     expect(html).toContain(portable)
     expect(html).toContain(publicOffer.checkoutUrl)
@@ -34,12 +35,18 @@ describe('site/windows.html', () => {
 })
 
 describe('ClipSpike landing pages', () => {
-  it('links the viewer and creator paths and puts the trial before checkout', () => {
+  it('keeps the homepage structured data on the same release as the download page', () => {
+    expect(home).toContain('"softwareVersion": "0.1.15"')
+    expect(home).toContain(`"downloadUrl": "${setup}"`)
+  })
+
+  it('leads with the VOD checker and keeps the Windows trial before checkout', () => {
     expect(home).toContain('href="/app/clips/"')
     expect(home).toContain('href="/capture.html"')
-    expect(home).toContain('class="btn primary" href="windows.html"')
+    expect(home).toContain('class="btn primary" href="/vod-checker/"')
+    expect(home).toContain('href="windows.html" data-funnel="homepage_download"')
     expect(home).toContain(`href="${publicOffer.checkoutUrl}" data-checkout="homepage"`)
-    expect(home.indexOf('class="btn primary" href="windows.html"'))
+    expect(home.indexOf('href="windows.html" data-funnel="homepage_download"'))
       .toBeLessThan(home.indexOf(`href="${publicOffer.checkoutUrl}"`))
   })
 
@@ -52,5 +59,47 @@ describe('ClipSpike landing pages', () => {
     expect(capture).not.toContain(portable)
     expect(capture).toContain("The Windows installer is signed.")
     expect(capture).not.toContain('Mac release coming soon')
+  })
+
+  it('includes SEO metadata and a skip link on site/windows.html', () => {
+    expect(html).toContain('<meta name="description"')
+    expect(html).toContain('<meta property="og:title" content="Download for Windows — ClipSpike">')
+    expect(html).toContain('<a class="skip-link" href="#windows-download">Skip to content</a>')
+  })
+
+  it('reopens privacy settings and withdraws analytics without changing ad consent', async () => {
+    const script = readFileSync('../site/analytics.js', 'utf8')
+    const sandboxWindow: { plausible?: { init?: () => void; o?: Record<string, unknown> }; dispatchEvent?: () => boolean } = { dispatchEvent: () => true }
+    const page = document.implementation.createHTMLDocument()
+    page.body.append(page.createElement('footer'))
+    let reloaded = false
+    const locationStub = { pathname: '/', hostname: 'localhost', reload: () => { reloaded = true } }
+    localStorage.setItem('clipspike:consent', JSON.stringify({ v: 1, ads: true, analytics: true }))
+    const mockFetch = async () => new Response(JSON.stringify({
+      provider: 'plausible',
+      domain: 'clipspike.com',
+      src: '/js/pa-test.js',
+    }), { status: 200 })
+
+    try {
+      runInNewContext(script, { window: sandboxWindow, document: page, localStorage, location: locationStub, fetch: mockFetch, Event })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(typeof sandboxWindow.plausible?.init).toBe('function')
+      const transform = sandboxWindow.plausible?.o?.transformRequest as (event: object) => object | null
+      const event = { n: 'pageview' }
+      expect(transform(event)).toBe(event)
+      const tag = page.head.querySelector<HTMLScriptElement>('script[src="/js/pa-test.js"]')
+      expect(tag?.dataset.domain).toBe('clipspike.com')
+      const banner = page.querySelector<HTMLElement>('#analytics-preferences')!
+      expect(banner.hidden).toBe(true)
+      page.querySelector<HTMLButtonElement>('footer button')!.click()
+      expect(banner.hidden).toBe(false)
+      Array.from(banner.querySelectorAll('button')).find((button) => button.textContent === 'Decline')!.click()
+      expect(JSON.parse(localStorage.getItem('clipspike:consent')!)).toEqual({ v: 1, ads: true, analytics: false })
+      expect(transform(event)).toBeNull()
+      expect(reloaded).toBe(true)
+    } finally {
+      localStorage.removeItem('clipspike:consent')
+    }
   })
 })

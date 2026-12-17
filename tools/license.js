@@ -107,7 +107,7 @@ async function lemonRequest(action, {
   }
   if (data.error) throw new Error(String(data.error));
   if (action === "activate" && !data.activated) throw new Error("The license key could not be activated.");
-  if (action === "validate" && !data.valid) throw new Error("The license is not valid.");
+  if (action === "validate" && !data.valid) throw Object.assign(new Error("The license is not valid."), { rejected: true });
   if (action === "deactivate" && !data.deactivated) throw new Error("The activation could not be removed.");
   return normalize(data, action, productId);
 }
@@ -144,6 +144,7 @@ function normalizePolar(data, action, { benefitId = "", instanceId = "" } = {}) 
       : "This license could not be matched to ClipSpike.");
   }
   const status = action === "deactivate" ? "" : (license.status === "granted" ? "active" : String(license.status || ""));
+  if (action === "validate" && !status) throw new Error("The license service returned an incomplete response.");
   const activation = action === "activate" ? data : (data.activation || {});
   const valid = action !== "deactivate" && status === "active";
   return {
@@ -202,10 +203,10 @@ async function polarRequest(action, {
       throw transientError(polarErrorMessage(data, `License service unavailable (${response.status}).`));
     }
     if (response.status === 404) {
-      throw new Error(action === "deactivate" ? "The activation could not be found." : "The license key is not valid, or has been revoked or expired.");
+      throw Object.assign(new Error(action === "deactivate" ? "The activation could not be found." : "The license key is not valid, or has been revoked or expired."), { rejected: action === "validate" });
     }
     if (response.status === 403) {
-      throw new Error(polarErrorMessage(data, "This license cannot be activated (it may be revoked, expired, or at its activation limit)."));
+      throw Object.assign(new Error(polarErrorMessage(data, "This license cannot be activated (it may be revoked, expired, or at its activation limit).")), { rejected: action === "validate" });
     }
     throw new Error(polarErrorMessage(data, `License service failed (${response.status}).`));
   }

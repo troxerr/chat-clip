@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createLicenseManager, looksOffline } = require("../main/license.js");
+const { licenseRequest } = require("../../tools/license.js");
+const buildConfig = require("../build-config.json");
 
 const DAY = 86400000;
 function harness({ build = { licenseRequired: true }, start = "2026-11-01T00:00:00.000Z", request, env = {}, prepareSet, writeConfig } = {}) {
@@ -28,6 +30,36 @@ function harness({ build = { licenseRequired: true }, start = "2026-11-01T00:00:
   });
   return { manager, db, calls, advance: (ms) => { now = new Date(now.getTime() + ms); }, set: (iso) => { now = new Date(iso); } };
 }
+
+test("a Polar-issued key follows the Windows activation, validation and removal contract", async () => {
+  const [organization, benefit] = buildConfig.productId.split(":");
+  const activation = { id: "activation-fixture", license_key: { status: "granted", benefit_id: benefit } };
+  const actions = [];
+  const h = harness({ build: buildConfig, request: (action, options) => licenseRequest(action, {
+    ...options,
+    fetchImpl: async (url, request) => {
+      assert.equal(new URL(url).origin, "https://api.polar.sh");
+      assert.ok(url.endsWith(`/customer-portal/license-keys/${action}`));
+      const body = JSON.parse(request.body);
+      assert.equal(body.organization_id, organization);
+      assert.equal(body.key, "checkout-key-fixture");
+      if (action !== "activate") assert.equal(body.activation_id, activation.id);
+      actions.push(action);
+      if (action === "activate") return Response.json(activation);
+      if (action === "validate") return Response.json({ ...activation.license_key, activation: { id: activation.id } });
+      return new Response(null, { status: 204 });
+    }
+  }) });
+  h.manager.state();
+  h.advance(8 * DAY);
+  assert.equal(h.manager.state().valid, false);
+  assert.equal((await h.manager.activate("checkout-key-fixture")).mode, "licensed");
+  assert.equal(h.db.secrets.get("license.key"), "checkout-key-fixture");
+  assert.equal(JSON.stringify(h.db.config).includes("checkout-key-fixture"), false);
+  assert.equal((await h.manager.validate()).valid, true);
+  assert.equal((await h.manager.deactivate()).valid, false);
+  assert.deepEqual(actions, ["activate", "validate", "deactivate"]);
+});
 
 test("a development build is always unlocked and never writes a trial date", () => {
   const h = harness({ build: {} });
@@ -166,19 +198,41 @@ test("validating while offline keeps the grace period; a good check refreshes it
   assert.equal(s.mode, "licensed");
 });
 
-test("a license the service rejects stops counting as validated", async () => {
+test("a rejected license keeps remaining trial access and can be replaced", async () => {
   let reject = false;
   const h = harness({ request: async (action) => {
-    if (reject && action === "validate") throw new Error("The license is not valid.");
+    if (reject && action === "validate") throw Object.assign(new Error("The license is not valid."), { rejected: true });
     return { ok: true, valid: true, instanceId: "i", customerEmail: "", productName: "" };
   } });
   h.manager.state();
-  h.advance(10 * DAY);
   await h.manager.activate("KEY");
   reject = true;
   const s = await h.manager.validate();
-  assert.equal(s.valid, false);
+  assert.equal(s.valid, true);
+  assert.equal(s.mode, "rejected");
+  assert.match(s.message, /Trial: 7 days left/);
   assert.equal(h.db.config.license.lastValidatedAt, undefined);
+  h.advance(10 * DAY);
+  assert.equal(h.manager.state().valid, false);
+  assert.equal(h.manager.state().mode, "rejected");
+  const replacement = await h.manager.activate("NEW-KEY");
+  assert.equal(replacement.mode, "licensed");
+  assert.equal(h.db.config.license.rejected, undefined);
+  assert.equal(h.db.secrets.get("license.key"), "NEW-KEY");
+  assert.equal(h.calls.at(-1).action, "deactivate");
+  assert.equal(h.calls.at(-1).options.licenseKey, "KEY");
+});
+
+test("an unexpected validation error preserves the last verified license", async () => {
+  const h = harness({ request: async (action) => {
+    if (action === "validate") throw new Error("The license service returned an incomplete response.");
+    return { valid: true, instanceId: "i" };
+  } });
+  await h.manager.activate("KEY");
+  const stamp = h.db.config.license.lastValidatedAt;
+  await assert.rejects(() => h.manager.validate(), /incomplete response/);
+  assert.equal(h.db.config.license.lastValidatedAt, stamp);
+  assert.equal(h.manager.state().mode, "licensed");
 });
 
 test("validate with no license does nothing and does not call the service", async () => {

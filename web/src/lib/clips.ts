@@ -87,6 +87,17 @@ export function filtersToParams(f: ClipFilters): URLSearchParams {
   return p
 }
 
+/** Previous and next ids around `id` in a browse list; undefined at either end or when `id` is not in the list. */
+export function neighbors<T>(ids: T[], id: T): { prev?: T; next?: T } {
+  const i = ids.indexOf(id)
+  return i < 0 ? {} : { prev: ids[i - 1], next: ids[i + 1] }
+}
+
+/** Filters other than search and time range, which stay visible when the mobile sheet is closed. */
+export function hiddenFilterCount(f: ClipFilters): number {
+  return Number(f.streamer !== 'all') + Number(f.game !== 'all') + Number(f.minScore > 0)
+}
+
 export function formatOffset(seconds: number): string {
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)

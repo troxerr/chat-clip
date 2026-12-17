@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Would you clip it? · ClipSpike beta</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/icon.png">
+<style>
+*{box-sizing:border-box}body{background:#0e0e10;color:#faf8ff;font:16px/1.45 "IBM Plex Sans",sans-serif;margin:0}
+main{max-width:940px;margin:auto;padding:20px clamp(14px,4vw,40px) 48px}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header a{display:flex;gap:10px;align-items:center;text-decoration:none;color:#bf94ff;font:850 21px Archivo,sans-serif}
+header{padding-bottom:15px;border-bottom:1px solid #37323e}
+small,output{font:500 13px "IBM Plex Mono",monospace;color:#d5bcff}
+h1{font:850 clamp(32px,6vw,54px)/1 Archivo,sans-serif;letter-spacing:-.04em;margin:24px 0 8px}
+p{color:#c5bfd1;margin:8px 0 16px}strong,a{color:#d4b6ff}nav{margin:20px 0 14px}
+button,.cta{background:#211e29;color:white;border:1px solid #514662;border-radius:10px;padding:12px 16px;font:600 16px "IBM Plex Sans",sans-serif;cursor:pointer;text-decoration:none;text-align:center}
+nav button{flex:1;padding:9px 0}button:hover,.cta:hover{border-color:#d4b6ff}button[aria-current=true]{box-shadow:inset 0 -3px #b78aff}
+button[aria-pressed=true],.cta{background:#bf94ff;color:#150e21}
+button:disabled{opacity:.5;cursor:default}iframe{width:100%;aspect-ratio:16/9;min-height:300px;border:none;border-radius:12px;background:#18181b;display:block;margin:10px 0}
+#choices button{flex:1;font-size:19px}#keep{border-color:#d5bcff}#skip{border-color:#ae91dc}
+#actions{flex-wrap:wrap;margin:14px 0}#status,#reward{color:#bf94ff}#reward{padding:16px;border:1px solid #5a407a;border-radius:12px}
+footer{font-size:14px;color:#aea7bf} [hidden]{display:none!important}
+@media(max-width:520px){#screen{margin-inline:calc(-1 * max(14px,4vw))}h1{margin-top:14px}nav{margin-top:12px}header{padding-bottom:8px}#actions>*{flex:auto}}
+#summary{margin:16px 0;padding:16px;border:1px solid #514662;border-radius:14px;background:#19171f}
+#summary button{margin:4px 0}
+#recap{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+#recap button{font-size:14px;padding:10px;overflow-wrap:anywhere}
+#batch,#private{width:100%}
+#batch{border-color:#bc95ff}
+#reopen{margin:12px 0}
+#offer{display:block;font-size:clamp(17px,3vw,21px);line-height:1.25;margin-bottom:4px}
+#intro{margin-bottom:10px;font-size:15px}
+details{font-size:14px;color:#c5bfd1}summary{cursor:pointer}#metrics{width:18px;height:18px;vertical-align:middle}
+#mobile{display:none}#channel{overflow-wrap:anywhere;min-width:0}#count{white-space:nowrap}
+#batch{background:#bf94ff;color:#150e21}
+@media(max-width:399px){
+ #screen{display:none}#mobile{display:block;font-size:14px;margin-bottom:10px}
+ #watch{display:block;background:#bf94ff;color:#150e21;border-radius:12px;font-weight:bold;text-decoration:none;text-align:center;padding:16px;margin:12px 0 6px}
+ #separator{display:none}#range{font:14px "IBM Plex Mono",monospace}
+}
+#estimate{display:block;color:#d4b6ff;font-weight:600;margin-top:4px}
+#after{border-top:1px solid #514662;padding:12px 0;margin:18px 0}
+#after h2{font-size:18px;margin:0 0 10px}
+#after summary{font-size:16px;padding:8px 0;color:#d4b6ff}
+</style>
+<main>
+<header><a href="/"><img src="/icon.png" width="32" height="32" alt="">ClipSpike</a><small>REVIEW BETA</small></header>
+<h1>Would you clip it?</h1>
+<p id="intro"><strong id="offer">Review 4 moments for 30 days of Web Pro</strong>5 fresh scans a day per IP instead of 2. No signup. Sharing is optional. <span id="estimate"></span></p>
+<label style="font-size:14px"><input type="checkbox" id="metrics"> Share anonymous usage counts (optional)</label>
+<details><summary>What gets counted?</summary>
+<p>Help us see where the review gets hard to finish. For 30 days we count visits by source, starts, playback here, review progress, shares and completions. This never sends your Keep or Skip choices.</p>
+</details>
+<div id="review" hidden>
+<nav aria-label="Choose a moment"></nav>
+<div class="line"><b id="channel"></b><output id="count"></output></div>
+<div id="screen"></div>
+<p><a id="watch" target="_blank" rel="noopener">Watch on Twitch ↗</a><span id="separator"> · </span><span id="range"></span></p>
+<p id="mobile">Return here to vote after watching. Rotate your phone to watch here.</p>
+<div class="line" id="choices"><button id="keep">Keep</button><button id="skip">Skip</button></div>
+<label id="why" hidden style="display:block;margin-top:12px">What drove your choice? (optional)
+<select id="reason" style="width:100%;font:inherit;padding:10px;border-radius:9px;margin-top:6px;background:#211e29;color:white"></select>
+</label>
+<div class="line" id="actions"><button id="share" disabled>Share rating</button><button class="cta" id="next" disabled>Next moment →</button></div>
+</div>
+<p id="status" role="status">Loading moments…</p>
+<section id="reward" hidden aria-live="polite"></section>
+<button id="reopen" hidden>Review sharing options</button>
+<div id="summary" hidden>
+<strong>Help us pick better highlights</strong>
+<p>Shared votes and optional reasons help us spot highlights that make sense on their own. A Skip helps as much as a Keep. You get Web Pro either way.</p>
+<div id="recap"></div>
+<p id="breakdown"></p>
+<button id="batch">Share remaining ratings</button>
+<button id="private">Finish privately</button>
+</div>
+<section hidden id="after" aria-label="After your review">
+<h2>Know another editor?</h2>
+<button id="invite">Copy invitation</button>
+<p id="copied" role="status" style="overflow-wrap:anywhere"></p>
+<details><summary>What felt confusing? (optional)</summary>
+<p>Tell Austin where you got stuck. This opens your email app. Your email address is visible if you send the message. No ratings are attached.</p>
+<a id="feedback" href="mailto:austin@clipspike.com?subject=ClipSpike%20review%20feedback&amp;body=I%20got%20stuck%20when%20">Email feedback ↗</a></details>
+</section>
+<footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only a Share button sends your choice, optional reason, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
+</main>
+<script src="https://player.twitch.tv/js/embed/v1.js" defer></script>
+<script src="review.js?v=sprint5" defer></script>
+</html>
