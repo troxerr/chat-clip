@@ -490,11 +490,21 @@ function momentBounds(moment, windowSec, { start, end, pre, post }) {
 // A funny or shocking crowd (rank gaps of a point or more) must still win.
 const SPOKEN_OPENING_BONUS = 0.25;
 
+// A moment chat classified and found neither funny, shocking nor hyped, that
+// nobody asked to clip and where the streamer said nothing funny or shocked, is
+// only a volume spike. Better to export fewer clips than pad with those.
+function isWeakMoment(moment) {
+  return Boolean(moment.vibe) && !moment.vibe.label && !(moment.signals?.clipMentions > 0) &&
+    !moment.speech?.funny && !moment.speech?.shock;
+}
+
 function selectReviewedMoments(moments, limit) {
   const score = (moment) => moment.rank + captions.speechAdjust(moment.speech) +
     (Number.isFinite(moment.spokenOpening) ? SPOKEN_OPENING_BONUS : 0);
-  return [...moments]
-    .sort((a, b) => score(b) - score(a) || a.at - b.at)
+  const byScore = [...moments].sort((a, b) => score(b) - score(a) || a.at - b.at);
+  // Always keep the best moment, even when nothing stands out.
+  const strong = byScore.filter(moment => !isWeakMoment(moment));
+  return (strong.length ? strong : byScore.slice(0, 1))
     .slice(0, limit || moments.length)
     .sort((a, b) => a.at - b.at);
 }
@@ -1045,4 +1055,4 @@ if (require.main === module) {
   main().catch((error) => fatal(error.stack || error.message));
 }
 
-module.exports = { parseArgs, clipStamp, selectReviewedMoments };
+module.exports = { parseArgs, clipStamp, selectReviewedMoments, isWeakMoment };

@@ -553,3 +553,20 @@ test("a chat spike over music or silence loses to a slightly weaker moment with 
   // Moments nobody transcribed keep their chat rank.
   assert.deepEqual(selectReviewedMoments([{ at: 1, rank: 2 }, { at: 2, rank: 3 }], 1).map(m => m.at), [2]);
 });
+
+test("weak volume-only moments are dropped instead of padding the export", () => {
+  const { selectReviewedMoments, isWeakMoment } = require("../vod.cjs");
+  const funny = { at: 100, rank: 3, vibe: { label: "funny" } };
+  const bland = { at: 500, rank: 2.9, vibe: { label: null }, signals: { clipMentions: 0 } };
+  const asked = { at: 900, rank: 2.5, vibe: { label: null }, signals: { clipMentions: 3 } };
+  const spoken = { at: 1300, rank: 2.4, vibe: { label: null }, signals: { clipMentions: 0 }, speech: { funny: true } };
+  assert.equal(isWeakMoment(bland), true);
+  assert.equal(isWeakMoment(funny), false);
+  assert.equal(isWeakMoment(asked), false);
+  assert.equal(isWeakMoment(spoken), false);
+  // Unclassified moments (no vibe) are never called weak.
+  assert.equal(isWeakMoment({ at: 1, rank: 1 }), false);
+  assert.deepEqual(selectReviewedMoments([funny, bland, asked, spoken], 4).map(m => m.at), [100, 900, 1300]);
+  // Nothing stands out: still export the best one.
+  assert.deepEqual(selectReviewedMoments([bland, { ...bland, at: 600, rank: 1 }], 2).map(m => m.at), [500]);
+});
