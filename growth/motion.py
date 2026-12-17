@@ -6,7 +6,8 @@ sin,exp,pi=math.sin,math.exp,math.pi
 spec=json.load(sys.stdin)
 index=spec['index']
 mode=index%3
-mint='#BF94FF'
+lavender='#BF94FF'
+brand='#A970FF'
 tw='#9146FF'
 white='#FAFAFF'
 muted='#B9AFD2'
@@ -31,7 +32,7 @@ peak=spec['peak']
 def graph(t,phase):
     box(48,480,578,370,'#1F1637',28)
     label(76,528,'CHAT ACTIVITY',21,muted)
-    label(599,528,stamp(peak),32,mint,True,'rm')
+    label(599,528,stamp(peak),32,lavender,True,'rm')
     for y in (600,660,720,780):d.line((76,y,599,y),fill='#3A2D5C')
     center=39+index%5
     cursor=round(center*ease(t/2.8))
@@ -56,11 +57,11 @@ def frame(t):
     for i,h in enumerate([15,33,53,26,13]):
         h+=6*sin(10*t+i)
         box(53+10*i,98-h/2,6,h,tw,3)
-    label(117,97,'ClipSpike',33,white,True)
-    label(620,99,'VOD TIP   /   %02d'%(index+1),19,mint,False,'rm')
+    label(117,97,'ClipSpike',33,brand,True)
+    label(620,99,'VOD TIP   /   %02d'%(index+1),19,lavender,False,'rm')
     lines=spec['lines'][phase]
     for j,line in enumerate(lines):
-        label(51,300+82*j+round(35*(1-ease((local-.08*j)*3))),line,69,white if not j else mint,True)
+        label(51,300+82*j+round(35*(1-ease((local-.08*j)*3))),line,69,lavender if not j else brand,True)
     if mode==2 and phase<2:
         for i,(name,msg) in enumerate(spec['chat']):
             progress=ease((t-i*.56)*3)
@@ -68,7 +69,7 @@ def frame(t):
             if phase==0: msg=['wait what','NO WAY','look at chat','what happened?'][i]
             y=477+i*91+int((1-progress)*35)
             box(48,y,574,77,'#241A3E')
-            label(71,y+39,name,22,[mint,'#73EBDD','#FFBD76',mint][i])
+            label(71,y+39,name,22,[lavender,'#D7BDFF','#A970FF',lavender][i])
             label(220,y+39,msg,27,white,False,'lm',370)
     elif phase==2 and mode!=2:
         for i,part in enumerate(spec['steps']):
@@ -76,11 +77,11 @@ def frame(t):
             y=488+i*120
             box(48+offset,y,563,102,'#241A3E')
             active=i<=int(local/.85)
-            label(75+offset,y+51,'0'+str(i+1),27,mint if active else muted,True)
+            label(75+offset,y+51,'0'+str(i+1),27,lavender if active else muted,True)
             label(148+offset,y+51,part,33,white if active else muted,False,'lm',440)
     else:graph(t,phase)
     label(53,897,'ILLUSTRATIVE EXAMPLE',18,muted)
-    label(53,985,'clipspike.com' if phase==3 else spec['tag'],44 if phase==3 else 28,mint,True)
+    label(53,985,'clipspike.com' if phase==3 else spec['tag'],44 if phase==3 else 28,brand,True)
     for i in range(4):
         box(53+i*143,1067,132,6,'#3C2F5F',3)
         if i<=phase:box(53+i*143,1067,132*(1 if i<phase else local/3.75),6,tw,3)

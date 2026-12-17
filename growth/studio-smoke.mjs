@@ -18,6 +18,10 @@ try {
   const [updated]=app.snapshot().items
   assert.notEqual(updated.code,row.code)
   assert.deepEqual(updated.studio.lines,lines)
+  assert.equal(updated.studio.narration.voice,'am_michael')
+  assert.equal(updated.studio.narration.speed,0.94)
+  assert.equal(updated.studio.narration.medianHz.length,4)
+  assert.ok(updated.studio.narration.medianHz.every(hz=>hz>0 && Number.isFinite(hz)))
   assert.equal(updated.status,'Review')
   assert.equal(updated.draft,draft)
   assert.deepEqual(app.uploads.list(),[])

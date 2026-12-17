@@ -92,7 +92,7 @@ export function render(file, root) {
                 Math.floor(w - 2) +
                 ':h=' +
                 h +
-                ":color=0x78FFD4:t=fill:enable='gte(t," +
+                ":color=0xBF94FF:t=fill:enable='gte(t," +
                 (duration * index) / chart.length +
                 ")'"
             : ''
@@ -104,11 +104,11 @@ export function render(file, root) {
         subs +
         bars +
         ',' +
-        text(hook, 135, 42) +
+        text(hook, 135, 42, '0xBF94FF') +
         ":enable='lt(t,4)'," +
-        text('ClipSpike', 1130, 32, '0x78FFD4') +
+        text('ClipSpike', 1130, 32, '0xBF94FF') +
         ',' +
-        text('Free VOD checker at clipspike.com', 1040, 32) +
+        text('Free VOD checker at clipspike.com', 1040, 32, '0xA970FF') +
         ":enable='gte(t," +
         Math.max(0, duration - 3) +
         ")'[v]"

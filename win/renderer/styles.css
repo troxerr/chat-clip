@@ -10,7 +10,7 @@
   --bg: #0e0e10; --surface: #18181b; --raise: #211b2d; --line: #352b45; --control-border: #6f6784;
   --text: #efeff1; --muted: #adadb8;
   --accent: #bf94ff; --accent-fill: #9d5cff; --accent-hover: #b07bff; --on-accent: #10091c;
-  --data: #5cc8d8; --bar: #5a4a78;
+  --data: #d5bcff; --bar: #5a4a78;
   --ok: #7ad9a1; --ok-bg: #132a1d; --warn: #f5c451; --warn-bg: #2a2210; --bad: #ff9d96; --bad-bg: #2e1716;
   --display: "Archivo", "Segoe UI", system-ui, sans-serif;
   --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
@@ -24,7 +24,7 @@
   :root {
     --bg: #f5f0fc; --surface: #ffffff; --raise: #ebe0fa; --line: #daceec; --control-border: #897c9f;
     --text: #21182e; --muted: #5f536e;
-    --accent: #5f24b5; --data: #0b6b7a; --bar: #b7a5d0;
+    --accent: #5f24b5; --data: #6732a8; --bar: #b7a5d0;
     --ok: #15613a; --ok-bg: #e0f2e7; --warn: #7a4e00; --warn-bg: #fdf0d5; --bad: #a3231b; --bad-bg: #fde7e5;
     color-scheme: light;
   }
@@ -37,7 +37,7 @@ body { overflow: hidden; -webkit-font-smoothing: antialiased; }
 /* ---- shell ------------------------------------------------------------ */
 .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; }
 .sidebar { border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; }
-.brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 18px; font-family: var(--display); font-stretch: 125%; font-weight: 800; font-size: 14px; letter-spacing: -.01em; }
+.brand { color: var(--accent); display: flex; align-items: center; gap: 9px; padding: 2px 8px 18px; font-family: var(--display); font-stretch: 125%; font-weight: 800; font-size: 14px; letter-spacing: -.01em; }
 .brand img { display: block; border-radius: 5px; }
 .brand b { color: var(--accent); font-weight: inherit; }
 .nav { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }

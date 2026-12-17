@@ -75,14 +75,15 @@ test("Twitch live and VOD select the same peak and cut for adjacent reactions", 
   const scan = scanChat(comments, { start: 35, end: 120, minGapSec: 1 });
   const [first, second] = scan.moments;
   assert.equal(scan.total, 2);
-  assert.equal(first.at, 105);
+  // A laughing crowd outranks the clip request that follows it, in live and VOD alike.
+  assert.equal(first.at, 100);
   assert.equal(second.at, 115);
   const bounds = highlightBounds({
     first: first.reactionStart, last: first.reactionEnd, peak: first.at, windowSec: scan.windowSec
   });
   assert.deepEqual([h.run("pending.start"), h.run("pending.end")], [bounds.start, bounds.end]);
   assert.equal(h.run("pending.center"), 100);
-  assert.equal(h.run("pending.burst.peak"), 105);
+  assert.equal(h.run("pending.burst.peak"), 100);
   assert.equal(h.run("pending.burst.last"), 105);
   assert.equal(h.records.filter(r => r.kind === "window")[1].clipRequests, 20);
   assert.equal(h.run("channel"), "example");
@@ -126,4 +127,30 @@ test("cooldown and disconnected chat are logged without losing their reason", as
   h.run("joined = false;");
   await h.context.captureTick();
   assert.equal(h.records.filter(r => r.kind === "window").at(-1).suppression, "chat-disconnected");
+});
+
+test("live, desktop replay and web prefer crowd laughter to a larger generic reaction", async t => {
+  const h = captureHarness(t, "https://www.twitch.tv/example");
+  const { scanChat } = require("../lib/vodscan.js");
+  const { detect } = require("../server/vod-checker/detect.js");
+  const comments = [];
+  h.run("viewers.clear(); reactors.clear(); messageCount = 0;");
+  for (let offset = 0; offset < 210; offset += 5) {
+    const live = offset === 95 || offset === 100;
+    const count = offset === 95 ? 21 : live ? 20 : 10;
+    for (let i = 0; i < count; i++) {
+      const user = "fan" + i;
+      const text = offset === 95 ? "bruh" : offset === 100 ? ["HAHAHA", "🤣", "LMAOOO"][i % 3] : "hello";
+      comments.push({ offset, user, text });
+      if (live) h.run(`handleChatEvent({type:"chat", channel, nick:"${user}", text:"${text}"});`);
+    }
+    if (live) {
+      h.run("mediaTime = " + (offset + 5));
+      await h.context.captureTick();
+      assert.equal(h.run("expressive.size"), 0);
+    }
+  }
+  assert.equal(h.run("pending.burst.peak"), 105);
+  assert.equal(scanChat(comments).moments[0].at, 105);
+  assert.equal(detect({ lengthSeconds: 210 }, comments).spikes[0].chatSeconds, 100);
 });

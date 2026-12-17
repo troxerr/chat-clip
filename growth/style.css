@@ -1,11 +1,11 @@
 :root {
   color-scheme: dark;
-  --bg: #0d1014;
-  --panel: #171b21;
-  --line: #2a3038;
-  --muted: #a8b2bf;
-  --mint: #76edc3;
-  --blue: #89bdff;
+  --bg: #0e0e10;
+  --panel: #18181b;
+  --line: #352b45;
+  --muted: #adadb8;
+  --accent: #bf94ff;
+  --data: #d5bcff;
   --warn: #ffca80;
   --bad: #ff989d;
 }
@@ -27,7 +27,7 @@ body {
   width: min(1120px, 92%);
 }
 header {
-  background: #101318;
+  background: #131018;
   border-bottom: 1px solid var(--line);
 }
 .top,
@@ -61,20 +61,20 @@ nav,
   font-size: 21px;
   letter-spacing: -0.8px;
   gap: 10px;
-  color: white;
+  color: var(--accent);
 }
 .brand span {
   color: var(--muted);
-  border-left: 1px solid #424853;
+  border-left: 1px solid #504260;
   font-size: 16px;
   padding-left: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
-.brand svg,
+.brand svg { color: #9146ff; }
 a,
 .accent {
-  color: var(--mint);
+  color: var(--accent);
 }
 a {
   text-decoration: none;
@@ -95,8 +95,8 @@ input,
 textarea {
   padding: 10px 15px;
   border-radius: 10px;
-  background: #20252d;
-  border: 1px solid #343b46;
+  background: #211b2d;
+  border: 1px solid #433254;
 }
 button,
 .button,
@@ -113,7 +113,7 @@ button:hover,
 nav .active,
 nav a:hover,
 .dropdown a:hover {
-  background: #293139;
+  background: #302342;
   color: white;
 }
 nav a,
@@ -123,26 +123,26 @@ summary {
   color: var(--muted);
 }
 nav .active {
-  color: var(--mint);
-  background: #1a302c;
+  color: var(--accent);
+  background: #302047;
 }
 button.primary,
 .primary {
-  background: var(--mint);
-  color: #0b211b;
+  background: var(--accent);
+  color: #10091c;
   border-color: transparent;
   font-weight: 700;
 }
 .primary:hover {
-  background: #9dffda;
-  color: #081810;
+  background: #d5bcff;
+  color: #10091c;
 }
 button:disabled {
   opacity: 0.48;
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--data);
   outline-offset: 3px;
 }
 summary {
@@ -219,7 +219,7 @@ p {
 .eyebrow {
   font-size: 11px;
   font-weight: 700;
-  color: var(--mint);
+  color: var(--accent);
   letter-spacing: 1.7px;
   text-transform: uppercase;
   margin-bottom: 9px;
@@ -263,14 +263,14 @@ p {
   top: 42%;
   width: 38%;
   height: 38px;
-  color: var(--mint);
+  color: var(--accent);
 }
 .callout {
   display: flex;
   align-items: center;
   gap: 22px;
-  background: linear-gradient(110deg, #19342f, #142322);
-  border-color: #295047;
+  background: linear-gradient(110deg, #311955, #1b1329);
+  border-color: #613b97;
   padding: 24px;
 }
 .callout h2 {
@@ -291,7 +291,7 @@ p {
   width: 64px;
   height: 108px;
   object-fit: cover;
-  border: 2px solid #54746c;
+  border: 2px solid #905ece;
   border-radius: 9px;
   transform: translateX(24px) rotate(12deg);
   box-shadow: 0 6px 16px #0007;
@@ -325,7 +325,7 @@ p {
 .thumb {
   width: 50px;
   height: 70px;
-  background: #0a1018;
+  background: #10091c;
   border-radius: 7px;
   object-fit: cover;
   flex-shrink: 0;
@@ -344,7 +344,7 @@ p {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #262c35;
+  background: #302342;
   vertical-align: middle;
 }
 .icon svg {
@@ -366,10 +366,10 @@ p {
   background: currentColor;
 }
 .scheduled {
-  color: var(--blue);
+  color: var(--data);
 }
 .published {
-  color: var(--mint);
+  color: var(--accent);
 }
 .held,
 .danger {
@@ -412,6 +412,7 @@ p {
   display: block;
 }
 .info h2 {
+  color: var(--accent);
   font-size: clamp(24px, 3vw, 34px);
   line-height: 1.2;
   margin: 14px 0;
@@ -437,7 +438,7 @@ p {
 .actions {
   position: sticky;
   bottom: 8px;
-  background: #171b21f7;
+  background: #18181bf7;
   padding: 14px 0;
   z-index: 3;
   border-top: 1px solid var(--line);
@@ -450,7 +451,7 @@ textarea,
 input {
   display: block;
   width: 100%;
-  background: #101318;
+  background: #131018;
   resize: vertical;
   font-size: 15px;
   margin: 6px 0 15px;
@@ -472,7 +473,7 @@ select {
 .panel summary:after {
   content: '＋';
   float: right;
-  color: var(--mint);
+  color: var(--accent);
 }
 .panel[open] > summary:after {
   content: '−';
@@ -495,9 +496,9 @@ select {
   gap: 4px;
 }
 .week .active {
-  background: #1a302c;
-  color: var(--mint);
-  border-color: var(--mint);
+  background: #302047;
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .week b {
   font-size: 22px;
@@ -539,13 +540,13 @@ pre {
 }
 .bar {
   height: 8px;
-  background: #292f38;
+  background: #302342;
   border-radius: 9px;
   overflow: hidden;
   margin: 6px 0 15px;
 }
 .bar span {
-  background: var(--mint);
+  background: var(--accent);
   height: 100%;
   display: block;
 }
@@ -559,7 +560,7 @@ pre {
 }
 .chart div {
   flex: 1;
-  background: var(--mint);
+  background: var(--accent);
   border-radius: 4px 4px 0 0;
 }
 #toast:not(:empty) {
@@ -567,10 +568,10 @@ pre {
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  background: #284039;
-  color: #ecfff6;
+  background: #37204e;
+  color: #f6efff;
   padding: 12px 20px;
-  border: 1px solid #477865;
+  border: 1px solid #8851c9;
   box-shadow: 0 4px 20px #0005;
   border-radius: 13px;
   z-index: 10;
@@ -709,6 +710,7 @@ pre {
     margin: 4px 0;
   }
   .info h2 {
+  color: var(--accent);
     font-size: 22px;
   }
   .tabs {
@@ -731,7 +733,7 @@ main[inert] {
 }
 @media (max-width: 650px) {
   .actions {
-    box-shadow: 0 -10px 12px #171b21;
+    box-shadow: 0 -10px 12px #18181b;
   }
   .actions button {
     min-height: 44px;
