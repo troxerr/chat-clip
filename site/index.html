@@ -50,7 +50,7 @@
     }
   </script>
   <script src="chat-demo.js" defer></script>
-  <script src="home.js?v=2" defer></script>
+  <script src="home.js?v=3" defer></script>
   <script src="analytics.js" defer></script>
   <script type="application/ld+json">
 {
@@ -164,9 +164,9 @@
       </div>
       <section class="desk featured" aria-labelledby="featured-title">
         <div class="desk-head"><h3 id="featured-title">Featured highlight</h3></div>
-        <div class="featured-media" id="featured-media" hidden></div>
+        <div class="featured-media" id="featured-media" aria-busy="true"><div class="featured-skeleton" id="featured-skeleton" aria-hidden="true"></div></div>
         <div class="featured-caption">
-          <p class="featured-fallback" id="featured-fallback">No featured clip right now. <a href="/app/clips/">Browse recent clips</a></p>
+          <p class="featured-fallback" id="featured-fallback" hidden>No featured clip right now. <a href="/app/clips/">Browse recent clips</a></p>
           <a id="featured-link" href="/app/clips/" hidden></a>
           <div class="featured-meta" id="featured-meta" hidden>
             <span class="featured-streamer" id="featured-streamer"></span>
@@ -192,6 +192,7 @@
       </ul>
     </section>
   </main>
+  <noscript><style>.featured-skeleton{display:none}.featured-fallback[hidden]{display:block}</style></noscript>
   <footer>
     <div class="wrap">
       <span>© 2026 ClipSpike. Not affiliated with Twitch or TikTok. <a href="https://x.com/AST_Labs">AST Labs on X</a></span>
