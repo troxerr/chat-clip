@@ -144,3 +144,12 @@ test("vibe tally counts each chatter once per category", () => {
   tally.clear();
   assert.deepEqual(tally.counts(), { funny: 0, shock: 0, hype: 0, generic: 0 });
 });
+
+test("a funny crowd keeps most of its bonus when the jump over a busy chat is modest", () => {
+  // About 2 standard deviations over baseline, like a laugh in an always-loud chat.
+  const base = { history: historyOf(60), participants: 75, reactions: 40 };
+  const plain = reactions.evaluateReaction(base);
+  const funny = reactions.evaluateReaction({ ...base, vibe: { funny: 38 } });
+  assert.ok(plain.zScore > 1 && plain.zScore < 3, `z ${plain.zScore}`);
+  assert.ok(funny.rank - plain.rank >= 1.5, `bonus ${funny.rank - plain.rank}`);
+});
