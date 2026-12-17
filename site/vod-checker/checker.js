@@ -748,7 +748,7 @@ select('share-card').addEventListener('click', () => {
   const ctx = card.getContext('2d');
   ctx.fillStyle = '#101620';
   ctx.fillRect(0, 0, card.width, card.height);
-  ctx.fillStyle = '#78ffd4';
+  ctx.fillStyle = '#bf94ff';
   ctx.font = 'bold 32px system-ui';
   const creator = active.channelName || active.channel;
   const credit = typeof creator === 'string' && creator.trim() ? '   /   ' + creator : '';
@@ -756,13 +756,13 @@ select('share-card').addEventListener('click', () => {
   ctx.fillStyle = 'white';
   ctx.font = 'bold 44px system-ui';
   ctx.fillText(active.title || 'Twitch VOD ' + active.vodId, 56, 145, 1088);
-  ctx.fillStyle = '#253447';
+  ctx.fillStyle = '#352b45';
   ctx.fillRect(56, 180, 1088, 220);
   ctx.drawImage(canvas, 56, 180, 1088, 220);
   ctx.fillStyle = 'white';
   ctx.font = 'bold 34px system-ui';
   ctx.fillText(active.spikes.slice(0, 3).map((s, i) => '#' + (i + 1) + '   ' + timestamp(s.seconds)).join('      '), 56, 480, 1088);
-  ctx.fillStyle = '#78ffd4';
+  ctx.fillStyle = '#bf94ff';
   ctx.font = '30px system-ui';
   ctx.fillText('Check your replay free at clipspike.com/vod-checker/chart/', 56, 570);
   const link = element('a', '');
