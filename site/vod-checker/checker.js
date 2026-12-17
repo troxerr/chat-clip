@@ -14,6 +14,14 @@ const shortScan = select('short-scan');
 const fiveHours = 5 * 3600;
 const api = new URL('/api/vod', ['localhost', '127.0.0.1'].includes(location.hostname)
   ? location.origin : 'https://api.clipspike.com');
+let betaPass;
+try {
+  const pass = localStorage.getItem('clipspike.pro.beta');
+  if (Number(pass?.split('.')[0]) * 1000 > Date.now()) {
+    betaPass = pass;
+    document.getElementById('limits').textContent = 'ClipSpike Web Pro · 5 new scans per day per IP · Resets at midnight UTC';
+  }
+} catch {}
 const qa = new URLSearchParams(location.search).get('qa') === '1';
 const track = (event, props) => !qa && window.clipSpikeTrack?.(event, props);
 let active;
@@ -655,7 +663,7 @@ async function load(value, fresh, start) {
   try {
     const response = await fetch(url, {
       method: fresh ? 'POST' : 'GET',
-      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, ...(shortScan.checked && { minutes: 15 }), ...(fourth && { fourth }), ...(viewer && { viewer }) }) }),
+      ...(fresh && { headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ vod: value, start, betaPass, ...(shortScan.checked && { minutes: 15 }), ...(fourth && { fourth }), ...(viewer && { viewer }) }) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)])
     });
     const { ok, status, streamed, data } = await readScan(response, controller);

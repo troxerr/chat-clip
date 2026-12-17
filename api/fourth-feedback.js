@@ -72,11 +72,15 @@ return 1`, 2, limit, counter, hash(day + ':' + stage + ':' + token), qa ? 1800 :
       const limit = 'clipspike:feedback-limit:' + hash(day + ':' + ip);
       if (await run('EVAL', "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],86400) end; return n", 1, limit) > 100) return done(429);
       const scan = short ? vod + ':' + (start ?? 0) + ':15' : start === null ? vod : vod + ':' + start;
-      const result = await store(env).get(scan);
+      // Frozen fourth picks from complete 15-minute scans outlive the seven-day cache.
+      const savedPick = req.body.beta === true && short && start === 1800 &&
+        require('../server/vod-checker/beta').moments.find(m => m.vod === vod);
+      const result = savedPick ? {incomplete:false, spikes:[null,null,{score:savedPick.thirdScore},savedPick]}
+        : await store(env).get(scan);
       const clip = result?.spikes?.[3];
       if (!clip || result.incomplete !== false || result.throttled || result.replayFallback ||
           clip.start !== from || clip.end !== to) return done(409);
-      const record = { day, revision, decision, reason, scan: short ? '15m' : 'standard',
+      const record = { ...(savedPick && {source:"review-beta",vod}), day, revision, decision, reason, scan: short ? '15m' : 'standard',
         score: clip.score, chattersPerMinute: clip.chattersPerMinute,
         clipRequests: clip.clipRequests, duration: to - from,
         thirdScore: result.spikes[2].score };
