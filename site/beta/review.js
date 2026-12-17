@@ -16,6 +16,10 @@ function track(stage,clip) {
   try {
     const token=(qa?'qa-':'')+crypto.randomUUID();
     counted.add(key);
+    if (stage==='visit') {
+      const src=new URLSearchParams(location.search).get('src');
+      if (['home','results','social','community','direct'].includes(src)) track('via_'+src);
+    }
     fetch(api+'fourth-funnel',{method:'POST',credentials:'omit',keepalive:true,
       referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({consent:true,stage:'beta_'+stage,token})})
