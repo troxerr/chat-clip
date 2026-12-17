@@ -1,0 +1,1 @@
+{"name":"ClipSpike Hub","short_name":"ClipSpike","start_url":"/","scope":"/","display":"standalone","background_color":"#0e0e10","theme_color":"#9146ff","icons":[{"src":"/hub.png","sizes":"1254x1254","type":"image/png"}],"shortcuts":[{"name":"Studio","url":"/studio"},{"name":"Launch","url":"/launch"},{"name":"Pulse","url":"/pulse"}]}

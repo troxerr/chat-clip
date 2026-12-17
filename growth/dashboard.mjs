@@ -2,6 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
+import {checkpoints,results,shortlist,recommendations} from './sprint.mjs'
+
 const day = 86400000
 const date = (t) => new Date(t).toISOString().slice(0, 10)
 export function trafficHistory(root) {
@@ -37,6 +39,16 @@ export function dashboard(store, root, busy) {
     .flatMap((item) => item.posts || [])
     .filter((post) => post.scheduled && Date.parse(post.due) <= now).length
   const today = new Date(now).toLocaleDateString('sv-SE', { timeZone: 'America/Chicago' })
-  const payload = { ...data, busy, history, synced, run, elapsed, today }
+  for(const item of data.items){
+    if(item.kind==='Video')item.footage=/\/cut-\d+(-captioned)?\.mp4$/.test(item.code)
+    for(const p of item.posts||[]){
+      const {history:prior=[],...current}=p.insights||{}
+      p.insights=current
+      p.checkpoints=checkpoints(p,[...prior,current])
+    }
+  }
+  const ranked=results(data.items,now)
+  const sprint={ranked,creators:shortlist(data.items,today),videos:recommendations(data.items,ranked)}
+  const payload = { ...data, sprint, busy, history, synced, run, elapsed, today }
   return { ...payload, version: createHash('sha256').update(JSON.stringify(payload)).digest('hex') }
 }
