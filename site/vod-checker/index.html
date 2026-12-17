@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=5">
-  <script type="module" src="/vod-checker/checker.js?v=15"></script>
+  <script type="module" src="/vod-checker/checker.js?v=16"></script>
   <script src="/analytics.js?v=4" defer></script>
   <script type="application/ld+json">
 {
@@ -119,6 +119,8 @@
         <p id="chart-description"></p>
         <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
         <div class="checker-axis"><span id="axis-start">0:00</span><span id="duration"></span></div>
+        <p id="top-moment" hidden></p>
+        <button id="own-replay" type="button" class="checker-primary">Analyze your own stream free</button>
       </div>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>

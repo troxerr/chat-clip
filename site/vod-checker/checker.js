@@ -478,6 +478,10 @@ function render(data, moveFocus, source = 'sample') {
   select('vod-title').textContent = data.title || `Twitch VOD ${data.vodId}`;
   const metric = data.metric === 'chatters' ? 'Unique chatters' : 'Messages';
   select('chart-description').textContent = `${data.vodId ? '' : 'Simulated chat replay · '}${metric} per ${data.bucketSeconds} seconds`;
+  const peak = data.spikes[0];
+  const moment = select('top-moment');
+  moment.hidden = !peak;
+  moment.textContent = peak ? (data.vodId ? 'Top chat spike' : 'Sample spike') + ' · ' + timestamp(peak.seconds) + ' · ' + paceLabel(peak) : '';
   select('coverage').hidden = !data.incomplete;
   select('coverage').textContent = data.replayFallback
     ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} of the requested range.`
@@ -703,6 +707,16 @@ form.addEventListener('submit', event => {
   load(value, true, shortScan.checked || windowChoice ? readWindowStart() : undefined);
 });
 
+select('own-replay').addEventListener('click', () => {
+  reset();
+  shortScan.checked = false;
+  windowInput.value = '0:00:00';
+  updateUrl('v', '');
+  input.value = '';
+  input.focus();
+  input.scrollIntoView({block:'center'});
+});
+
 select('another-vod').addEventListener('click', () => {
   reset();
   input.value = '';
@@ -728,7 +742,9 @@ select('share-card').addEventListener('click', () => {
   ctx.fillRect(0, 0, card.width, card.height);
   ctx.fillStyle = '#78ffd4';
   ctx.font = 'bold 32px system-ui';
-  ctx.fillText('ClipSpike   /   Twitch chat highlights', 56, 70);
+  const creator = active.channelName || active.channel;
+  const credit = typeof creator === 'string' && creator.trim() ? '   /   ' + creator : '';
+  ctx.fillText('ClipSpike   /   Top chat spike at ' + timestamp(active.spikes[0].seconds) + credit, 56, 70, 1088);
   ctx.fillStyle = 'white';
   ctx.font = 'bold 44px system-ui';
   ctx.fillText(active.title || 'Twitch VOD ' + active.vodId, 56, 145, 1088);
@@ -763,7 +779,7 @@ select('share-x').addEventListener('click', () => {
   if (!data?.vodId || !data.spikes.length) return;
   const times = data.spikes.slice(0, 3).map(spike => timestamp(spike.seconds)).join(', ');
   const intent = new URL('https://x.com/intent/post');
-  intent.searchParams.set('text', `Chat spiked at ${times} in my last stream. Check yours free:`);
+  intent.searchParams.set('text', `Chat spiked at ${times} in this Twitch replay. Analyze your own stream free:`);
   intent.searchParams.set('url', resultLink(data));
   window.open(intent.href, '_blank', 'noopener');
   track('vod_result_shared_x');
