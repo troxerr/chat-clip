@@ -104,6 +104,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       const day = Math.floor(now / 86_400_000);
       const remaining = Math.ceil(((day + 1) * 86_400_000 - now) / 1000);
       const visitor = qa ? `qa:${day}` : createHash('sha256').update(`${day}:${ip}`).digest('hex');
+      const pro = !qa && require('../server/vod-checker/beta').valid(req.body?.betaPass);
       const lease = randomUUID();
       const work = (async () => {
         const cancel = new AbortController();
@@ -132,10 +133,10 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
           const window = await prepare(id, start, { short, signal: AbortSignal.any([scanSignal, AbortSignal.timeout(10_000)]) });
           cancel.signal.throwIfAborted();
           if (window.windowRequired) return send(200, window);
-          const claim = await store.claim(scanKey, visitor, lease, remaining, qa ? 5 : 2);
+          const claim = await store.claim(scanKey, visitor, lease, remaining, qa || pro ? 5 : 2);
           if (claim === 'limited') {
             res.setHeader('Retry-After', remaining);
-            return send(429, { error: qa ? 'The QA allowance of 5 new scans resets at midnight UTC.' : 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
+            return send(429, { error: qa ? 'The QA allowance of 5 new scans resets at midnight UTC.' : pro ? 'Your 5 Pro scans reset at midnight UTC.' : 'You’ve used your 2 new scans for today. Cached results and samples are still available. Scans reset at midnight UTC.' });
           }
           if (claim === 'cached') {
             const result = await store.get(scanKey);

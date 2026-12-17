@@ -18,7 +18,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=5">
-  <script type="module" src="/vod-checker/checker.js?v=15"></script>
+  <script type="module" src="/vod-checker/checker.js?v=17"></script>
   <script src="/analytics.js?v=4" defer></script>
   <script type="application/ld+json">
 {
@@ -82,8 +82,14 @@
         <label for="vod">Twitch VOD link or ID</label>
         <div class="checker-controls">
           <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
-          <button class="checker-primary" type="submit">Find chat spikes</button>
+          <button class="checker-primary" type="submit">Find My Highlights Free</button>
         </div>
+      <div class="checker-samples">
+        <button type="button" data-sample="ranked">Try a sample</button>
+        <span>Simulated chat replay</span>
+        <button type="button" data-sample="speedrun">Speedrun</button>
+        <button type="button" data-sample="tournament">Tournament final</button>
+      </div>
         <label class="checker-viewer-option"><input type="checkbox" id="short-scan"> Scan 15 minutes</label>
         <label class="checker-viewer-option"><input type="checkbox" id="fourth-beta"> Show bonus clip #4 automatically (Beta)</label>
         <label class="checker-viewer-option"><input type="checkbox" id="viewer-beta"> Add one viewer-nominated clip (Beta)</label>
@@ -96,12 +102,7 @@
         </fieldset>
         <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       </form>
-      <div class="checker-samples">
-        <button type="button" data-sample="ranked">Try a sample</button>
-        <span>Simulated chat replay</span>
-        <button type="button" data-sample="speedrun">Speedrun</button>
-        <button type="button" data-sample="tournament">Tournament final</button>
-      </div>
+      <p><a href="/beta/">Review four moments for 30 days of ClipSpike Web Pro →</a></p>
       <p><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Watch how to find Twitch highlights with the checker</a></p>
       <div class="checker-scan-status">
         <p id="status" role="status" aria-live="polite"></p>
@@ -119,13 +120,22 @@
         <p id="chart-description"></p>
         <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
         <div class="checker-axis"><span id="axis-start">0:00</span><span id="duration"></span></div>
+        <p id="top-moment" hidden></p>
+        <button id="own-replay" type="button" class="checker-primary">Analyze your own stream free</button>
       </div>
+      <aside aria-label="ClipSpike review beta" style="margin:18px 0;padding:16px;border:1px solid #915cdc;border-radius:14px;background:#20182e;color:#fff">
+        <strong>Would you keep the clip?</strong>
+        <p style="margin:6px 0 12px;color:#e5dcf6">Review four Twitch moments to unlock 30 days of Web Pro in this browser. No signup. Sharing is optional.</p>
+        <a style="display:inline-block;color:#190f24;background:#cfafff;font-weight:700;border-radius:9px;padding:10px 14px" href="/beta/?src=results">Review 4 moments →</a>
+      </aside>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
         <div class="checker-result-actions">
+          <span id="share-prompt" hidden>Found a highlight? Send your editor the result link.</span>
           <button id="copy" type="button">Copy Timestamps for Discord/Reddit</button>
           <button id="copy-result" type="button">Copy result link</button>
           <button id="share-card" type="button" hidden>Download chart PNG</button>
+          <button id="share-x" type="button" hidden>Share on X</button>
         </div>
       </div>
       <p id="coverage" role="status" hidden></p>
@@ -133,6 +143,7 @@
       <p class="fine" id="ai-review-disclosure" hidden>Google Gemini generates this note from aggregate chat activity.</p>
       <p id="copy-status" role="status"></p>
       <div class="checker-grid" id="spikes"></div>
+      <p id="next-step" hidden><a class="checker-primary" href="/windows.html?utm_source=vod_checker&amp;utm_medium=results&amp;utm_campaign=next_step" data-funnel="vod_next_step">Turn these spikes into vertical clips: free 7-day Windows trial</a></p>
       <section id="bonus-offer" class="checker-card checker-viewer-card" hidden aria-label="Bonus clip">
         <strong>We found one more potential highlight.</strong>
         <button type="button" id="bonus-reveal" aria-controls="fourth-suggestion">Review bonus clip</button>

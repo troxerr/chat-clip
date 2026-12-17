@@ -95,3 +95,70 @@ test("an unsupported single-window spike ranks below a sustained reaction", () =
   assert.ok(reactions.burstRank(12, 5) < reactions.burstRank(10, 25));
   assert.equal(reactions.burstRank(12, 5, 1), 12);
 });
+
+test("energy requires independent support and cannot bypass the pace gate", () => {
+  const score = expressive => reactions.evaluateReaction({
+    history: historyOf(10), participants: 10, reactions: 10, expressive
+  });
+  assert.equal(score(1).rank, score(0).rank);
+  assert.ok(score(8).rank > score(2).rank);
+  assert.equal(score(10).trigger, false);
+  assert.equal(score(10).vodCandidate, false);
+  for (const text of ["welcome raiders 😂", "RAID HYPE pog", "giveaway LETS GOOO"]) {
+    assert.equal(reactions.isScorableChat("viewer", text), false);
+  }
+  assert.equal(reactions.isReaction("LET’S GOOOO"), true);
+  assert.equal(reactions.isReaction("lets gossip"), false);
+});
+
+test("classifies funny, shocking, hype and filler chat", () => {
+  const kind = (text) => reactions.classifyChat(text);
+  assert.equal(kind("LMAOOO 💀").funny, true);
+  assert.equal(kind("wtf did he just say").shock, true);
+  assert.equal(kind("is this real???").shock, true);
+  assert.equal(kind("LETS GOOOO").hype, true);
+  assert.equal(kind("gg").generic, true);
+  assert.equal(kind("hi").funny, false);
+  assert.equal(kind("lol gg").generic, false);
+});
+
+test("funny or shocking crowds outrank plain hype and filler of equal size", () => {
+  const base = { history: historyOf(10), participants: 20, reactions: 10 };
+  const rank = (vibe) => reactions.evaluateReaction({ ...base, vibe }).rank;
+  const plain = rank({});
+  assert.ok(rank({ funny: 12 }) > rank({ hype: 12 }));
+  assert.ok(rank({ shock: 12 }) > rank({ hype: 12 }));
+  assert.ok(rank({ hype: 12 }) > plain);
+  assert.ok(rank({ generic: 12 }) < plain);
+  assert.equal(reactions.evaluateReaction({ ...base, vibe: { funny: 12 } }).vibe.label, "funny");
+  assert.equal(reactions.evaluateReaction(base).vibe.label, null);
+});
+
+test("vibe tally counts each chatter once per category", () => {
+  const tally = reactions.createVibeTally();
+  tally.add("a", "KEKW");
+  tally.add("a", "LMAO");
+  tally.add("b", "gg");
+  tally.add("c", "wtf");
+  assert.deepEqual(tally.counts(), { funny: 1, shock: 1, hype: 0, generic: 1 });
+  tally.clear();
+  assert.deepEqual(tally.counts(), { funny: 0, shock: 0, hype: 0, generic: 0 });
+});
+
+test("a funny crowd keeps most of its bonus when the jump over a busy chat is modest", () => {
+  // About 2 standard deviations over baseline, like a laugh in an always-loud chat.
+  const base = { history: historyOf(60), participants: 75, reactions: 40 };
+  const plain = reactions.evaluateReaction(base);
+  const funny = reactions.evaluateReaction({ ...base, vibe: { funny: 38 } });
+  assert.ok(plain.zScore > 1 && plain.zScore < 3, `z ${plain.zScore}`);
+  assert.ok(funny.rank - plain.rank >= 1.5, `bonus ${funny.rank - plain.rank}`);
+});
+
+test("a big chat jump with no funny, shocking or hype character ranks lower once chat is classified", () => {
+  const base = { history: historyOf(10), participants: 30, reactions: 12 };
+  const unclassified = reactions.evaluateReaction(base).rank;
+  const bland = reactions.evaluateReaction({ ...base, vibe: { funny: 0, shock: 0, hype: 0, generic: 0 } }).rank;
+  const laughing = reactions.evaluateReaction({ ...base, vibe: { funny: 12, shock: 0, hype: 0, generic: 0 } }).rank;
+  assert.ok(bland < unclassified, `${bland} < ${unclassified}`);
+  assert.ok(laughing > unclassified, `${laughing} > ${unclassified}`);
+});

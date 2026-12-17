@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { trackFollowCohort } from '../monetization/analytics'
+import { track, trackFollowCohort } from '../monetization/analytics'
+import { vodCheckerHref } from '../lib/vodChecker'
 import { useConsent } from '../monetization/consent'
 import { useFollowStore } from '../store/useFollowStore'
 import { useClipStore } from '../store/useClipStore'
@@ -68,7 +69,7 @@ export default function Layout() {
               ))}
             </nav>
             <nav className="product-nav" aria-label="Product">
-              <a href="/vod-checker/">VOD checker</a>
+              <a href={vodCheckerHref('nav')} onClick={() => track('app_vodchecker_click', { placement: 'nav' })}>VOD checker</a>
               <a className="btn btn-small" href="/capture.html">Capture your stream</a>
             </nav>
           </div>

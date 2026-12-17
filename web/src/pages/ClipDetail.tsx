@@ -1,14 +1,16 @@
 import FollowButton from '../components/FollowButton'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { formatOffset, formatViews } from '../lib/clips'
+import { formatOffset, formatViews, neighbors } from '../lib/clips'
 import ClipCard from '../components/ClipCard'
 import ClipPlayer from '../components/ClipPlayer'
+import VodCheckerCta from '../components/VodCheckerCta'
 import { useClipStore } from '../store/useClipStore'
 import SupportCard from '../monetization/SupportCard'
 import AffiliateCards from '../monetization/AffiliateCards'
 import { track } from '../monetization/analytics'
 import { canonicalClipUrl, shareClip } from '../lib/share'
+import { safeTwitchUrl } from '../lib/embed'
 
 export default function ClipDetail() {
   const { id } = useParams()
@@ -17,6 +19,7 @@ export default function ClipDetail() {
   const loadState = useClipStore((s) => s.loadState)
   const clip = clips.find((c) => String(c.id) === id)
   const { toggleFavorite, removeClip } = useClipStore()
+  const browse = useClipStore((s) => s.browse)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -49,12 +52,15 @@ export default function ClipDetail() {
     )
   }
 
+  const order = browse.ids.includes(clip.id) ? browse.ids : [...clips].sort((a, b) => b.score - a.score).map((c) => c.id)
+  const { prev, next } = neighbors(order, clip.id)
+  const backTo = browse.ids.includes(clip.id) && browse.search ? `/clips?${browse.search}` : '/clips'
   const related = clips.filter((item) => item.id !== clip.id && item.streamer === clip.streamer)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3)
 
   return (
     <>
-      <Link to="/clips" className="back">← All highlights</Link>
+      <Link to={backTo} className="back">← All highlights</Link>
       <div className="clip-layout">
         <div className="clip-stage">
           <ClipPlayer
@@ -65,8 +71,14 @@ export default function ClipDetail() {
               document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
               document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
           />
-          {clip.url && (
-            <a className="back" href={clip.url} target="_blank" rel="noreferrer">
+          {(prev !== undefined || next !== undefined) && (
+            <nav className="clip-pager" aria-label="Browse highlights">
+              {prev !== undefined ? <Link to={`/clips/${prev}`} rel="prev">← Previous</Link> : <span />}
+              {next !== undefined ? <Link to={`/clips/${next}`} rel="next">Next →</Link> : <span />}
+            </nav>
+          )}
+          {safeTwitchUrl(clip.url) && (
+            <a className="back" href={safeTwitchUrl(clip.url)} target="_blank" rel="noopener noreferrer">
               Open on Twitch
             </a>
           )}
@@ -116,6 +128,11 @@ export default function ClipDetail() {
           <div className="grid">{related.map((item) => <ClipCard key={item.id} clip={item} />)}</div>
         </section>
       )}
+      <VodCheckerCta
+        placement="clip"
+        heading="Want moments like this from your own stream?"
+        body="ClipSpike finds where chat spiked in a Twitch replay. Try the free VOD checker."
+      />
       <SupportCard />
       <AffiliateCards />
     </>

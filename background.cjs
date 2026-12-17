@@ -9,7 +9,7 @@ const os = require("node:os");
 const readline = require("node:readline");
 const { randomUUID } = require("node:crypto");
 
-const { evaluateReaction, isReaction, isScorableChat, collectEmotes, topEmotes, highlightBounds, continuesBurst, isClipRequest } = require("./dist/reactions.js");
+const { createVibeTally, evaluateReaction, isExpressive, isReaction, isScorableChat, collectEmotes, topEmotes, highlightBounds, continuesBurst, isClipRequest } = require("./dist/reactions.js");
 const feedback = require("./lib/feedback.js");
 const { startMonitor } = require("./lib/monitor.js");
 const monitorPolicy = require("./lib/monitor-policy.js");
@@ -79,7 +79,9 @@ let emotes = new Set();
 let paceHistory = [];
 let viewers = new Set();
 let reactors = new Set();
+const expressive = new Set();
 const clipRequests = new Set();
+const vibeTally = createVibeTally();
 let sampleIndex = 0;
 let emoteCounts = new Map();
 let messageCount = 0;
@@ -1106,7 +1108,9 @@ async function tick() {
       history: paceHistory,
       participants: windowParticipants,
       reactions: windowReactions,
+      expressive: expressive.size,
       clipRequests: clipRequests.size,
+      vibe: vibeTally.counts(),
       settings
     });
     let accepted = false;
@@ -1120,7 +1124,7 @@ async function tick() {
         burst.peak = mediaTime;
         burst.rank = reactionResult.rank;
         const top = topEmotes(emoteCounts);
-        pending.reason = `Chat spike · ${windowParticipants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
+        pending.reason = `Chat spike${reactionResult.vibe.label ? ` · ${reactionResult.vibe.label}` : ""} · ${windowParticipants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
         pending.score = reactionResult.score;
         pending.topEmotes = top;
         pending.participants = windowParticipants;
@@ -1132,7 +1136,7 @@ async function tick() {
       Object.assign(pending, highlightBounds({ ...burst, windowSec, pre: settings.preRollSec, post: settings.postRollSec }));
     } else if (eligible && reactionResult.trigger) {
       const top = topEmotes(emoteCounts);
-      const reason = `Chat spike · ${windowParticipants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
+      const reason = `Chat spike${reactionResult.vibe.label ? ` · ${reactionResult.vibe.label}` : ""} · ${windowParticipants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
       accepted = requestClip({
           reason,
           trigger: "auto",
@@ -1167,7 +1171,9 @@ async function tick() {
     const windowEmotes = topEmotes(emoteCounts);
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     clipRequests.clear();
+    vibeTally.clear();
     emoteCounts.clear();
     messageCount = 0;
 
@@ -1266,6 +1272,8 @@ function handleChatEvent(event) {
     chatRetryCount = 0;
     const user = event.nick?.toLowerCase();
     if (isScorableChat(user, event.text)) {
+      if (isExpressive(event.text)) expressive.add(user);
+      vibeTally.add(user, event.text);
       const reaction = isReaction(event.text, emotes);
       if (isClipRequest(event.text)) clipRequests.add(user);
       if (!viewers.has(user)) messageCount += 1;
@@ -1325,7 +1333,9 @@ function connect() {
     paceHistory = [];
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     clipRequests.clear();
+    vibeTally.clear();
     emoteCounts.clear();
     messageCount = 0;
     if (!stopping) {

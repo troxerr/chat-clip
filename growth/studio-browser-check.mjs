@@ -28,7 +28,7 @@ db.close()
 for (const file of ['traffic', 'engagement.json'])
   if (existsSync(join(live, file))) cpSync(join(live, file), join(temp, file), { recursive: true })
 const store = engine(temp)
-const browser = await chromium.launch()
+const browser = await chromium.launch({channel:'chrome'})
 try {
   const page = await browser.newPage({ viewport: { width: 1360, height: 920 } })
   page.setDefaultTimeout(5000)

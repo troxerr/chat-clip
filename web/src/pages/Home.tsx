@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import ClipCard from '../components/ClipCard'
+import LiveNow from '../components/LiveNow'
+import VodCheckerCta from '../components/VodCheckerCta'
 import { SkeletonGrid } from '../components/DataStatus'
 import { trendingClips } from '../lib/clips'
 import { useClipStore } from '../store/useClipStore'
@@ -36,6 +38,12 @@ export default function Home() {
           <div><dt>from {primary}</dt><dd>{featured}</dd></div>
         </dl>
       </div>
+      <VodCheckerCta
+        placement="home"
+        heading="Find the best moments in your own stream"
+        body="Paste a public Twitch VOD and get chat-spike timestamps in about 30 seconds. No signup."
+      />
+      <LiveNow />
       <section aria-labelledby="top-heading">
         <div className="section-head">
           <h2 id="top-heading">Top highlights</h2>

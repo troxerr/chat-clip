@@ -352,9 +352,13 @@ test("a spoken reaction near the action can open a clip without changing its end
 
 test("spoken evidence can promote a candidate across the export cutoff", () => {
   const { selectReviewedMoments } = require("../vod.cjs");
-  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8.9, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  // A spoken opening breaks a near-tie...
   assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
   assert.deepEqual(selectReviewedMoments(moments, 2).map(m => m.at), [100, 500]);
+  // ...but cannot lift a clearly weaker moment over a funnier, stronger one.
+  const crowd = [{ at: 100, rank: 2.74 }, { at: 500, rank: 2.4, spokenOpening: 12 }];
+  assert.deepEqual(selectReviewedMoments(crowd, 1).map(m => m.at), [100]);
   assert.deepEqual(selectReviewedMoments(moments.map(m => ({ ...m, spokenOpening: null })), 1).map(m => m.at), [100]);
 });
 
@@ -518,4 +522,51 @@ test("muting widens until no swear is heard, and reports one that stays", async 
   assert.equal(stuck.remaining, 1);
   const guessed = await muteUntilClean({ intervals: [{ start: 0.5, end: 2 }], duration: 5, render, listen: async () => [late] });
   assert.equal(guessed.intervals.length, 1);
+});
+
+test("speech signal reads real clip transcripts", () => {
+  const { speechSignal, speechAdjust } = require("../lib/captions.js");
+  const say = (...lines) => ({ transcription: lines.map(text => ({ text })) });
+  // Music only, and a muted stretch whisper hears as "You".
+  assert.equal(speechSignal(say("[Music]", "[Music]", "[Music]")).empty, true);
+  assert.equal(speechSignal(say("You", "You")).empty, true);
+  assert.equal(speechAdjust(speechSignal(say("[Music]"))), -1);
+  // Disbelief and laughter in what the streamer says.
+  const disbelief = speechSignal(say("Oh, it's my biggest viewers, okay, hold on", "There's no way there's no way our top five"));
+  assert.deepEqual([disbelief.empty, disbelief.shock, disbelief.funny], [false, true, false]);
+  const laughing = speechSignal(say("What are you even saying?", "that's not even funny? I just laugh."));
+  assert.deepEqual([laughing.empty, laughing.funny], [false, true]);
+  assert.equal(speechAdjust(laughing), 0.5);
+  assert.equal(speechAdjust(undefined), 0);
+});
+
+test("a chat spike over music or silence loses to a slightly weaker moment with real speech", () => {
+  const { selectReviewedMoments } = require("../vod.cjs");
+  const talking = { transcription: [{ text: "There's no way, are you serious, that's hilarious" }] };
+  const { speechSignal } = require("../lib/captions.js");
+  const moments = [
+    { at: 100, rank: 3.5, speech: speechSignal({ transcription: [{ text: "[Music]" }] }) },
+    { at: 500, rank: 3.0, speech: speechSignal(talking) },
+    { at: 900, rank: 2.0 }
+  ];
+  assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
+  // Moments nobody transcribed keep their chat rank.
+  assert.deepEqual(selectReviewedMoments([{ at: 1, rank: 2 }, { at: 2, rank: 3 }], 1).map(m => m.at), [2]);
+});
+
+test("weak volume-only moments are dropped instead of padding the export", () => {
+  const { selectReviewedMoments, isWeakMoment } = require("../vod.cjs");
+  const funny = { at: 100, rank: 3, vibe: { label: "funny" } };
+  const bland = { at: 500, rank: 2.9, vibe: { label: null }, signals: { clipMentions: 0 } };
+  const asked = { at: 900, rank: 2.5, vibe: { label: null }, signals: { clipMentions: 3 } };
+  const spoken = { at: 1300, rank: 2.4, vibe: { label: null }, signals: { clipMentions: 0 }, speech: { funny: true } };
+  assert.equal(isWeakMoment(bland), true);
+  assert.equal(isWeakMoment(funny), false);
+  assert.equal(isWeakMoment(asked), false);
+  assert.equal(isWeakMoment(spoken), false);
+  // Unclassified moments (no vibe) are never called weak.
+  assert.equal(isWeakMoment({ at: 1, rank: 1 }), false);
+  assert.deepEqual(selectReviewedMoments([funny, bland, asked, spoken], 4).map(m => m.at), [100, 900, 1300]);
+  // Nothing stands out: still export the best one.
+  assert.deepEqual(selectReviewedMoments([bland, { ...bland, at: 600, rank: 1 }], 2).map(m => m.at), [500]);
 });

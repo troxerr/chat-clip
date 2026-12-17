@@ -2,6 +2,24 @@
   "framework": null,
   "buildCommand": null,
   "functions": {
-    "api/vod.js": { "maxDuration": 70, "supportsCancellation": true }
-  }
+    "api/vod.js": {
+      "maxDuration": 70,
+      "supportsCancellation": true
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    }
+  ]
 }

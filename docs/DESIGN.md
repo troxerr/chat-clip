@@ -20,7 +20,11 @@ The apps use the look of clipspike.com. `site/home.css` is the source for colour
 | Muted text | `#adadb8` | `#5f536e` |
 | Accent (links, selection, focus) | `#bf94ff` | `#5f24b5` |
 | Accent fill, with `#10091c` text | `#9d5cff` | `#9d5cff` |
-| Data and thresholds | `#5cc8d8` | `#0b6b7a` |
+| Data and thresholds | `#d5bcff` | `#6732a8` |
+
+Use Twitch purple `#9146ff` for waveform bars and progress. Video wordmarks and URLs use `#a970ff`. Pair it with `#bf94ff` for two-line hooks. Keep subtitle text white except for the highlighted word. Reserve red, amber and green for status indicators.
+
+Run `zsh tools/package_brand.sh` on macOS to package the purple profile artwork for the site and desktop builds.
 
 Follow the system appearance. Badges drawn on video stay dark in both.
 
@@ -35,7 +39,7 @@ Follow the system appearance. Badges drawn on video stay dark in both.
 - 8px corners on controls, 12px on panels, hairline borders, no drop shadows or decorative gradients.
 - One primary button in a page's content. Other actions are outlined or plain text.
 - Every list and grid has loading, empty and error states. Keyboard focus is always visible, and motion stops when the system asks for reduced motion.
-- The signature is the chat-spike meter: bars with a cyan threshold line. It appears only where real data exists.
+- The signature is the chat-spike meter: bars with a lavender threshold line. It appears only where real data exists.
 
 ## Mac app
 

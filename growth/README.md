@@ -22,14 +22,14 @@ Store only the values you need in `growth/data/.env`, one KEY=value per line. Th
 
 | Variables | Enables |
 | --- | --- |
-| TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET | Twitch app credentials for discovery. Samples English streams with 20–500 current viewers in selected games, queues up to five recent public replays per run. This is a snapshot of live viewers. |
+| TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET | Twitch app credentials for discovery. Samples English streams with 10–100 current viewers in selected games, queues up to 30 recent public replays per run. This is a snapshot of live viewers. |
 | REDDIT_USER and REDDIT_TOKEN | Approved Reddit API account and valid OAuth read token for weekly search. Replace expired tokens. |
 | OLLAMA_MODEL | Optional local draft rewrite, e.g. llama3.1:8b, with Ollama running locally. Leave unset for templates. |
 | CLIPSPIKE_WHISPER_MODEL | Local whisper.cpp model path if different from ClipSpike's default. Set CAPTIONS=off to skip transcription. |
 | PLAUSIBLE_API_KEY | Optional existing Stats API access for seven-day highlights campaign events and visitors. No subscription is created. |
 | GSC_TOKEN and optional GSC_SITE | Search Console OAuth read token and property, default sc-domain:clipspike.com. Refresh expired tokens. |
 
-Scans call the repository's local scanner on up to five jobs per run and cover the first five hours. They generate Twitch timestamp links. Jobs stop after three failed attempts. See the dashboard report and replay queue. Reports use UTC dates, overwrite the same day's text file and retain history in SQLite. A successful process can still report individual source failures. Analytics depend on consent, configured events and campaign links. Download and checkout clicks do not establish sales.
+Scans call the repository's local scanner on up to 30 jobs per run and cover the first five hours. They generate Twitch timestamp links. Jobs stop after three failed attempts. See the dashboard report and replay queue. Reports use UTC dates, overwrite the same day's text file and retain history in SQLite. A successful process can still report individual source failures. Analytics depend on consent, configured events and campaign links. Download and checkout clicks do not establish sales.
 
 ## Operations
 
@@ -62,13 +62,15 @@ Use a restricted Search Console service account with its key in growth/data/gsc.
 
 [Review drafts](http://127.0.0.1:4387/#videos). The Earlier videos filter shows the previous motion graphics. The original approval and publisher workflow still applies. **Regenerate preview** applies the four narration lines to the local render, updates matching hook text in captions and saves the new draft. Check the product data, fixed supporting headlines, subtitle timing and platform copy before approving. Regeneration never approves. Approved or claimed files are protected against replacement.
 
-The daily job fills up to two open slots in a six-draft queue, with a finite bank of 24 distinct scripts. **Run now** also runs that job. To fill all six slots manually, run `node growth/main.mjs studio`. The older `tutorials` command is available only for legacy drafts. The studio uses browser captures from the local VOD checker with simulated ranked, tournament and speedrun data. It never downloads Twitch footage. Separate rights-cleared footage placed in the approved input folder still follows the existing import process.
+The daily job fills up to two open slots in a six-draft queue, using the daily script inbox, 24 original scripts and offline editing exercises. Today recommends the first two drafts and counts Central time approvals. Series with at least three visited videos and 100 tracked checker views are ranked by scan completions per view. **Run now** also runs that job. To fill all six slots manually, run `node growth/main.mjs studio`. The older `tutorials` command is available only for legacy drafts. The studio uses browser captures from the local VOD checker with simulated ranked, tournament and speedrun data. It never downloads Twitch footage. Separate rights-cleared footage placed in the approved input folder still follows the existing import process.
 
 The five series target a 35/25/20/10/10 mix subject to script availability. Each script has three hook options. The quality score checks format, timing coverage and copy length. It does not predict views. Whisper supplies matching word offsets. Unmatched words are spaced within the synthesized line. The 9:16 JPEG cover is also the opening frame design. Platform-specific cover selection may differ.
 
 ### Local setup and verification
 
-This Mac uses Node 24, macOS Samantha, Arial Black, Python 3 with Pillow, FFmpeg, whisper-cli and ClipSpike's local base.en model. To restore isolated browser dependencies, run `npm install --prefix growth/data/renderer --no-audit --no-fund playwright-core@1.65.2` and `growth/data/renderer/node_modules/.bin/playwright-core install chromium`. Only local site files are served inside the isolated capture session. Render outputs, browser dependencies and analytics stay in ignored growth/data. Keep the Mac signed in.
+To install or repair the local narrator, run `bash growth/setup-narrator.sh` with uv installed. The installer checks the model and voice files against pinned SHA-256 hashes. Rendering uses Kokoro Michael in US English at 0.94 speed with no pitch shifting. The renderer measures median pitch per scene and flags a spread above 25% for review. The 24 kHz narration is mixed separately from the 16 kHz transcription copy. Missing model files stop rendering instead of silently changing voices.
+
+This Mac uses Node 24, Arial Black, Python 3 with Pillow, FFmpeg, whisper-cli and ClipSpike's local base.en model. To restore isolated browser dependencies, run `npm install --prefix growth/data/renderer --no-audit --no-fund playwright-core@1.65.2` and `growth/data/renderer/node_modules/.bin/playwright-core install chromium`. Only local site files are served inside the isolated capture session. Render outputs, browser dependencies and analytics stay in ignored growth/data. Keep the Mac signed in.
 
 - `node --test growth/*.test.mjs growth/test.mjs` checks the catalog, tracking and queue.
 - `node growth/studio-smoke.mjs` tests a real voiceover regeneration in a disposable database after the first batch.

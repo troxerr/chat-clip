@@ -66,7 +66,10 @@ async function main(){
     store.close()
     const ideas=bank(root)
     console.log(JSON.stringify({pending:ideas.filter(a=>!history.some(x=>x.studio.number===a.number)).length,
+      performance:history.map(x=>({hook:x.studio.lines[0],seriesId:x.studio.seriesId,
+        visits:x.posts.reduce((n,p)=>n+(p.visits||0),0),completions:x.posts.reduce((n,p)=>n+(p.completions||0),0)}))
+        .filter(x=>x.visits).sort((a,b)=>b.completions-a.completions||b.visits-a.visits).slice(0,5),
       samples:Object.fromEntries(Object.entries(samples).map(([k,v])=>[k,v.spikes])),
-      recent:[...prior,...ideas].slice(-30).map(x=>x.lines[0]),rules:'add accepts a JSON array of 1-2 objects {sample,rank (0-2),seriesId (0 discovery,1 tips,2 detective,3 comparison,4 tutorial),lines,heads}. Four spoken lines 8-90 characters each, max 12 words each, 32-41 words total, opening <=48 characters. Four heads each two short parts separated by |, max 16 characters per part. Panels show chart, selected peak, chart, selected peak.'}))
+      recent:[...prior,...ideas].slice(-30).map(x=>x.lines[0]),rules:'Use performance as inspiration for new angles when available. Prioritize completions, avoid copying, and close with a specific next step. add accepts a JSON array of 1-2 objects {sample,rank (0-2),seriesId (0 discovery,1 tips,2 detective,3 comparison,4 tutorial),lines,heads}. Four spoken lines 8-90 characters each, max 12 words each, 32-41 words total, opening <=48 characters. Four heads each two short parts separated by |, max 16 characters per part. Panels show chart, selected peak, chart, selected peak.'}))
   }
 }

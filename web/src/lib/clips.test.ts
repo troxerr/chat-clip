@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mockClips } from '../data/clips'
 import {
+  hiddenFilterCount,
+  neighbors,
   defaultFilters,
   filterClips,
   filtersFromParams,
@@ -62,5 +64,17 @@ describe('formatters', () => {
     expect(formatOffset(65)).toBe('1:05')
     expect(formatViews(18420)).toBe('18.4K')
     expect(formatViews(950)).toBe('950')
+  })
+})
+
+describe('neighbors and hiddenFilterCount', () => {
+  it('finds the ids around an entry', () => {
+    expect(neighbors(['a', 'b', 'c'], 'b')).toEqual({ prev: 'a', next: 'c' })
+    expect(neighbors(['a', 'b', 'c'], 'a')).toEqual({ prev: undefined, next: 'b' })
+    expect(neighbors(['a', 'b', 'c'], 'z')).toEqual({})
+  })
+  it('counts only filters hidden behind the mobile sheet', () => {
+    expect(hiddenFilterCount(defaultFilters)).toBe(0)
+    expect(hiddenFilterCount({ ...defaultFilters, query: 'x', range: 'week', streamer: 'a', minScore: 70 })).toBe(2)
   })
 })

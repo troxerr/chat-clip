@@ -64,10 +64,22 @@ const other = {
   seo: ['SEO drafts', 'SEO'],
 }
 const videos = () => data.items.filter((r) => r.kind === 'Video')
+const launchOrder = [
+  'Your Twitch clips might be starting too late.',
+  'Watch what ten seconds of context changes.',
+  'Would a stranger understand your Twitch clip?',
+  'Which of these three moments would you clip?',
+]
+function priority(r) {
+  const index = launchOrder.indexOf(r.studio?.lines[0])
+  return index < 0 ? launchOrder.length : index
+}
+const remaining = () => Math.max(0, 2 - videos().filter(r => r.status === 'Approved' &&
+  r.updated && localDay(r.updated.replace(' ', 'T') + 'Z') === data.today).length)
 const review = () =>
   videos()
     .filter((r) => r.status === 'Review' && !r.posts.some((p) => p.state))
-    .sort((a, b) => Number(!!b.studio) - Number(!!a.studio) || a.id - b.id)
+    .sort((a, b) => Number(!!b.studio) - Number(!!a.studio) || priority(a) - priority(b) || a.id - b.id)
 const queue = () =>
   review().filter((r) => filter === 'All' || (filter === 'Earlier' ? !r.studio : r.studio?.series === filter))
 const current = () => queue()[idx]
@@ -214,6 +226,17 @@ function metrics(n) {
 function summaryRow({ r, posts, due }) {
   return `<a class="item" href="#calendar/${r.id}">${thumb(r)}<div class="grow"><h3>${title(r)}</h3><small>${when(due)} CT · ${posts.length === 3 ? 'All channels' : posts.map((p) => names[p.platform]).join(', ')}</small></div><div class="platforms">${posts.map((p) => icon(p.platform)).join('')}</div></a>`
 }
+function sprintSummary() {
+  const week = period(7)
+  const leads = data.items.filter(r => r.kind === 'Creator' && r.status === 'Review')
+  const threads = data.items.filter(r => r.kind === 'Discussion' && r.status === 'Review' && r.url.includes('reddit.com/r/'))
+  const [best] = placements().filter(({p})=>p.visits>0)
+    .sort((a,b)=>b.p.completions-a.p.completions || b.p.visits-a.p.visits)
+  const signal = best ? 'Most tracked activity · ' + esc(best.p.platform) + ' · ' + title(best.r) + ' · ' + best.p.visits + ' checker views · ' + best.p.completions + ' completions' : 'Waiting for tracked post visits.'
+  const issue = week.checker >= 20 && week.scans / week.checker < .16 ? '<p>Check the scan form and errors. Fewer than 16% of checker views led to a completed scan.</p>' : ''
+  return details('7-day goals · ' + val(week.views) + ' / 250 page views · ' + val(week.scans) + ' / 40 scans',
+    '<p>' + signal + '</p>' + issue + '<a href="#outreach">Review up to ' + Math.min(5,leads.length) + ' creators</a> · <a href="#community">' + threads.length + ' Reddit drafts</a><p>Check timestamps and community rules before sharing. No automatic messages.</p>')
+}
 function today() {
   const rows = review(),
     jobs = placements(),
@@ -227,7 +250,7 @@ function today() {
   const stale = data.synced && Date.now() - Date.parse(data.synced) > day * 1.5
   return (
     head('Today', full(Date.now()), '<a href="#analytics">Last 7 days ↗</a>') +
-    metrics(7) +
+    metrics(7) + sprintSummary() +
     (problems.length
       ? `<div class="notice">${problems.length} placements need attention. <a href="#calendar">Check schedules →</a></div>`
       : '') +
@@ -236,14 +259,14 @@ function today() {
         ? '<div class="stack">' +
           rows
             .filter((r) => r.studio)
-            .slice(0, 3)
+            .slice(0, remaining() || 1)
             .reverse()
             .map(thumb)
             .join('') +
           '</div>'
         : ''
     }
- <div><div class="eyebrow">Review queue</div><h2>${rows.length ? rows.length + ' video' + (rows.length === 1 ? '' : 's') + ' ready to review' : 'You’re caught up'}</h2><p>${rows.length ? 'Next up · ' + title(rows[0]) : 'New drafts appear here after generation.'}</p></div>
+ <div><div class="eyebrow">Daily approvals · ${2 - remaining()} of 2</div><h2>${rows.length ? remaining() ? 'Review ' + Math.min(rows.length, remaining()) + ' today' : 'Daily goal met' : 'You’re caught up'}</h2><p>${rows.length ? rows.length + ' available · ' + title(rows[0]) : 'New drafts appear here after generation.'}</p></div>
  ${rows.length ? '<a class="button primary" href="#videos">Review videos →</a>' : ''}</section>
  <div class="columns">${panel('Upcoming posts', upcoming.map(summaryRow).join('') || empty('No upcoming posts.'), '<a href="#calendar">Calendar →</a>')}
  ${panel(
@@ -327,7 +350,7 @@ function content() {
   ]
   const top = head(
     'Content',
-    'Review one video at a time.',
+    remaining() ? remaining() + ' more for today · All drafts remain available.' : 'Daily goal met. Additional approvals fill future slots.',
     `<select id="filter" aria-label="Filter videos">${filters.map((f) => `<option ${filter === f ? 'selected' : ''} value="${esc(f)}">${esc(f === 'All' ? 'All videos' : f === 'Earlier' ? 'Earlier videos' : f)}</option>`).join('')}</select>`,
   )
   if (!r)
@@ -598,14 +621,15 @@ function secondary() {
       label,
       'Saving drafts here never sends or publishes them.',
       route === 'community'
-        ? external('https://www.reddit.com/search/?q=twitch%20clipper&sort=new', 'Search Reddit')
+        ? external('https://www.reddit.com/search/?q=twitch%20clipper%20OR%20%22edit%20vods%22%20OR%20%22twitch%20highlights%22%20OR%20%22free%20AI%20clipping%22&sort=new&t=week', 'Search Reddit')
         : '',
     ) +
     (data.items
       .filter((r) => r.kind === kind)
-      .map((r) =>
+      .sort((a,b)=>Number(b.status==='Review')-Number(a.status==='Review') || (route==='community' ? Number(b.url.includes('reddit.com/r/'))-Number(a.url.includes('reddit.com/r/')) : 0) || b.score-a.score || b.id-a.id)
+      .map((r,i) =>
         panel(
-          esc(r.title),
+          (r.status==='Review' && (route==='outreach' && i<5 || route==='community' && i<3 && r.url.includes('reddit.com/r/')) ? 'Suggested · ' : '') + esc(r.title),
           `<p>${external(r.url, 'Open source')}</p><textarea id="draft-${r.id}" aria-label="Draft">${esc(r.draft)}</textarea><div class="tabs">
  <select id="status-${r.id}" aria-label="Status">${['Review', 'Approved', 'Contacted', 'Published', 'Skipped'].map((k) => '<option ' + (k === r.status ? 'selected' : '') + '>' + k + '</option>').join('')}</select>
  ${btn('write-' + r.id, 'Save', 'primary')}${btn('copy-' + r.id, 'Copy draft')}</div>`,
