@@ -153,3 +153,12 @@ test("a funny crowd keeps most of its bonus when the jump over a busy chat is mo
   assert.ok(plain.zScore > 1 && plain.zScore < 3, `z ${plain.zScore}`);
   assert.ok(funny.rank - plain.rank >= 1.5, `bonus ${funny.rank - plain.rank}`);
 });
+
+test("a big chat jump with no funny, shocking or hype character ranks lower once chat is classified", () => {
+  const base = { history: historyOf(10), participants: 30, reactions: 12 };
+  const unclassified = reactions.evaluateReaction(base).rank;
+  const bland = reactions.evaluateReaction({ ...base, vibe: { funny: 0, shock: 0, hype: 0, generic: 0 } }).rank;
+  const laughing = reactions.evaluateReaction({ ...base, vibe: { funny: 12, shock: 0, hype: 0, generic: 0 } }).rank;
+  assert.ok(bland < unclassified, `${bland} < ${unclassified}`);
+  assert.ok(laughing > unclassified, `${laughing} > ${unclassified}`);
+});
