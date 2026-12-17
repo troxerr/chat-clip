@@ -178,6 +178,12 @@
     // Past the pace cap, a much bigger funny or shocking crowd still wins.
     const crowd = flavor > 0 ? Math.min(2, 0.6 * Math.log2(Math.max(1, zScore / 8))) : 0;
     const surge = flavor > 0 ? Math.min(1.25, Math.max(0, (participantCount - previous) / scale) * 0.25) : 0;
+    // A big jump in chat that is neither funny, shocking nor hyped (greetings,
+    // command spam, a lull ending) is weak evidence of a clip-worthy moment.
+    // Only applied when the caller classified the chat.
+    const classified = Object.prototype.hasOwnProperty.call(vibe, "funny");
+    const character = Math.max(funnyShare, shockShare, 0.8 * hypeShare);
+    const paceWeight = classified ? 0.7 + 0.3 * Math.min(1, character / 0.25) : 1;
     const reasons = [];
     let trigger = true;
     if (participantCount < threshold) {
@@ -197,7 +203,7 @@
       trigger,
       score: round(participantCount / Math.max(1, middle)),
       zScore: round(zScore),
-      rank: Math.min(8, zScore) * (0.5 + reactionCount / Math.max(1, participantCount)) * (1 - 0.4 * genericShare) +
+      rank: Math.min(8, zScore) * (0.5 + reactionCount / Math.max(1, participantCount)) * (1 - 0.4 * genericShare) * paceWeight +
         2 * energy + flavor + crowd + surge + Math.min(1.5, Math.max(0, clipRequests) * 0.5),
       vibe: {
         label: vibeLabel(vibe, participantCount),
