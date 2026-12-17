@@ -10,7 +10,7 @@
   --accent-fill: #9d5cff;
   --accent-hover: #b07bff;
   --on-accent: #10091c;
-  --data: #5cc8d8;
+  --data: #d5bcff;
   --live: #ff6b6b;
   --warn: #f5c451;
   --warn-bg: #2a2210;
@@ -33,7 +33,7 @@
     --text: #21182e;
     --muted: #5f536e;
     --accent: #5f24b5;
-    --data: #0b6b7a;
+    --data: #6732a8;
     --live: #b3261e;
     --warn: #7a4e00;
     --warn-bg: #fdf0d5;
@@ -71,7 +71,7 @@ main:focus-visible { outline: none; }
 .topbar-row { display: flex; align-items: center; gap: 2rem; min-height: 64px; }
 .brand-link { display: flex; align-items: center; gap: .6rem; color: var(--text); text-decoration: none; }
 .brand-link img { display: block; border-radius: 6px; }
-.brand { font-size: 1.05rem; font-weight: 800; letter-spacing: -.01em; }
+.brand { color: var(--accent); font-size: 1.05rem; font-weight: 800; letter-spacing: -.01em; }
 .brand b { color: var(--accent); font-weight: inherit; }
 .site-nav { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
 .nav, .product-nav { display: flex; align-items: center; gap: 1.5rem; }
@@ -160,7 +160,7 @@ input:hover, select:hover { border-color: var(--muted); }
 /* badges sit on video, so they stay dark in both themes */
 .score, .dur, .mature-tag { position: absolute; z-index: 1; border-radius: 4px; background: #0e0e10e0; color: #efeff1; font: 500 .75rem/1.4 var(--font-mono); font-variant-numeric: tabular-nums; padding: .1rem .4rem; }
 .score { top: .5rem; left: .5rem; }
-.score-high { color: #5cc8d8; }
+.score-high { color: #d5bcff; }
 .score-mid { color: #efeff1; }
 .score-low { color: #adadb8; }
 .dur { bottom: .5rem; right: .5rem; }

@@ -12,7 +12,7 @@ async function request(url, options = {}) {
   return response
 }
 
-export async function discover(seen, queue, limit = 5) {
+export async function discover(seen, queue, limit = 30) {
   const body = new URLSearchParams({
     client_id: env.TWITCH_CLIENT_ID,
     client_secret: env.TWITCH_CLIENT_SECRET,
@@ -33,11 +33,11 @@ export async function discover(seen, queue, limit = 5) {
   for (const game of games
     .slice(5)
     .sort(() => Math.random() - 0.5)
-    .slice(0, 6)) {
+    .slice(0, 15)) {
     const streams = await list('streams', { game_id: game.id, language: 'en', first: 100 })
     for (const s of streams.data) {
-      if (s.viewer_count < 20 || s.viewer_count > 500 || seen(s.user_login)) continue
-      if (++checks > 18) return
+      if (!s.user_login || !s.user_id || s.viewer_count < 10 || s.viewer_count > 100 || seen(s.user_login)) continue
+      if (++checks > 110) return
       const videos = await list('videos', { user_id: s.user_id, type: 'archive', first: 5 })
       const video = videos.data.find(
         (v) =>
@@ -88,6 +88,18 @@ export function readScan(stdout, id) {
   }
 }
 
+export const redditSearch = '"twitch highlights" OR "twitch clipper" OR "edit vods" OR "opusclip alternative" OR "find highlights" OR "free twitch clip finder" OR "free AI clipping" OR "edit long streams"'
+export function discussionDraft(title){
+  const advice = /vertical|tiktok|shorts/i.test(title)
+    ? 'Start with the payoff, then rewind for context before cropping. Check the score and subtitles are still visible on a phone.'
+    : /long|hours|edit/i.test(title)
+    ? 'For a long replay, mark the biggest chat bursts and watch ten seconds before each. Skip raids and keep the setup for each cut.'
+    : /free|alternative|tool|clipper/i.test(title)
+    ? 'For a free first pass, use stream markers and chat timestamps. You can jump to the moment on Twitch and trim the clip there.'
+    : 'Look just before a burst of chat reactions and compare it with your stream markers. In quiet streams, markers are often more useful.'
+  return advice + ' I built ClipSpike to find those timestamps in Twitch replays with public chat. The checker is free. ' + checker('reddit')
+}
+
 export function feedItems(xml, redditOnly = false) {
   if (!/<(rss|feed|rdf:RDF)\b/i.test(xml)) throw Error('Expected RSS or Atom')
   const clean = (s) =>
@@ -127,7 +139,7 @@ export function feedItems(xml, redditOnly = false) {
         url,
         score,
         draft:
-          tip + ' I built a free checker for that first pass if it helps. ' + checker(new URL(url).hostname),
+          redditOnly ? discussionDraft(title) : tip + ' I built a free checker for that first pass if it helps. ' + checker(new URL(url).hostname),
       },
     ]
   })
@@ -207,7 +219,7 @@ export async function reddit() {
     await request(
       'https://oauth.reddit.com/search?' +
         new URLSearchParams({
-          q: '"twitch highlights" OR "twitch clipper" OR "edit vods" OR "opusclip alternative"',
+          q: redditSearch,
           sort: 'new',
           t: 'week',
           limit: 25,
@@ -226,9 +238,7 @@ export async function reddit() {
       title: p.title,
       url: 'https://www.reddit.com' + p.permalink,
       score: /how|need|looking|alternative|recommend|\?/i.test(p.title) ? 90 : 30,
-      draft:
-        'If you have a Twitch replay with public chat, check just before big bursts of messages. Skip raids and compare with stream markers. I built ClipSpike to find those timestamps for free. ' +
-        checker('reddit'),
+      draft: discussionDraft(p.title),
     }))
 }
 

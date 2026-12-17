@@ -110,3 +110,37 @@ test("energy requires independent support and cannot bypass the pace gate", () =
   assert.equal(reactions.isReaction("LET’S GOOOO"), true);
   assert.equal(reactions.isReaction("lets gossip"), false);
 });
+
+test("classifies funny, shocking, hype and filler chat", () => {
+  const kind = (text) => reactions.classifyChat(text);
+  assert.equal(kind("LMAOOO 💀").funny, true);
+  assert.equal(kind("wtf did he just say").shock, true);
+  assert.equal(kind("is this real???").shock, true);
+  assert.equal(kind("LETS GOOOO").hype, true);
+  assert.equal(kind("gg").generic, true);
+  assert.equal(kind("hi").funny, false);
+  assert.equal(kind("lol gg").generic, false);
+});
+
+test("funny or shocking crowds outrank plain hype and filler of equal size", () => {
+  const base = { history: historyOf(10), participants: 20, reactions: 10 };
+  const rank = (vibe) => reactions.evaluateReaction({ ...base, vibe }).rank;
+  const plain = rank({});
+  assert.ok(rank({ funny: 12 }) > rank({ hype: 12 }));
+  assert.ok(rank({ shock: 12 }) > rank({ hype: 12 }));
+  assert.ok(rank({ hype: 12 }) > plain);
+  assert.ok(rank({ generic: 12 }) < plain);
+  assert.equal(reactions.evaluateReaction({ ...base, vibe: { funny: 12 } }).vibe.label, "funny");
+  assert.equal(reactions.evaluateReaction(base).vibe.label, null);
+});
+
+test("vibe tally counts each chatter once per category", () => {
+  const tally = reactions.createVibeTally();
+  tally.add("a", "KEKW");
+  tally.add("a", "LMAO");
+  tally.add("b", "gg");
+  tally.add("c", "wtf");
+  assert.deepEqual(tally.counts(), { funny: 1, shock: 1, hype: 0, generic: 1 });
+  tally.clear();
+  assert.deepEqual(tally.counts(), { funny: 0, shock: 0, hype: 0, generic: 0 });
+});

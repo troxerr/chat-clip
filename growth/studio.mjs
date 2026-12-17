@@ -83,7 +83,7 @@ export async function renderStudio(root,number,lines,revision=0,idea) {
   const tmp=mkdtempSync(base+'/.render-')
   try {
     const input=JSON.stringify({...spec,screens:await capture(root),model:captions.modelPath()})
-    const job=run('python3',[fileURLToPath(new URL('./studio.py',import.meta.url))],{cwd:tmp,timeout:180000})
+    const job=run('python3',[fileURLToPath(new URL('./studio.py',import.meta.url))],{cwd:tmp,timeout:360000})
     job.child.stdin.on('error',()=>{})
     job.child.stdin.end(input)
     await job
@@ -91,12 +91,14 @@ export async function renderStudio(root,number,lines,revision=0,idea) {
     const report=JSON.parse((await run('ffprobe',['-v','error','-show_streams','-of','json',tmp+'/video.mp4'])).stdout)
     if(!report.streams.some(x=>x.width===1080&&x.height===1920&&x.duration>=15&&x.duration<=30)||!report.streams.some(x=>x.codec_name==='aac'))throw Error('Invalid output')
     const tips=[]
+    const pitch=timing.narration.medianHz
+    if(Math.max(...pitch)/Math.min(...pitch)>1.25)tips.push('Check the shift in voice pitch between scenes.')
     if(timing.alignment<65)tips.push('Review subtitle timing where speech recognition missed words.')
     if(spec.lines[0].length>48)tips.push('Shorten the opening question.')
     if(spec.lines.some(x=>x.split(' ').length>12))tips.push('Shorten longer sentences for easier listening.')
-    const meta={...spec,revision,duration:timing.duration,alignment:timing.alignment,score:Math.round(75+timing.alignment*.25)-tips.length*10,tips}
+    const meta={...spec,revision,narration:timing.narration,duration:timing.duration,alignment:timing.alignment,score:Math.round(75+timing.alignment*.25)-tips.length*10,tips}
     writeFileSync(tmp+'/details.json',JSON.stringify(meta))
-    for(const f of ['mix.wav','voice.wav','words.json','speech.aiff'])rmSync(tmp+'/'+f,{force:true})
+    for(const f of ['mix.wav','voice.wav','words.json','narration.wav'])rmSync(tmp+'/'+f,{force:true})
     if(existsSync(folder))throw Error('Render already exists')
     renameSync(tmp,folder)
     return {title:spec.series+' · '+spec.lines[0],draft:spec.draft,code:folder+'/video.mp4'}

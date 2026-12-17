@@ -69,7 +69,8 @@ test('mock Twitch selects a public completed replay in range and analytics maps 
     { data: Array(6).fill({ id: 'game' }) },
     { data: [
       { viewer_count: 10 },
-      { viewer_count: 120, user_login: 'test', id: 'live', user_id: '42' },
+      { viewer_count: 120, user_login: 'large', user_id: '41' },
+      { viewer_count: 10, user_login: 'test', id: 'live', user_id: '42' },
       { viewer_count: 100, user_login: 'overflow', id: 'extra', user_id: '43' },
     ] },
     {
@@ -87,9 +88,9 @@ test('mock Twitch selects a public completed replay in range and analytics maps 
   await discover(
     () => false,
     (...args) => queued.push(args),
-    1, // Four existing retries leave one slot in the batch.
+    1, // Existing retries leave one slot in the batch.
   )
-  assert.deepEqual(queued, [['88', 'test', 120]])
+  assert.deepEqual(queued, [['88', 'test', 10]])
   assert.deepEqual(await metrics(), [['share', 'pageview', 5, 3]])
 })
 
@@ -193,4 +194,29 @@ test('tutorial drafts refill only open review slots and never authorize uploads'
   assert.equal((await app.tutorials()).length,1)
   assert.deepEqual(app.uploads.list(),[])
   assert.equal(app.snapshot().items.length,4)
+})
+
+test('discussion drafts match editing intent and preserve affiliation and tracking',async()=>{
+  const {discussionDraft}=await import('./sources.mjs')
+  const vertical=discussionDraft('How do I make Twitch shorts?')
+  const long=discussionDraft('How to edit long streams?')
+  assert.match(vertical,/phone/)
+  assert.match(long,/ten seconds/)
+  for(const text of [vertical,long,discussionDraft('Best free clipper?')]){
+    assert.match(text,/I built ClipSpike/)
+    assert.match(text,/utm_source=reddit/)
+  }
+})
+
+test('researched community replies are link-free, deduplicated and review only', async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {saveReplies}=await import('./community.mjs')
+  const db=new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec('CREATE TABLE items(kind,code UNIQUE,title,url,draft,score,status)')
+  const row={url:'https://www.reddit.com/r/Twitch/comments/abc/one/',title:'VOD tips',draft:'Try watching the ten seconds before the chat spike.'}
+  assert.equal(saveReplies(db,[row]),1)
+  assert.equal(saveReplies(db,[{...row,url:row.url+'other/'}]),0)
+  assert.equal(db.prepare('SELECT status FROM items').get().status,'Review')
+  assert.throws(()=>saveReplies(db,[{...row,draft:row.draft+' https://example.org'}]))
 })

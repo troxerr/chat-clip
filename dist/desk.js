@@ -46,6 +46,7 @@ let paceHistory = [];
 let viewers = new Set();
 let reactors = new Set();
 const expressive = new Set();
+const vibeTally = REACT.createVibeTally();
 let emoteCounts = new Map();
 let messageCount = 0;
 let mimeType = "";
@@ -357,6 +358,7 @@ function handleLine(raw, ws) {
       messageCount += 1;
       if (REACT.isReaction(event.text, emotes)) reactors.add(user);
       if (REACT.isExpressive(event.text)) expressive.add(user);
+      vibeTally.add(user, event.text);
       REACT.collectEmotes(event.text, emotes, emoteCounts);
     }
     showMessage(event.nick, event.text);
@@ -421,6 +423,7 @@ function connect() {
     viewers.clear();
     reactors.clear();
     expressive.clear();
+  vibeTally.clear();
     emoteCounts.clear();
     messageCount = 0;
     updateHealth();
@@ -895,6 +898,7 @@ function load(name) {
   viewers.clear();
   reactors.clear();
   expressive.clear();
+  vibeTally.clear();
   emoteCounts.clear();
   messageCount = 0;
   lastAuto = 0;
@@ -936,6 +940,7 @@ function tick() {
     viewers.clear();
     reactors.clear();
     expressive.clear();
+  vibeTally.clear();
     emoteCounts.clear();
     messageCount = 0;
     updateSparkline(null, 0);
@@ -948,13 +953,14 @@ function tick() {
     participants,
     reactions,
     expressive: expressive.size,
+    vibe: vibeTally.counts(),
     settings
   });
   updateSparkline(evaluation, participants);
 
   if (stream && !pending && Date.now() - lastAuto >= settings.autoCooldownMs && evaluation.trigger) {
     const top = REACT.topEmotes(emoteCounts);
-    const reason = `Chat spike · ${participants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
+    const reason = `Chat spike${evaluation.vibe.label ? ` · ${evaluation.vibe.label}` : ""} · ${participants} viewers${top.length ? ` · ${top[0].name} ×${top[0].count}` : ""}`;
     requestClip({
       trigger: "auto",
       reason,
@@ -976,6 +982,7 @@ function tick() {
   viewers.clear();
   reactors.clear();
   expressive.clear();
+  vibeTally.clear();
   emoteCounts.clear();
   messageCount = 0;
 }

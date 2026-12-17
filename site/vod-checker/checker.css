@@ -1,6 +1,6 @@
 .checker-nav, .checker { width: min(100% - 2rem, 65rem); margin-inline: auto; }
 .checker-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.75rem; }
-.checker-brand { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; text-decoration: none; }
+.checker-brand { color: var(--accent); display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; text-decoration: none; }
 .checker-nav a { color: var(--ink); }
 .checker { padding: clamp(1.5rem, 5vw, 4rem) 0 5rem; }
 .checker h1 { font-size: clamp(2.15rem, 6vw, 4.2rem); line-height: 1.06; margin: 0 0 .85rem; }

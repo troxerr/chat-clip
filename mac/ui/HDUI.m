@@ -36,8 +36,8 @@ static NSColor *HDFill(void) { return HDHex(@"#9D5CFF"); }
 static NSColor *HDOnFill(void) { return HDHex(@"#10091C"); }
 // Native segmented controls and sliders draw white on their tint, so it has to be deeper than the fill.
 static NSColor *HDControlTint(void) { return HDDynamic(@"#5F24B5", @"#7C45DB"); }
-// Cyan is for thresholds and data only.
-static NSColor *HDData(void) { return HDDynamic(@"#0B6B7A", @"#5CC8D8"); }
+// Lavender distinguishes thresholds from the purple bars.
+static NSColor *HDData(void) { return HDDynamic(@"#6732A8", @"#D5BCFF"); }
 static NSColor *HDBar(void) { return HDDynamic(@"#B7A5D0", @"#5A4A78"); }
 
 // Snapshot dynamic colors under the owning view's appearance before AppKit tints icons.
@@ -973,8 +973,7 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   [icon.widthAnchor constraintEqualToConstant:28].active = YES;
   [icon.heightAnchor constraintEqualToConstant:28].active = YES;
   [brand addArrangedSubview:icon];
-  NSMutableAttributedString *name = [[NSMutableAttributedString alloc] initWithString:@"ClipSpike" attributes:@{NSFontAttributeName:HDDisplay(14), NSForegroundColorAttributeName:HDText()}];
-  [name addAttribute:NSForegroundColorAttributeName value:HDAccentText() range:NSMakeRange(4, 5)];
+  NSMutableAttributedString *name = [[NSMutableAttributedString alloc] initWithString:@"ClipSpike" attributes:@{NSFontAttributeName:HDDisplay(14), NSForegroundColorAttributeName:HDAccentText()}];
   [brand addArrangedSubview:[NSTextField labelWithAttributedString:name]];
   [stack addArrangedSubview:brand]; [stack setCustomSpacing:24 afterView:brand];
   NSArray *items = @[

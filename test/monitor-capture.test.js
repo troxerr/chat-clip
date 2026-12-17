@@ -75,14 +75,15 @@ test("Twitch live and VOD select the same peak and cut for adjacent reactions", 
   const scan = scanChat(comments, { start: 35, end: 120, minGapSec: 1 });
   const [first, second] = scan.moments;
   assert.equal(scan.total, 2);
-  assert.equal(first.at, 105);
+  // A laughing crowd outranks the clip request that follows it, in live and VOD alike.
+  assert.equal(first.at, 100);
   assert.equal(second.at, 115);
   const bounds = highlightBounds({
     first: first.reactionStart, last: first.reactionEnd, peak: first.at, windowSec: scan.windowSec
   });
   assert.deepEqual([h.run("pending.start"), h.run("pending.end")], [bounds.start, bounds.end]);
   assert.equal(h.run("pending.center"), 100);
-  assert.equal(h.run("pending.burst.peak"), 105);
+  assert.equal(h.run("pending.burst.peak"), 100);
   assert.equal(h.run("pending.burst.last"), 105);
   assert.equal(h.records.filter(r => r.kind === "window")[1].clipRequests, 20);
   assert.equal(h.run("channel"), "example");

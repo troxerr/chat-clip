@@ -185,7 +185,15 @@ export function engine(root) {
       views:i.posts.reduce((s,p)=>s+(p.visits||0),0),
       wins:i.posts.reduce((s,p)=>s+(p.completions||0),0)}))
     const created=[]
-    for(const idea of plan(history,room,bank(root),selectTopics)){
+    const ideas=bank(root)
+    // Prefer proven series only with enough traffic. Preserve FIFO on ties.
+    const weight=id=>{
+      const group=history.filter(h=>h.seriesId===id && h.views>0)
+      const visits=group.reduce((total,h)=>total+h.views,0)
+      return group.length>=3 && visits>=100 ? group.reduce((total,h)=>total+h.wins,0)/visits : 0
+    }
+    ideas.sort((a,b)=>weight(b.seriesId)-weight(a.seriesId))
+    for(const idea of plan(history,room,ideas,selectTopics)){
       const {number}=idea
       const path=resolve(root,'exports','studio',number+'-0','video.mp4')
       const existing=details(path)
@@ -232,7 +240,7 @@ export function engine(root) {
         await attempt('Site traffic', async () => notes.add(await traffic(root)))
       if (process.env.GSC_TOKEN || existsSync(resolve(root,'gsc.json')) || existsSync(resolve(root,'gsc-oauth.json')))
         await attempt('Search Console', async () => notes.add(await seo(root)))
-      const slots = 5 - sql("SELECT count(*) AS n FROM jobs WHERE state='pending'").get().n
+      const slots = 30 - sql("SELECT count(*) AS n FROM jobs WHERE state='pending'").get().n
       if (slots <= 0) notes.add('Twitch discovery paused while queued replays are processed.')
       else if (process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET)
         await attempt('Discovery', async () => {
@@ -263,12 +271,12 @@ export function engine(root) {
           notes.add(new URL(feed).hostname + ' returned ' + results.length + ' matches')
         })
       for (const job of sql(
-        "SELECT * FROM jobs WHERE state='pending' ORDER BY rowid LIMIT 5",
+        "SELECT * FROM jobs WHERE state='pending' ORDER BY rowid LIMIT 30",
       ).all()) {
         await attempt('VOD ' + job.id, async () => {
           try {
             const item = await scan(job.id)
-            if (item.times.length)
+            if (item.times.length && (!job.owner || item.owner === job.owner.toLowerCase()))
               await add(
                 'Creator',
                 'creator:' + item.owner,

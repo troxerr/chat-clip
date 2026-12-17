@@ -1,4 +1,4 @@
-const { evaluateReaction, isScorableChat, isExpressive, isReaction, isClipRequest, highlightBounds, actionTime, continuesBurst, burstRank } = require('../../dist/reactions');
+const { classifyChat, evaluateReaction, isScorableChat, isExpressive, isReaction, isClipRequest, highlightBounds, actionTime, continuesBurst, burstRank } = require('../../dist/reactions');
 
 const bucketSeconds = 5;
 const settings = { warmupWindows: 3 };
@@ -20,10 +20,13 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
     const key = user.toLowerCase();
     const previous = window.get(key);
     const expressive = previous?.expressive || isExpressive(text);
+    const kind = classifyChat(text);
+    const vibe = previous?.vibe ? { funny: previous.vibe.funny || kind.funny, shock: previous.vibe.shock || kind.shock, hype: previous.vibe.hype || kind.hype, generic: previous.vibe.generic && kind.generic } : kind;
     if (!previous || (reaction && !previous.reaction) || (clipRequest && !previous.clipRequest)) {
-      window.set(key, { text, emotes: message.emotes ?? [], reaction, clipRequest, expressive });
+      window.set(key, { text, emotes: message.emotes ?? [], reaction, clipRequest, expressive, vibe });
     } else {
       previous.expressive = expressive;
+      previous.vibe = vibe;
     }
   }
   const buckets = windows.map(window => window.size);
@@ -35,13 +38,15 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
       .concat(buckets.slice(index + 3, index + baselineRadius + 1));
     let reactions = 0;
     let expressive = 0;
+    const vibe = { funny: 0, shock: 0, hype: 0, generic: 0 };
     const requesters = new Set();
     for (const [user, message] of windows[index]) {
       if (message.expressive) expressive += 1;
+      for (const key of Object.keys(vibe)) if (message.vibe[key]) vibe[key] += 1;
       if (message.reaction) reactions += 1;
       if (message.clipRequest) requesters.add(user);
     }
-    const result = evaluateReaction({ history: neighbors, participants: count, reactions, expressive, settings });
+    const result = evaluateReaction({ history: neighbors, participants: count, reactions, expressive, vibe, settings });
     if (!result.vodCandidate) continue;
     const previous = groups.at(-1);
     const peak = { index, count, score: result.zScore, rank: result.rank };
