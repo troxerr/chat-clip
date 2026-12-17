@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const clips=require('../site/beta/moments.json');
-async function setup(){
+async function setup(media){
  const events=[];
  const data=new Map(), calls=[], nodes={}, nav=[];
  const element=()=>({setAttribute(){},replaceChildren(){},append(){}});
  let fail=true;
- const ctx=vm.createContext({URLSearchParams,location:{search:'?qa=1'},crypto:require('node:crypto'),AbortSignal,
+ const ctx=vm.createContext({matchMedia:()=>media,clearInterval,URLSearchParams,location:{search:'?qa=1'},crypto:require('node:crypto'),AbortSignal,
  document:{getElementById:id=>nodes[id]??=element(),createElement:element,querySelector:()=>({append:b=>nav.push(b)}),querySelectorAll:()=>nav},
  localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},
  fetch:async (url,opt)=>{
@@ -92,4 +92,21 @@ test('reason stays private until shared and clears on vote change',async()=>{
  await n.share.onclick();
  assert.equal(calls[1].reason,'context');
  assert.equal(calls[1].token,calls[0].token);
+});
+test('narrow screens link to the current moment and remount after rotation',async()=>{
+ const media={matches:true};
+ const {nodes:n,calls}=await setup(media);
+ const link=m=>'https://www.twitch.tv/videos/'+m.vod+'?t='+Math.floor(m.start)+'s';
+ assert.equal(n.watch.href,link(clips[0]));
+ n.skip.onclick();n.next.onclick();
+ assert.equal(n.watch.href,link(clips[1]));
+ let frame;
+ n.screen.replaceChildren=f=>frame=f;
+ media.matches=false;
+ media.onchange();
+ assert.ok(frame.src.includes(clips[1].vod));
+ media.matches=true;
+ media.onchange();
+ assert.equal(frame,undefined);
+ assert.equal(calls.length,0);
 });

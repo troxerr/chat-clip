@@ -72,7 +72,6 @@ const clock = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,
 const reviewed = m => localStorage.getItem(progress(m));
 const selected = () => reviewed(clips[index]);
 const statusLine = el('status');
-el('offer').textContent = 'Finish all four to get 30 days of ClipSpike Web Pro here, with 5 fresh scans per day per IP instead of 2.';
 async function post(route, body) {
   const r = await fetch(api + route, {method:'POST',headers:{'Content-Type':'application/json'},
     credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000),body:JSON.stringify(body)});
@@ -144,13 +143,22 @@ function render() {
     el('reward').append(link);
   }
 }
+const narrow=globalThis.matchMedia?.('(max-width: 399px)');
 function show(i) {
   index=i;
   const m=clips[i], time=Math.floor(m.start)+'s';
   el('channel').textContent=m.channel+' · '+Math.round(m.end-m.start)+' sec';
   el('range').textContent=clock(m.start)+' – '+clock(m.end);
   el('watch').href='https://www.twitch.tv/videos/'+m.vod+'?t='+time;
-  embed(m,time);
+
+  const mount=()=>{
+    if (narrow?.matches) {
+      clearInterval(timer);
+      el('screen').replaceChildren();
+    } else embed(m,time);
+  };
+  if (narrow) narrow.onchange=()=>{ if (clips[index]===m) mount(); };
+  mount();
   statusLine.textContent=selected()?'Review saved here.':'Play the segment above, then choose Keep or Skip.';
   render();
 }
@@ -246,6 +254,7 @@ async function init() {
     const next=clips.findIndex((m,i)=>i>index&&!reviewed(m));
     if (clips.every(reviewed)) return claim();
     show(next<0?clips.findIndex(m=>!reviewed(m)):next);
+    el('review').scrollIntoView?.({block:'start'});
   };
   el('review').hidden=false;
   show(Math.max(0,clips.findIndex(m=>!reviewed(m))));
