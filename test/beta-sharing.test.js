@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const clips=require('../site/beta/moments.json');
-async function setup(media){
+async function setup(media,search="?qa=1"){
  const events=[];
  const data=new Map(), calls=[], nodes={}, nav=[];
  const element=()=>({setAttribute(){},replaceChildren(){},append(){}});
  let fail=true;
- const ctx=vm.createContext({matchMedia:()=>media,clearInterval,URLSearchParams,location:{search:'?qa=1'},crypto:require('node:crypto'),AbortSignal,
+ const ctx=vm.createContext({matchMedia:()=>media,clearInterval,URLSearchParams,location:{search},crypto:require('node:crypto'),AbortSignal,
  document:{getElementById:id=>nodes[id]??=element(),createElement:element,querySelector:()=>({append:b=>nav.push(b)}),querySelectorAll:()=>nav},
  localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},
  fetch:async (url,opt)=>{
@@ -109,4 +109,14 @@ test('narrow screens link to the current moment and remount after rotation',asyn
  media.onchange();
  assert.equal(frame,undefined);
  assert.equal(calls.length,0);
+});
+test('each recognized source counts once after consent and unknown sources stay private',async()=>{
+ for(const src of ['checker','results','home','youtube','x','tiktok','direct','community','unknown']){
+  const {nodes:n,events}=await setup(undefined,'?qa=1&src='+src);
+  assert.equal(events.length,0);
+  n.metrics.checked=true;
+  n.metrics.onchange();
+  n.metrics.onchange();
+  assert.deepEqual(events.map(e=>e.stage).sort(),src==='unknown'?['beta_visit']:['beta_via_'+src,'beta_visit']);
+ }
 });

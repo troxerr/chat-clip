@@ -18,7 +18,7 @@ function track(stage,clip) {
     counted.add(key);
     if (stage==='visit') {
       const src=new URLSearchParams(location.search).get('src');
-      if (['home','results','social','youtube','tiktok','x','community','direct'].includes(src)) track('via_'+src);
+      if (['home','checker','results','social','youtube','tiktok','x','community','direct'].includes(src)) track('via_'+src);
     }
     fetch(api+'fourth-funnel',{method:'POST',credentials:'omit',keepalive:true,
       referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
