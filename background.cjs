@@ -9,7 +9,7 @@ const os = require("node:os");
 const readline = require("node:readline");
 const { randomUUID } = require("node:crypto");
 
-const { evaluateReaction, isReaction, isScorableChat, collectEmotes, topEmotes, highlightBounds, continuesBurst, isClipRequest } = require("./dist/reactions.js");
+const { evaluateReaction, isExpressive, isReaction, isScorableChat, collectEmotes, topEmotes, highlightBounds, continuesBurst, isClipRequest } = require("./dist/reactions.js");
 const feedback = require("./lib/feedback.js");
 const { startMonitor } = require("./lib/monitor.js");
 const monitorPolicy = require("./lib/monitor-policy.js");
@@ -79,6 +79,7 @@ let emotes = new Set();
 let paceHistory = [];
 let viewers = new Set();
 let reactors = new Set();
+const expressive = new Set();
 const clipRequests = new Set();
 let sampleIndex = 0;
 let emoteCounts = new Map();
@@ -1106,6 +1107,7 @@ async function tick() {
       history: paceHistory,
       participants: windowParticipants,
       reactions: windowReactions,
+      expressive: expressive.size,
       clipRequests: clipRequests.size,
       settings
     });
@@ -1167,6 +1169,7 @@ async function tick() {
     const windowEmotes = topEmotes(emoteCounts);
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     clipRequests.clear();
     emoteCounts.clear();
     messageCount = 0;
@@ -1266,6 +1269,7 @@ function handleChatEvent(event) {
     chatRetryCount = 0;
     const user = event.nick?.toLowerCase();
     if (isScorableChat(user, event.text)) {
+      if (isExpressive(event.text)) expressive.add(user);
       const reaction = isReaction(event.text, emotes);
       if (isClipRequest(event.text)) clipRequests.add(user);
       if (!viewers.has(user)) messageCount += 1;
@@ -1325,6 +1329,7 @@ function connect() {
     paceHistory = [];
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     clipRequests.clear();
     emoteCounts.clear();
     messageCount = 0;

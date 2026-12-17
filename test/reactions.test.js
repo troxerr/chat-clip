@@ -95,3 +95,18 @@ test("an unsupported single-window spike ranks below a sustained reaction", () =
   assert.ok(reactions.burstRank(12, 5) < reactions.burstRank(10, 25));
   assert.equal(reactions.burstRank(12, 5, 1), 12);
 });
+
+test("energy requires independent support and cannot bypass the pace gate", () => {
+  const score = expressive => reactions.evaluateReaction({
+    history: historyOf(10), participants: 10, reactions: 10, expressive
+  });
+  assert.equal(score(1).rank, score(0).rank);
+  assert.ok(score(8).rank > score(2).rank);
+  assert.equal(score(10).trigger, false);
+  assert.equal(score(10).vodCandidate, false);
+  for (const text of ["welcome raiders 😂", "RAID HYPE pog", "giveaway LETS GOOO"]) {
+    assert.equal(reactions.isScorableChat("viewer", text), false);
+  }
+  assert.equal(reactions.isReaction("LET’S GOOOO"), true);
+  assert.equal(reactions.isReaction("lets gossip"), false);
+});

@@ -45,6 +45,7 @@ let lastCommand = 0;
 let paceHistory = [];
 let viewers = new Set();
 let reactors = new Set();
+const expressive = new Set();
 let emoteCounts = new Map();
 let messageCount = 0;
 let mimeType = "";
@@ -350,10 +351,14 @@ function handleLine(raw, ws) {
   if (event.type === "chat" && event.channel === channel) {
     joined = true;
     clearTimeout(joinTimeout);
-    viewers.add(event.nick);
-    messageCount += 1;
-    if (REACT.isReaction(event.text, emotes)) reactors.add(event.nick);
-    REACT.collectEmotes(event.text, emotes, emoteCounts);
+    if (REACT.isScorableChat(event.nick, event.text)) {
+      const user = event.nick.toLowerCase();
+      viewers.add(user);
+      messageCount += 1;
+      if (REACT.isReaction(event.text, emotes)) reactors.add(user);
+      if (REACT.isExpressive(event.text)) expressive.add(user);
+      REACT.collectEmotes(event.text, emotes, emoteCounts);
+    }
     showMessage(event.nick, event.text);
     if (settings.clipOnCommand && IRC.isClipCommand(event.text) && IRC.isPrivileged(event.tags, event.nick, channel)) {
       requestClip({
@@ -415,6 +420,7 @@ function connect() {
     paceHistory = [];
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     emoteCounts.clear();
     messageCount = 0;
     updateHealth();
@@ -888,6 +894,7 @@ function load(name) {
   paceHistory = [];
   viewers.clear();
   reactors.clear();
+  expressive.clear();
   emoteCounts.clear();
   messageCount = 0;
   lastAuto = 0;
@@ -928,6 +935,7 @@ function tick() {
   if (!joined) {
     viewers.clear();
     reactors.clear();
+    expressive.clear();
     emoteCounts.clear();
     messageCount = 0;
     updateSparkline(null, 0);
@@ -939,6 +947,7 @@ function tick() {
     history: paceHistory,
     participants,
     reactions,
+    expressive: expressive.size,
     settings
   });
   updateSparkline(evaluation, participants);
@@ -966,6 +975,7 @@ function tick() {
   activity.textContent = `#${channel}  ${rate.toFixed(1)} msg/s  ${participants} chatters`;
   viewers.clear();
   reactors.clear();
+  expressive.clear();
   emoteCounts.clear();
   messageCount = 0;
 }

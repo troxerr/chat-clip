@@ -9,6 +9,13 @@
 
   const REACTION_WORDS = /\b(?:l+o+l+|lmao+|lmfao+|omg|wtf|no way|insane|crazy|sheesh|bruh|pog(?:gers|champ)?|kekw?|lulw?|omegalul|monkas)\b/i;
 
+  const EXPRESSIVE = /\b(?:(?:ha){2,}h?|(?:ah){2,}a?|(?:ja){3,}|l+m+f?a+o+|kekw|lulw?|omegalul|rofl|no+\s+wa+y+|let['’]?s\s+go+|holy\s+(?:shit|crap|hell|moly)|omg+|wtf+|insane|pog(?:gers|champ)?)\b|[😂🤣💀🔥🤯]/i;
+  const PROMOTION = /\b(?:welcome\s+raiders?|thanks?\s+for\s+(?:the\s+)?raid|raid\s+(?:hype|message)|giveaway|gifted\s+\d+\s+subs?)\b/i;
+
+  function isExpressive(message) {
+    return EXPRESSIVE.test(message);
+  }
+
   function isClipRequest(message) {
     return /\bclip\s+(?:it|that|this)\b/i.test(String(message || ""));
   }
@@ -34,7 +41,7 @@
 
   function isScorableChat(user, message) {
     const text = String(message || "").trim();
-    return Boolean(user && text && !text.startsWith("!") && !BOTS.has(String(user).toLowerCase()));
+    return Boolean(user && text && !text.startsWith("!") && !PROMOTION.test(text) && !BOTS.has(String(user).toLowerCase()));
   }
 
   function paceBaseline(values) {
@@ -69,7 +76,7 @@
     return index === lastIndex + 1 && (index - firstIndex) * windowSec <= mergeSec;
   }
 
-  function evaluateReaction({ history = [], participants = 0, reactions = 0, clipRequests = 0, settings = {} } = {}) {
+  function evaluateReaction({ history = [], participants = 0, reactions = 0, expressive = 0, clipRequests = 0, settings = {} } = {}) {
     const merged = config.mergeSettings(settings);
     const values = history.map(Number).filter((value) => Number.isFinite(value) && value >= 0);
     const participantCount = Math.max(0, Number(participants) || 0);
@@ -93,6 +100,10 @@
     const threshold = Math.max(merged.minParticipants, middle + 2.5 * merged.sensitivity * scale);
     const reactionFloor = Math.max(merged.minReactions, Math.ceil(participantCount * merged.minReactionShare));
 
+    // Reward a crowd laughing or cheering together. One viewer gets no
+    // bonus, and even unanimous excitement cannot bypass the pace gates.
+    const support = Math.min(expressive, reactionCount, participantCount);
+    const energy = support >= 2 ? (support - 1) / (participantCount - 1) : 0;
     const reasons = [];
     let trigger = true;
     if (participantCount < threshold) {
@@ -113,7 +124,7 @@
       score: round(participantCount / Math.max(1, middle)),
       zScore: round(zScore),
       rank: Math.min(8, zScore) * (0.5 + reactionCount / Math.max(1, participantCount)) +
-        Math.min(1.5, Math.max(0, clipRequests) * 0.5),
+        2 * energy + Math.min(1.5, Math.max(0, clipRequests) * 0.5),
       vodCandidate: participantCount >= merged.minParticipants && reactionCount >= reactionFloor && (trigger || zScore >= 2),
       threshold: round(threshold),
       median: round(middle),
@@ -134,7 +145,7 @@
 
   function isReaction(message, emotes) {
     const text = String(message || "");
-    if (isClipRequest(text) || REACTION_WORDS.test(text)) return true;
+    if (isClipRequest(text) || isExpressive(text) || REACTION_WORDS.test(text)) return true;
     if (!emotes || typeof emotes.has !== "function") return false;
     return text.split(/\s+/).some((word) => emotes.has(word));
   }
@@ -167,6 +178,7 @@
     burstRank,
     isClipRequest,
     strongReaction,
+    isExpressive,
     isReaction,
     collectEmotes,
     topEmotes,
