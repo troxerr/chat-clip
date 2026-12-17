@@ -120,3 +120,16 @@ test('each recognized source counts once after consent and unknown sources stay 
   assert.deepEqual(events.map(e=>e.stage).sort(),src==='unknown'?['beta_visit']:['beta_via_'+src,'beta_visit']);
  }
 });
+test('completion offers an optional invitation without sending decisions or analytics',async()=>{
+ const {nodes:n,calls,events,tick}=await setup();
+ assert.match(n.estimate.textContent,/About \d+ minutes/);
+ assert.equal(n.after.hidden,true);
+ for(let i=0;i<4;i++){n.skip.onclick();if(i<3)n.next.onclick();}
+ await tick();
+ n.private.onclick();
+ assert.equal(n.after.hidden,false);
+ await n.invite.onclick();
+ assert.match(n.copied.textContent,/https:\/\/clipspike.com\/beta\/\?src=direct$/);
+ assert.doesNotMatch(n.copied.textContent,/qa-|decision|token|skip/i);
+ assert.deepEqual([calls.length,events.length],[0,0]);
+});

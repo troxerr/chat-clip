@@ -40,14 +40,18 @@ details{font-size:14px;color:#c5bfd1}summary{cursor:pointer}#metrics{width:18px;
  #watch{display:block;background:#bf94ff;color:#150e21;border-radius:12px;font-weight:bold;text-decoration:none;text-align:center;padding:16px;margin:12px 0 6px}
  #separator{display:none}#range{font:14px "IBM Plex Mono",monospace}
 }
+#estimate{display:block;color:#d4b6ff;font-weight:600;margin-top:4px}
+#after{border-top:1px solid #514662;padding:12px 0;margin:18px 0}
+#after h2{font-size:18px;margin:0 0 10px}
+#after summary{font-size:16px;padding:8px 0;color:#d4b6ff}
 </style>
 <main>
 <header><a href="/"><img src="/icon.png" width="32" height="32" alt="">ClipSpike</a><small>REVIEW BETA</small></header>
 <h1>Would you clip it?</h1>
-<p id="intro"><strong id="offer">Review 4 moments for 30 days of Web Pro</strong>5 fresh scans a day per IP instead of 2. No signup. Sharing is optional.</p>
-<label style="font-size:14px"><input type="checkbox" id="metrics"> Allow anonymous beta analytics</label>
+<p id="intro"><strong id="offer">Review 4 moments for 30 days of Web Pro</strong>5 fresh scans a day per IP instead of 2. No signup. Sharing is optional. <span id="estimate"></span></p>
+<label style="font-size:14px"><input type="checkbox" id="metrics"> Share anonymous usage counts (optional)</label>
 <details><summary>What gets counted?</summary>
-<p>Allow ClipSpike to count visits by source, starts, embedded playback, progress, shares and completions for 30 days. Your choices are excluded. Sharing ratings is separate.</p>
+<p>Help us see where the review gets hard to finish. For 30 days we count visits by source, starts, playback here, review progress, shares and completions. This never sends your Keep or Skip choices.</p>
 </details>
 <div id="review" hidden>
 <nav aria-label="Choose a moment"></nav>
@@ -72,8 +76,16 @@ details{font-size:14px;color:#c5bfd1}summary{cursor:pointer}#metrics{width:18px;
 <button id="batch">Share remaining ratings</button>
 <button id="private">Finish privately</button>
 </div>
+<section hidden id="after" aria-label="After your review">
+<h2>Know another editor?</h2>
+<button id="invite">Copy invitation</button>
+<p id="copied" role="status" style="overflow-wrap:anywhere"></p>
+<details><summary>What felt confusing? (optional)</summary>
+<p>Tell Austin where you got stuck. This opens your email app. Your email address is visible if you send the message. No ratings are attached.</p>
+<a id="feedback" href="mailto:austin@clipspike.com?subject=ClipSpike%20review%20feedback&amp;body=I%20got%20stuck%20when%20">Email feedback ↗</a></details>
+</section>
 <footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only a Share button sends your choice, optional reason, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
 </main>
 <script src="https://player.twitch.tv/js/embed/v1.js" defer></script>
-<script src="review.js?v=mobile4" defer></script>
+<script src="review.js?v=sprint5" defer></script>
 </html>

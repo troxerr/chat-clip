@@ -86,6 +86,7 @@ const reasonFor=m=>localStorage.getItem(progress(m)+'.reason')||'';
 const signature=m=>[reviewed(m),reasonFor(m)].filter(Boolean).join('/');
 function render() {
   const done = clips.filter(reviewed).length;
+  el('after').hidden = done !== 4;
   const remaining = pending();
   displayedVotes=clips.map(signature);
   el('summary').hidden = done !== 4 || !remaining.length || dismissed;
@@ -217,6 +218,21 @@ async function share(items) {
 async function init() {
   clips=await (await fetch('./moments.json')).json();
   if (clips.length!==4) throw Error();
+  const footage=clips.reduce((total,m)=>total+m.end-m.start,0);
+  // Allow ten seconds per choice. Twitch ads and loading time vary.
+  if (Number.isFinite(footage) && footage>0) {
+    el('estimate').textContent='About '+Math.round((footage+40)/60)+' minutes, plus any Twitch ads or loading.';
+  }
+  el('invite').onclick=async()=>{
+    if (!clips.every(reviewed)) return;
+    const text='Would you keep these four Twitch moments? Review all four for 30 days of ClipSpike Web Pro. No signup. Sharing is optional. https://clipspike.com/beta/?src=direct';
+    try {
+      await navigator.clipboard.writeText(text);
+      el('copied').textContent='Invitation copied. Your ratings stay out of the message.';
+    } catch {
+      el('copied').textContent='Select and copy the text below. '+text;
+    }
+  };
   localStorage.setItem(prefix+'clipspike.review.storage','1');
   clips.forEach((m,i)=>{
     const button=document.createElement('button');
