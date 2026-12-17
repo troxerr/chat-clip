@@ -38,7 +38,12 @@ footer{font-size:14px;color:#aea7bf} [hidden]{display:none!important}
 </div>
 <p id="status" role="status">Loading moments…</p>
 <section id="reward" hidden aria-live="polite"></section>
-<footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only the Share button sends your choice, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
+<div id="summary" hidden>
+<p id="breakdown"></p>
+<button id="batch">Share remaining ratings</button>
+<button id="private">Finish privately</button>
+</div>
+<footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only a Share button sends your choice, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
 </main>
 <script src="review.js" defer></script>
 </html>

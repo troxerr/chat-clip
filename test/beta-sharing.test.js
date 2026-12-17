@@ -1,0 +1,52 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const clips=require('../site/beta/moments.json');
+async function setup(){
+ const data=new Map(), calls=[], nodes={}, nav=[];
+ const element=()=>({setAttribute(){},replaceChildren(){},append(){}});
+ let fail=true;
+ const ctx=vm.createContext({URLSearchParams,location:{search:'?qa=1'},crypto:require('node:crypto'),AbortSignal,
+ document:{getElementById:id=>nodes[id]??=element(),createElement:element,querySelector:()=>({append:b=>nav.push(b)}),querySelectorAll:()=>nav},
+ localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},
+ fetch:async (url,opt)=>{
+ if(!opt)return Response.json(clips);
+ const body=JSON.parse(opt.body);
+ if(url.endsWith('beta-review')){
+ assert.equal(body.decision,undefined);
+ return Response.json({complete:true,pass:'2000000000.pass'});
+ }
+ calls.push(body);
+ if(fail&&body.vod===clips[2].vod){fail=false;throw Error();}
+ return new Response(null,{status:204});
+ }});
+ vm.runInContext(fs.readFileSync('site/beta/review.js','utf8'),ctx);
+ const tick=()=>new Promise(r=>setImmediate(r));
+ await tick();
+ return {nodes,calls,tick};
+}
+test('private completion earns pass without sharing',async()=>{
+ const {nodes:n,calls,tick}=await setup();
+ for(let i=0;i<4;i++){n.skip.onclick();if(i<3)n.next.onclick();}
+ await tick();
+ assert.equal(n.reward.hidden,false);
+ assert.equal(n.summary.hidden,false);
+ n.private.onclick();
+ assert.equal(n.summary.hidden,true);
+ assert.equal(calls.length,0);
+});
+test('explicit batch skips shared votes and retries only failures',async()=>{
+ const {nodes:n,calls,tick}=await setup();
+ n.keep.onclick();await n.share.onclick();
+ for(let i=1;i<4;i++){n.next.onclick();n.skip.onclick();}
+ await tick();
+ assert.equal(calls.length,1);
+ assert.equal(n.batch.textContent,'Share 3 ratings');
+ await n.batch.onclick();
+ assert.equal(n.batch.textContent,'Share 1 rating');
+ await n.batch.onclick();
+ assert.deepEqual(calls.map(c=>c.vod),[...clips.map(c=>c.vod),clips[2].vod]);
+ assert.equal(calls[2].token,calls[4].token);
+ assert.equal(n.summary.hidden,true);
+});

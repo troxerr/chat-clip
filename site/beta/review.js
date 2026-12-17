@@ -20,6 +20,13 @@ async function post(route, body) {
 }
 function render() {
   const done = clips.filter(reviewed).length;
+  const remaining = pending();
+  displayedVotes=clips.map(reviewed);
+  el('summary').hidden = done !== 4 || !remaining.length || dismissed;
+  el('batch').disabled = el('private').disabled = busy;
+  el('batch').textContent = 'Share '+remaining.length+' rating'+(remaining.length===1?'':'s');
+  const keeps = remaining.filter(m=>reviewed(m)==='keep').length;
+  el('breakdown').textContent = 'Ready to share with ClipSpike · '+keeps+' Keep, '+(remaining.length-keeps)+' Skip. Sharing is optional and does not affect Web Pro.';
   el('count').textContent = done + ' / 4 reviewed';
   document.querySelectorAll('nav button').forEach((b,i)=>{
     b.textContent = (reviewed(clips[i]) ? '✓ ' : '') + '0' + (i+1);
@@ -79,12 +86,11 @@ async function claim() {
     statusLine.textContent='Reviews saved. Select Get Web Pro to retry activation.';
   } finally {busy=false;render();}
 }
-async function share() {
-  const m=clips[index], decision=selected();
-  if (!decision || busy) return;
-  busy=true;
-  render();
-  try {
+let dismissed=false, displayedVotes=[];
+function pending() {
+  return clips.filter(m=>reviewed(m) && localStorage.getItem(progress(m)+'.shared')!==reviewed(m));
+}
+async function submitRating(m,decision) {
     const receipt=key(m)+'.receipt';
     const previous=JSON.parse(localStorage.getItem(receipt)||'null');
     const token=previous?.token || (qa?'qa-':'')+crypto.randomUUID();
@@ -94,9 +100,23 @@ async function share() {
     await post('fourth-feedback',{share:true,beta:true,vod:m.vod,start:1800,short:true,
       from:m.start,to:m.end,token,revision,decision});
     localStorage.setItem(progress(m)+'.shared',decision);
-    statusLine.textContent='Rating shared. Thank you!';
-  } catch {statusLine.textContent='Sharing unconfirmed. Retry or continue privately.';}
-  finally {busy=false;render();}
+}
+async function share(items) {
+  if (busy || !items.length) return;
+  if (clips.some((m,i)=>reviewed(m)!==displayedVotes[i])) {
+    render();
+    statusLine.textContent='Ratings changed in another tab. Check your choices before sharing.';
+    return;
+  }
+  const votes=items.map(m=>[m,reviewed(m)]);
+  busy=true;
+  render();
+  try {
+    const results=await Promise.allSettled(votes.map(([m,v])=>submitRating(m,v)));
+    const failed=results.filter(r=>r.status==='rejected').length;
+    statusLine.textContent=failed ? failed+' unconfirmed. Retry or continue privately.' :
+      (items.length===1?'Rating shared.':'Ratings shared.')+' Thank you!';
+  } finally {busy=false;render();}
 }
 async function init() {
   clips=await (await fetch('./moments.json')).json();
@@ -114,7 +134,13 @@ async function init() {
     render();
     claim();
   };
-  el('share').onclick=share;
+  el('share').onclick=()=>share([clips[index]]);
+  el('batch').onclick=()=>share(pending());
+  el('private').onclick=()=>{
+    dismissed=true;
+    statusLine.textContent='Finished. No additional ratings shared.';
+    render();
+  };
   el('next').onclick=()=>{
     const next=clips.findIndex((m,i)=>i>index&&!reviewed(m));
     if (clips.every(reviewed)) return claim();
