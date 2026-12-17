@@ -72,5 +72,11 @@ test('daily counts require consent, isolate QA and omit rating content', async t
   assert.match(commands[0][4],/^clipspike:funnel:v1:.*:rated$/);
   assert.equal(await event({token:'qa-'+body.token}),204);
   assert.match(commands[2][4],/^clipspike:qa-funnel:/);
+  for (const stage of ['beta_visit','beta_started','beta_watched','beta_shared','beta_complete']) {
+    assert.equal(await event({stage}),204);
+    assert.match(commands.at(-1)[4],/^clipspike:beta-events:v1:/);
+    assert.equal(await event({stage,token:'qa-'+body.token}),204);
+    assert.match(commands.at(-1)[4],/^clipspike:qa-beta-events:/);
+  }
   assert.equal(JSON.stringify(commands).includes(body.token),false);
 });

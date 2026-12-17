@@ -2,7 +2,60 @@
 const el = id => document.getElementById(id);
 const api = 'https://api.clipspike.com/api/';
 const qa = new URLSearchParams(location.search).get('qa') === '1';
-const prefix = qa ? 'qa.' : '';
+const prefix = qa ? (new URLSearchParams(location.search).has('fresh') ? 'qa.'+crypto.randomUUID()+'.' : 'qa.') : '';
+const metrics=el('metrics');
+const counted=new Set();
+const preference=prefix+'clipspike.beta.analytics';
+function track(stage,clip) {
+  const key=stage+':'+(clip?.vod || '');
+  if (!metrics.checked || counted.has(key)) return;
+  try {
+    const token=(qa?'qa-':'')+crypto.randomUUID();
+    counted.add(key);
+    fetch(api+'fourth-funnel',{method:'POST',credentials:'omit',keepalive:true,
+      referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({consent:true,stage:'beta_'+stage,token})})
+      .then(r=>{if(!r.ok) counted.delete(key);}).catch(()=>counted.delete(key));
+  } catch { counted.delete(key); }
+}
+metrics.onchange=()=>{
+  try { localStorage.setItem(preference,String(metrics.checked)); } catch {}
+  track('visit');
+};
+try { metrics.checked=localStorage.getItem(preference)==='true'; } catch {}
+track('visit');
+let timer;
+function embed(m,time) {
+  if (timer) clearInterval(timer);
+  const screen=el('screen');
+  if (globalThis.Twitch?.Player) {
+    const mount=document.createElement('div');
+    mount.id='twitch-'+m.vod;
+    screen.replaceChildren(mount);
+    try {
+      const player=new Twitch.Player(mount.id,{video:'v'+m.vod,parent:[location.hostname],
+        time,autoplay:false,width:'100%',height:'100%'});
+      let last,seconds=0;
+      timer=setInterval(()=>{
+        if (!metrics.checked || document.hidden || player.isPaused()) { last=undefined; return; }
+        const now=player.getCurrentTime();
+        if (now<m.start || now>=m.end) { last=undefined; return; }
+        track('started');
+        const delta=now-last;
+        last=now;
+        if (delta>0 && delta<=1.2) seconds+=delta;
+        if (seconds>=5) { track('watched',m); clearInterval(timer); }
+      },500);
+      return;
+    } catch { /* Keep the plain Twitch player available. */ }
+  }
+  const frame=document.createElement('iframe');
+  frame.title=m.channel+' on Twitch';
+  frame.allowFullscreen=true;
+  frame.src='https://player.twitch.tv/?video=v'+m.vod+'&parent='+location.hostname+'&time='+time+'&autoplay=false';
+  el('screen').replaceChildren(frame);
+}
+
 const key = m => prefix + 'clipspike.fourth-rating.' + [m.vod,m.start,m.end].join('.');
 const progress = m => prefix + 'clipspike.review.v1.' + m.vod;
 const passKey = prefix + 'clipspike.pro.beta';
@@ -60,11 +113,7 @@ function show(i) {
   el('channel').textContent=m.channel+' · '+Math.round(m.end-m.start)+' sec';
   el('range').textContent=clock(m.start)+' – '+clock(m.end);
   el('watch').href='https://www.twitch.tv/videos/'+m.vod+'?t='+time;
-  const frame=document.createElement('iframe');
-  frame.title=m.channel+' on Twitch';
-  frame.allowFullscreen=true;
-  frame.src='https://player.twitch.tv/?video=v'+m.vod+'&parent='+location.hostname+'&time='+time+'&autoplay=false';
-  el('screen').replaceChildren(frame);
+  embed(m,time);
   statusLine.textContent=selected()?'Review saved here.':'Play the segment above, then choose Keep or Skip.';
   render();
 }
@@ -99,6 +148,7 @@ async function submitRating(m,decision) {
     localStorage.setItem(receipt,JSON.stringify({token,revision}));
     await post('fourth-feedback',{share:true,beta:true,vod:m.vod,start:1800,short:true,
       from:m.start,to:m.end,token,revision,decision});
+    track('shared',m);
     localStorage.setItem(progress(m)+'.shared',decision);
 }
 async function share(items) {
@@ -128,7 +178,10 @@ async function init() {
     document.querySelector('nav').append(button);
   });
   for (const vote of ['keep','skip']) el(vote).onclick=()=>{
+    track('started');
+    const wasComplete=clips.every(reviewed);
     localStorage.setItem(progress(clips[index]),vote);
+    if (!wasComplete && clips.every(reviewed)) track('complete');
     localStorage.setItem(key(clips[index]),vote);
     statusLine.textContent='Saved in this browser. Sharing is optional.';
     render();

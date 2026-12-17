@@ -29,7 +29,7 @@ function createHandler(env = process.env, store = createStore, analytics = false
     const qa = typeof token === 'string' && token.startsWith('qa-');
     const { stage } = req.body || {};
     if (analytics) {
-      if (req.body?.consent !== true || !['seen','opened','rated','shared'].includes(stage) ||
+      if (req.body?.consent !== true || !['seen','opened','rated','shared','beta_visit','beta_started','beta_watched','beta_shared','beta_complete'].includes(stage) ||
           typeof token !== 'string' || !/^(qa-)?[a-f0-9-]{36}$/.test(token) ||
           Object.keys(req.body).some(k => !['consent','stage','token'].includes(k))) return done(400);
     } else {
@@ -57,7 +57,7 @@ function createHandler(env = process.env, store = createStore, analytics = false
     try {
       const day = new Date().toISOString().slice(0, 10);
       if (analytics) {
-        const namespace = qa ? 'clipspike:qa-funnel:' : 'clipspike:funnel:v1:';
+        const namespace = stage.startsWith('beta_') ? (qa ? 'clipspike:qa-beta-events:' : 'clipspike:beta-events:v1:') : qa ? 'clipspike:qa-funnel:' : 'clipspike:funnel:v1:';
         const counter = namespace + day + ':' + stage;
         const limit = 'clipspike:funnel-limit:' + hash(day + ':' + ip);
         const ok = await run('EVAL', `
