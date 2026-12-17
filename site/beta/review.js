@@ -5,6 +5,10 @@ const qa = new URLSearchParams(location.search).get('qa') === '1';
 const prefix = qa ? (new URLSearchParams(location.search).has('fresh') ? 'qa.'+crypto.randomUUID()+'.' : 'qa.') : '';
 const metrics=el('metrics');
 const counted=new Set();
+
+function trackConversion(){
+  if (counted.has('complete:') && clips.some(m=>counted.has('shared:'+m.vod))) track('converted');
+}
 const preference=prefix+'clipspike.beta.analytics';
 function track(stage,clip) {
   const key=stage+':'+(clip?.vod || '');
@@ -76,10 +80,24 @@ function render() {
   const remaining = pending();
   displayedVotes=clips.map(reviewed);
   el('summary').hidden = done !== 4 || !remaining.length || dismissed;
+  el('reopen').hidden = !dismissed || !remaining.length;
+  el('reopen').disabled = busy;
+  el('recap').replaceChildren(...remaining.map(m=>{
+    const edit=document.createElement('button');
+    edit.textContent=m.channel+' · '+(reviewed(m)==='keep'?'Keep':'Skip')+' · Edit';
+    edit.disabled=busy;
+    edit.onclick=()=>{
+      show(clips.indexOf(m));
+      el('choices').scrollIntoView({block:'center'});
+      el(reviewed(m)).focus();
+    };
+    return edit;
+  }));
   el('batch').disabled = el('private').disabled = busy;
   el('batch').textContent = 'Share '+remaining.length+' rating'+(remaining.length===1?'':'s');
   const keeps = remaining.filter(m=>reviewed(m)==='keep').length;
-  el('breakdown').textContent = 'Ready to share with ClipSpike · '+keeps+' Keep, '+(remaining.length-keeps)+' Skip. Sharing is optional and does not affect Web Pro.';
+  el('breakdown').textContent = keeps+' Keep · '+(remaining.length-keeps)+' Skip · '+(done-remaining.length)+' already shared';
+  el('private').textContent = done===remaining.length ? 'Finish privately' : 'Keep remaining choices private';
   el('count').textContent = done + ' / 4 reviewed';
   document.querySelectorAll('nav button').forEach((b,i)=>{
     b.textContent = (reviewed(clips[i]) ? '✓ ' : '') + '0' + (i+1);
@@ -149,6 +167,7 @@ async function submitRating(m,decision) {
     await post('fourth-feedback',{share:true,beta:true,vod:m.vod,start:1800,short:true,
       from:m.start,to:m.end,token,revision,decision});
     track('shared',m);
+    trackConversion();
     localStorage.setItem(progress(m)+'.shared',decision);
 }
 async function share(items) {
@@ -180,15 +199,18 @@ async function init() {
   for (const vote of ['keep','skip']) el(vote).onclick=()=>{
     track('started');
     const wasComplete=clips.every(reviewed);
+    const isNew=!selected();
     localStorage.setItem(progress(clips[index]),vote);
-    if (!wasComplete && clips.every(reviewed)) track('complete');
+    if (isNew && !clips.every(reviewed)) track('review'+clips.filter(reviewed).length);
+    if (!wasComplete && clips.every(reviewed)) { track('complete'); trackConversion(); }
     localStorage.setItem(key(clips[index]),vote);
-    statusLine.textContent='Saved in this browser. Sharing is optional.';
+    statusLine.textContent=dismissed?'Choice saved privately. Reopen sharing options to share it.':clips.every(reviewed)?'Choice updated. Review your sharing options below.':'Saved privately. You can share all four together at the end.';
     render();
     claim();
   };
   el('share').onclick=()=>share([clips[index]]);
   el('batch').onclick=()=>share(pending());
+  el('reopen').onclick=()=>{ dismissed=false; render(); };
   el('private').onclick=()=>{
     dismissed=true;
     statusLine.textContent='Finished. No additional ratings shared.';

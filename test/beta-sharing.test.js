@@ -36,6 +36,11 @@ test('private completion earns pass without sharing',async()=>{
  assert.equal(n.summary.hidden,false);
  n.private.onclick();
  assert.equal(n.summary.hidden,true);
+ assert.equal(n.reopen.hidden,false);
+ n.reopen.onclick();
+ assert.equal(n.summary.hidden,false);
+ n.keep.onclick();
+ assert.match(n.breakdown.textContent,/1 Keep · 3 Skip/);
  assert.equal(calls.length,0);
  assert.equal(events.length,0);
 });
@@ -60,11 +65,12 @@ test('analytics sends only opted-in stages and counts only accepted shares',asyn
  n.metrics.onchange();
  for(let i=0;i<4;i++){n.skip.onclick();if(i<3)n.next.onclick();}
  await tick();
- assert.deepEqual(events.map(e=>e.stage),['beta_visit','beta_started','beta_complete']);
+ assert.deepEqual(events.map(e=>e.stage),['beta_visit','beta_started','beta_review1','beta_review2','beta_review3','beta_complete']);
  await n.batch.onclick();
  assert.equal(events.filter(e=>e.stage==='beta_shared').length,3);
  await n.batch.onclick();
- assert.equal(events.length,7);
+ assert.equal(events.length,11);
+ assert.equal(events.filter(e=>e.stage==='beta_converted').length,1);
  for(const e of events){
    assert.match(e.token,/^qa-/);
    assert.deepEqual(Object.keys(e),['consent','stage','token']);

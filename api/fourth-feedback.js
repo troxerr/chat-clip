@@ -29,7 +29,7 @@ function createHandler(env = process.env, store = createStore, analytics = false
     const qa = typeof token === 'string' && token.startsWith('qa-');
     const { stage } = req.body || {};
     if (analytics) {
-      if (req.body?.consent !== true || !['seen','opened','rated','shared','beta_visit','beta_started','beta_watched','beta_shared','beta_complete'].includes(stage) ||
+      if (req.body?.consent !== true || !['seen','opened','rated','shared','beta_visit','beta_started','beta_watched','beta_shared','beta_complete','beta_review1','beta_review2','beta_review3','beta_converted'].includes(stage) ||
           typeof token !== 'string' || !/^(qa-)?[a-f0-9-]{36}$/.test(token) ||
           Object.keys(req.body).some(k => !['consent','stage','token'].includes(k))) return done(400);
     } else {
