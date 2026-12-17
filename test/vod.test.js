@@ -523,3 +523,33 @@ test("muting widens until no swear is heard, and reports one that stays", async 
   const guessed = await muteUntilClean({ intervals: [{ start: 0.5, end: 2 }], duration: 5, render, listen: async () => [late] });
   assert.equal(guessed.intervals.length, 1);
 });
+
+test("speech signal reads real clip transcripts", () => {
+  const { speechSignal, speechAdjust } = require("../lib/captions.js");
+  const say = (...lines) => ({ transcription: lines.map(text => ({ text })) });
+  // Music only, and a muted stretch whisper hears as "You".
+  assert.equal(speechSignal(say("[Music]", "[Music]", "[Music]")).empty, true);
+  assert.equal(speechSignal(say("You", "You")).empty, true);
+  assert.equal(speechAdjust(speechSignal(say("[Music]"))), -1);
+  // Disbelief and laughter in what the streamer says.
+  const disbelief = speechSignal(say("Oh, it's my biggest viewers, okay, hold on", "There's no way there's no way our top five"));
+  assert.deepEqual([disbelief.empty, disbelief.shock, disbelief.funny], [false, true, false]);
+  const laughing = speechSignal(say("What are you even saying?", "that's not even funny? I just laugh."));
+  assert.deepEqual([laughing.empty, laughing.funny], [false, true]);
+  assert.equal(speechAdjust(laughing), 0.5);
+  assert.equal(speechAdjust(undefined), 0);
+});
+
+test("a chat spike over music or silence loses to a slightly weaker moment with real speech", () => {
+  const { selectReviewedMoments } = require("../vod.cjs");
+  const talking = { transcription: [{ text: "There's no way, are you serious, that's hilarious" }] };
+  const { speechSignal } = require("../lib/captions.js");
+  const moments = [
+    { at: 100, rank: 3.5, speech: speechSignal({ transcription: [{ text: "[Music]" }] }) },
+    { at: 500, rank: 3.0, speech: speechSignal(talking) },
+    { at: 900, rank: 2.0 }
+  ];
+  assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
+  // Moments nobody transcribed keep their chat rank.
+  assert.deepEqual(selectReviewedMoments([{ at: 1, rank: 2 }, { at: 2, rank: 3 }], 1).map(m => m.at), [2]);
+});

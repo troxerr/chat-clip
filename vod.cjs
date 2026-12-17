@@ -491,7 +491,8 @@ function momentBounds(moment, windowSec, { start, end, pre, post }) {
 const SPOKEN_OPENING_BONUS = 0.25;
 
 function selectReviewedMoments(moments, limit) {
-  const score = (moment) => moment.rank + (Number.isFinite(moment.spokenOpening) ? SPOKEN_OPENING_BONUS : 0);
+  const score = (moment) => moment.rank + captions.speechAdjust(moment.speech) +
+    (Number.isFinite(moment.spokenOpening) ? SPOKEN_OPENING_BONUS : 0);
   return [...moments]
     .sort((a, b) => score(b) - score(a) || a.at - b.at)
     .slice(0, limit || moments.length)
@@ -517,6 +518,7 @@ async function reviewVodMoments(scan, { playlist, start, end, options, whisperPa
       });
       if (!result.ok) continue;
       moment.spokenOpening = captions.findSpokenOpening(result.json, moment.actionAt - bounds.start);
+      moment.speech = captions.speechSignal(result.json);
     } catch {
       cancellation.signal.throwIfAborted();
     } finally {
