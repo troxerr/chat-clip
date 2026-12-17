@@ -12,4 +12,5 @@ function valid(pass, env = process.env, now = Date.now()) {
   const [expires, id, mac] = pass.split('.');
   return expires * 1000 > now && timingSafeEqual(Buffer.from(mac), Buffer.from(sign(expires+'.'+id, env)));
 }
-module.exports = {moments, duration, campaign, sign, valid};
+const accepted = [...moments,...require("./previous-beta.json")];
+module.exports = {accepted, moments, duration, campaign, sign, valid};

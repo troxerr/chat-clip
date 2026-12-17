@@ -76,3 +76,20 @@ test('analytics sends only opted-in stages and counts only accepted shares',asyn
    assert.deepEqual(Object.keys(e),['consent','stage','token']);
  }
 });
+test('reason stays private until shared and clears on vote change',async()=>{
+ const {nodes:n,calls}=await setup();
+ n.keep.onclick();
+ n.reason.value='story';
+ n.reason.onchange();
+ assert.equal(calls.length,0);
+ await n.share.onclick();
+ assert.equal(calls[0].reason,'story');
+ n.skip.onclick();
+ assert.equal(n.reason.value,'');
+ n.reason.value='context';
+ n.reason.onchange();
+ assert.equal(calls.length,1);
+ await n.share.onclick();
+ assert.equal(calls[1].reason,'context');
+ assert.equal(calls[1].token,calls[0].token);
+});

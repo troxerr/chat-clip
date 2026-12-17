@@ -43,6 +43,9 @@ footer{font-size:14px;color:#aea7bf} [hidden]{display:none!important}
 <div id="screen"></div>
 <p><a id="watch" target="_blank" rel="noopener">Open on Twitch ↗</a> · <span id="range"></span></p>
 <div class="line" id="choices"><button id="keep">Keep</button><button id="skip">Skip</button></div>
+<label id="why" hidden style="display:block;margin-top:12px">What drove your choice? (optional)
+<select id="reason" style="width:100%;font:inherit;padding:10px;border-radius:9px;margin-top:6px;background:#211e29;color:white"></select>
+</label>
 <div class="line" id="actions"><button id="share" disabled>Share rating</button><button class="cta" id="next" disabled>Next moment →</button></div>
 </div>
 <p id="status" role="status">Loading moments…</p>
@@ -56,8 +59,8 @@ footer{font-size:14px;color:#aea7bf} [hidden]{display:none!important}
 <button id="batch">Share remaining ratings</button>
 <button id="private">Finish privately</button>
 </div>
-<footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only a Share button sends your choice, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
+<footer>Activation sends a random browser ID and the four reviewed video IDs, stored for up to 90 days. Clearing browser data loses your pass. No card or renewal. Keep and Skip stay in this browser. Only a Share button sends your choice, optional reason, clip details and a random identifier for that clip to ClipSpike for 90 days. Sharing again replaces your previous vote. Twitch hosts the video and may use cookies. <a href="/privacy.html">Privacy</a></footer>
 </main>
 <script src="https://player.twitch.tv/js/embed/v1.js" defer></script>
-<script src="review.js?v=source1" defer></script>
+<script src="review.js?v=reasons2" defer></script>
 </html>
