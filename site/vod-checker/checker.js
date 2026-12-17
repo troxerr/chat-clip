@@ -504,6 +504,7 @@ function render(data, moveFocus, source = 'sample') {
   select('duration').textContent = timestamp(data.scanEnd ?? data.duration);
   select('copy-status').textContent = '';
   select('copy').hidden = !data.spikes.length;
+  select('share-prompt').hidden = !data.vodId || !data.spikes.length
   select('share-card').hidden = !data.vodId || !data.spikes.length;
   select('share-x').hidden = !data.vodId || !data.spikes.length;
   select('next-step').hidden = !data.vodId || !data.spikes.length;
@@ -678,7 +679,7 @@ async function load(value, fresh, start) {
     if (data.windowRequired) {
       showWindow(data.duration, 0);
       results.hidden = true;
-      showStatus('Choose a start time, then select Find chat spikes.');
+      showStatus('Choose a start time, then select Find My Highlights Free.');
       windowInput.focus();
       return;
     }

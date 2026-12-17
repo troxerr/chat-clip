@@ -1,5 +1,5 @@
 const {isIP} = require('node:net');
-const {moments, duration, campaign, sign} = require('../server/vod-checker/beta');
+const {accepted, moments, duration, campaign, sign} = require('../server/vod-checker/beta');
 
 // Store only the reviewed moment IDs, never the decisions. A retry keeps the
 // original expiration. The daily scan cap still applies per IP across passes.
@@ -30,7 +30,7 @@ module.exports = async (req,res) => {
   if (req.method !== 'POST') return end(405);
   const {id,vod} = req.body || {};
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) ||
-      !moments.some(m=>m.vod===vod) || Object.keys(req.body).length!==2) return end(400);
+      !accepted.some(m=>m.vod===vod) || Object.keys(req.body).length!==2) return end(400);
   const ip = process.env.VERCEL ? req.headers['x-vercel-forwarded-for']?.split(',')[0].trim() : req.socket?.remoteAddress;
   if (!isIP(ip)) return end(503);
   try {

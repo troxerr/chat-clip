@@ -16,6 +16,10 @@ function track(stage,clip) {
   try {
     const token=(qa?'qa-':'')+crypto.randomUUID();
     counted.add(key);
+    if (stage==='visit') {
+      const src=new URLSearchParams(location.search).get('src');
+      if (['home','checker','results','social','youtube','tiktok','x','community','direct'].includes(src)) track('via_'+src);
+    }
     fetch(api+'fourth-funnel',{method:'POST',credentials:'omit',keepalive:true,
       referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({consent:true,stage:'beta_'+stage,token})})
@@ -68,23 +72,29 @@ const clock = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,
 const reviewed = m => localStorage.getItem(progress(m));
 const selected = () => reviewed(clips[index]);
 const statusLine = el('status');
-el('offer').textContent = 'Finish all four to get 30 days of ClipSpike Web Pro here, with 5 fresh scans per day per IP instead of 2.';
 async function post(route, body) {
   const r = await fetch(api + route, {method:'POST',headers:{'Content-Type':'application/json'},
     credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000),body:JSON.stringify(body)});
   if (!r.ok) throw Error();
   if (r.status !== 204) return r.json();
 }
+const options={
+  keep:{story:'Clear story or payoff',humor:'Funny moment',skill:'Impressive skill',other:'Other'},
+  skip:{context:'Missing context',payoff:'No payoff',routine:'Routine gameplay',timing:'Starts or ends too soon',other:'Other'}
+};
+const reasonFor=m=>localStorage.getItem(progress(m)+'.reason')||'';
+const signature=m=>[reviewed(m),reasonFor(m)].filter(Boolean).join('/');
 function render() {
   const done = clips.filter(reviewed).length;
+  el('after').hidden = done !== 4;
   const remaining = pending();
-  displayedVotes=clips.map(reviewed);
+  displayedVotes=clips.map(signature);
   el('summary').hidden = done !== 4 || !remaining.length || dismissed;
   el('reopen').hidden = !dismissed || !remaining.length;
   el('reopen').disabled = busy;
   el('recap').replaceChildren(...remaining.map(m=>{
     const edit=document.createElement('button');
-    edit.textContent=m.channel+' · '+(reviewed(m)==='keep'?'Keep':'Skip')+' · Edit';
+    edit.textContent=m.channel+' · '+(reviewed(m)==='keep'?'Keep':'Skip')+(reasonFor(m)?' · '+options[reviewed(m)][reasonFor(m)]:'')+' · Edit';
     edit.disabled=busy;
     edit.onclick=()=>{
       show(clips.indexOf(m));
@@ -109,7 +119,16 @@ function render() {
     el(vote).disabled = busy;
   }
   const vote = selected();
-  const shared = vote && localStorage.getItem(progress(clips[index])+'.shared') === vote;
+  el('why').hidden=!vote;
+  const picker=el('reason');
+  picker.disabled=busy;
+  if (vote) {
+    picker.replaceChildren(...Object.entries({'':'No reason selected',...options[vote]}).map(([value,text])=>{
+      const option=document.createElement('option');option.value=value;option.textContent=text;return option;
+    }));
+    picker.value=reasonFor(clips[index]);
+  }
+  const shared = vote && localStorage.getItem(progress(clips[index])+'.shared') === signature(clips[index]);
   el('share').textContent = shared ? 'Shared ✓' : vote ? 'Share ' + (vote==='keep'?'Keep':'Skip') : 'Share rating';
   el('share').disabled = busy || !vote || shared;
   el('next').disabled = busy || !vote;
@@ -125,13 +144,22 @@ function render() {
     el('reward').append(link);
   }
 }
+const narrow=globalThis.matchMedia?.('(max-width: 399px)');
 function show(i) {
   index=i;
   const m=clips[i], time=Math.floor(m.start)+'s';
   el('channel').textContent=m.channel+' · '+Math.round(m.end-m.start)+' sec';
   el('range').textContent=clock(m.start)+' – '+clock(m.end);
   el('watch').href='https://www.twitch.tv/videos/'+m.vod+'?t='+time;
-  embed(m,time);
+
+  const mount=()=>{
+    if (narrow?.matches) {
+      clearInterval(timer);
+      el('screen').replaceChildren();
+    } else embed(m,time);
+  };
+  if (narrow) narrow.onchange=()=>{ if (clips[index]===m) mount(); };
+  mount();
   statusLine.textContent=selected()?'Review saved here.':'Play the segment above, then choose Keep or Skip.';
   render();
 }
@@ -155,9 +183,9 @@ async function claim() {
 }
 let dismissed=false, displayedVotes=[];
 function pending() {
-  return clips.filter(m=>reviewed(m) && localStorage.getItem(progress(m)+'.shared')!==reviewed(m));
+  return clips.filter(m=>reviewed(m) && localStorage.getItem(progress(m)+'.shared')!==signature(m));
 }
-async function submitRating(m,decision) {
+async function submitRating(m,decision,reason) {
     const receipt=key(m)+'.receipt';
     const previous=JSON.parse(localStorage.getItem(receipt)||'null');
     const token=previous?.token || (qa?'qa-':'')+crypto.randomUUID();
@@ -165,23 +193,23 @@ async function submitRating(m,decision) {
     const revision=Math.max(Date.now(),(previous?.revision||0)+1);
     localStorage.setItem(receipt,JSON.stringify({token,revision}));
     await post('fourth-feedback',{share:true,beta:true,vod:m.vod,start:1800,short:true,
-      from:m.start,to:m.end,token,revision,decision});
+      from:m.start,to:m.end,token,revision,decision,reason:reason||undefined});
     track('shared',m);
     trackConversion();
-    localStorage.setItem(progress(m)+'.shared',decision);
+    localStorage.setItem(progress(m)+'.shared',[decision,reason].filter(Boolean).join('/'));
 }
 async function share(items) {
   if (busy || !items.length) return;
-  if (clips.some((m,i)=>reviewed(m)!==displayedVotes[i])) {
+  if (clips.some((m,i)=>signature(m)!==displayedVotes[i])) {
     render();
     statusLine.textContent='Ratings changed in another tab. Check your choices before sharing.';
     return;
   }
-  const votes=items.map(m=>[m,reviewed(m)]);
+  const votes=items.map(m=>[m,reviewed(m),reasonFor(m)]);
   busy=true;
   render();
   try {
-    const results=await Promise.allSettled(votes.map(([m,v])=>submitRating(m,v)));
+    const results=await Promise.allSettled(votes.map(([m,v,r])=>submitRating(m,v,r)));
     const failed=results.filter(r=>r.status==='rejected').length;
     statusLine.textContent=failed ? failed+' unconfirmed. Retry or continue privately.' :
       (items.length===1?'Rating shared.':'Ratings shared.')+' Thank you!';
@@ -190,6 +218,21 @@ async function share(items) {
 async function init() {
   clips=await (await fetch('./moments.json')).json();
   if (clips.length!==4) throw Error();
+  const footage=clips.reduce((total,m)=>total+m.end-m.start,0);
+  // Allow ten seconds per choice. Twitch ads and loading time vary.
+  if (Number.isFinite(footage) && footage>0) {
+    el('estimate').textContent='About '+Math.round((footage+40)/60)+' minutes, plus any Twitch ads or loading.';
+  }
+  el('invite').onclick=async()=>{
+    if (!clips.every(reviewed)) return;
+    const text='Would you keep these four Twitch moments? Review all four for 30 days of ClipSpike Web Pro. No signup. Sharing is optional. https://clipspike.com/beta/?src=direct';
+    try {
+      await navigator.clipboard.writeText(text);
+      el('copied').textContent='Invitation copied. Your ratings stay out of the message.';
+    } catch {
+      el('copied').textContent='Select and copy the text below. '+text;
+    }
+  };
   localStorage.setItem(prefix+'clipspike.review.storage','1');
   clips.forEach((m,i)=>{
     const button=document.createElement('button');
@@ -200,6 +243,7 @@ async function init() {
     track('started');
     const wasComplete=clips.every(reviewed);
     const isNew=!selected();
+    if (selected()!==vote) localStorage.setItem(progress(clips[index])+'.reason','');
     localStorage.setItem(progress(clips[index]),vote);
     if (isNew && !clips.every(reviewed)) track('review'+clips.filter(reviewed).length);
     if (!wasComplete && clips.every(reviewed)) { track('complete'); trackConversion(); }
@@ -207,6 +251,12 @@ async function init() {
     statusLine.textContent=dismissed?'Choice saved privately. Reopen sharing options to share it.':clips.every(reviewed)?'Choice updated. Review your sharing options below.':'Saved privately. You can share all four together at the end.';
     render();
     claim();
+  };
+  el('reason').onchange=()=>{
+    if (busy || !selected()) return;
+    localStorage.setItem(progress(clips[index])+'.reason',el('reason').value);
+    statusLine.textContent='Saved here. Use Share to send your updated choice.';
+    render();
   };
   el('share').onclick=()=>share([clips[index]]);
   el('batch').onclick=()=>share(pending());
@@ -220,6 +270,7 @@ async function init() {
     const next=clips.findIndex((m,i)=>i>index&&!reviewed(m));
     if (clips.every(reviewed)) return claim();
     show(next<0?clips.findIndex(m=>!reviewed(m)):next);
+    el('review').scrollIntoView?.({block:'start'});
   };
   el('review').hidden=false;
   show(Math.max(0,clips.findIndex(m=>!reviewed(m))));
