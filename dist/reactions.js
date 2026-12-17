@@ -168,7 +168,7 @@
     const genericShare = share(vibe.generic);
     const kinds = [funnyShare, shockShare, hypeShare].filter(value => value >= 0.2).length;
     // Scaled by how big the jump is, so a tiny funny blip cannot beat a huge one.
-    const intensity = Math.min(1, Math.max(0.3, zScore / 8));
+    const intensity = Math.min(1, Math.max(0.7, zScore / 8));
     // The dominant kind counts in full; secondary kinds add a little, so a
     // mixed crowd cannot out-score a much bigger one that is all laughing.
     const weighted = [3.5 * funnyShare, 3 * shockShare, 1.2 * hypeShare].sort((x, y) => y - x);

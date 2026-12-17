@@ -352,9 +352,13 @@ test("a spoken reaction near the action can open a clip without changing its end
 
 test("spoken evidence can promote a candidate across the export cutoff", () => {
   const { selectReviewedMoments } = require("../vod.cjs");
-  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  const moments = [{ at: 100, rank: 9 }, { at: 500, rank: 8.9, spokenOpening: 12 }, { at: 900, rank: 7 }];
+  // A spoken opening breaks a near-tie...
   assert.deepEqual(selectReviewedMoments(moments, 1).map(m => m.at), [500]);
   assert.deepEqual(selectReviewedMoments(moments, 2).map(m => m.at), [100, 500]);
+  // ...but cannot lift a clearly weaker moment over a funnier, stronger one.
+  const crowd = [{ at: 100, rank: 2.74 }, { at: 500, rank: 2.4, spokenOpening: 12 }];
+  assert.deepEqual(selectReviewedMoments(crowd, 1).map(m => m.at), [100]);
   assert.deepEqual(selectReviewedMoments(moments.map(m => ({ ...m, spokenOpening: null })), 1).map(m => m.at), [100]);
 });
 

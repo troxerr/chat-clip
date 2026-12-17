@@ -486,10 +486,14 @@ function momentBounds(moment, windowSec, { start, end, pre, post }) {
   });
 }
 
+// A clear spoken opening makes a cleaner clip, but it only breaks near-ties.
+// A funny or shocking crowd (rank gaps of a point or more) must still win.
+const SPOKEN_OPENING_BONUS = 0.25;
+
 function selectReviewedMoments(moments, limit) {
+  const score = (moment) => moment.rank + (Number.isFinite(moment.spokenOpening) ? SPOKEN_OPENING_BONUS : 0);
   return [...moments]
-    .sort((a, b) => (b.rank + (Number.isFinite(b.spokenOpening) ? 2 : 0)) -
-      (a.rank + (Number.isFinite(a.spokenOpening) ? 2 : 0)) || a.at - b.at)
+    .sort((a, b) => score(b) - score(a) || a.at - b.at)
     .slice(0, limit || moments.length)
     .sort((a, b) => a.at - b.at);
 }
