@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { CLIPS_HEADING, CLIPS_DESCRIPTION } from '../lib/seo'
 import SponsorSlot from '../monetization/SponsorSlot'
 import ClipCard from '../components/ClipCard'
 import { SkeletonGrid } from '../components/DataStatus'
@@ -43,7 +44,8 @@ export default function Clips() {
 
   return (
     <section className="clip-discovery" aria-labelledby="clips-title">
-      <h1 id="clips-title">Browse recent clips</h1>
+      <h1 id="clips-title">{CLIPS_HEADING}</h1>
+      <p className="meta">{CLIPS_DESCRIPTION}</p>
       <div id="clip-filters" className={`toolbar clip-filters${sheetOpen ? ' open' : ''}`} role="search" aria-label="Filter highlights">
         <label className="field field-grow">
           <span>Search clips</span>

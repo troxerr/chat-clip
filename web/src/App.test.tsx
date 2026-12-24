@@ -27,7 +27,7 @@ describe('routing', () => {
   it('filters clips by streamer and sort on /clips', async () => {
     const user = userEvent.setup()
     renderAt('/clips')
-    expect(screen.getByRole('heading', { name: 'Browse recent clips' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Best Twitch Clips by Streamer and Game' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('10 highlights')
     await user.selectOptions(screen.getByLabelText('Streamer'), 'jynxzi')
     expect(screen.getByRole('status')).toHaveTextContent('4 of 10 highlights')

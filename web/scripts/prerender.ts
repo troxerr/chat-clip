@@ -48,11 +48,13 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
   const nav = prerenderPaths(ctx)
     .map((p) => `<li><a href="${pageUrl(base, p)}">${escapeHtml(pageMeta(p, base, ctx).title.split(/ [|—] /)[0])}</a></li>`)
     .join('')
-  const clips = ctx.clips
-    .filter((c) => meta.path === '/clips' || meta.path.endsWith(`/${c.streamer.toLowerCase()}`))
-    .slice(0, 10)
-    .map((c) => `<li>${escapeHtml(c.title)} — ${escapeHtml(c.streamer)}</li>`)
-    .join('')
+  const collection = meta.path === '/clips'
+  const matches = collection ? watchClips(ctx) : ctx.clips.filter((c) => meta.path.endsWith(`/${c.streamer.toLowerCase()}`))
+  const clips = matches.slice(0, 10).map((c) => {
+    const title = escapeHtml(c.title)
+    const label = collection ? `<a href="${pageUrl(base, `/clips/${c.id}`)}">${title}</a>` : title
+    return `<li>${label} — ${escapeHtml(c.streamer)}</li>`
+  }).join('')
   const watch = meta.ogType === 'video.other'
     ? ctx.clips.find((clip) => `/clips/${clip.id}` === meta.path)
     : undefined

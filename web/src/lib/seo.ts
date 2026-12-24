@@ -4,6 +4,8 @@ import { clipEmbedUrl } from './embed'
 import { allStreamers, DEFAULT_CONFIG } from './streamerConfig'
 
 export const SITE_ORIGIN = 'https://clipspike.com'
+export const CLIPS_HEADING = 'Best Twitch Clips by Streamer and Game'
+export const CLIPS_DESCRIPTION = 'Find Twitch.tv clips by streamer or game. Choose the past 24 hours or 7 days, then sort by Most viewed to see the most popular moments.'
 const SITE_NAME = 'ClipSpike'
 const OG_IMAGE = 'og-image.png'
 
@@ -68,8 +70,8 @@ const STATIC_PAGES: StaticPage[] = [
   },
   {
     path: '/clips',
-    title: `Twitch Clips & Highlights | ${SITE_NAME}`,
-    description: 'Browse the best recent Twitch clips, filtered by streamer, game and time range and ranked by views and chat activity.',
+    title: `${CLIPS_HEADING} | ${SITE_NAME}`,
+    description: CLIPS_DESCRIPTION,
   },
   {
     path: '/streamers',
@@ -175,7 +177,7 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
     } else {
       jsonLd.push(breadcrumbs(base, [{ name: known.title.split(/ [|—] /)[0], path }]))
       if (path === '/clips') {
-        const list = clipItemList([...ctx.clips].sort(byViews))
+        const list = clipItemList(watchClips(ctx))
         if (list) jsonLd.push(list)
       }
     }
