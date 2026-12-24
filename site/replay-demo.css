@@ -7,3 +7,7 @@
 .replay-demo .track i:first-child{background:#fff;box-shadow:0 0 14px #bf94ff}
 .replay-demo .cta-row{margin-top:1.25rem}
 @media(max-width:680px){.replay-demo .compare{grid-template-columns:1fr}}
+
+.replay-demo .real-scan { margin-top: 1.25rem; padding-block: 1rem; border-block: 1px solid var(--line); }
+.real-scan summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+.real-scan img { display: block; width: 100%; height: auto; margin-top: 1rem; border-radius: 12px; }

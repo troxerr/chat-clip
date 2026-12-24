@@ -8,7 +8,7 @@
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="home.css">
-  <link rel="stylesheet" href="/replay-demo.css">
+  <link rel="stylesheet" href="/replay-demo.css?v=2">
   <link rel="canonical" href="https://clipspike.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ClipSpike">
@@ -58,6 +58,14 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How do I find highlights in a Twitch VOD?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Paste a public Twitch replay link into the VOD checker. Open one of the three ranked timestamps and watch the lead-in. A burst of chat can mark a big play, a joke or a raid."
+      }
+    },
     {
       "@type": "Question",
       "name": "Is the Twitch VOD Checker free?",
@@ -172,8 +180,13 @@
           <p>Chat lit up with “NO WAY” and “CLIP IT”. Check 15:40 and 52:40 for the other two peaks.</p>
         </div>
       </div>
+      <details class="real-scan">
+        <summary>See a real Twitch VOD scan · 23 minutes, 10 seconds</summary>
+        <p>ClipSpike flagged 10:57 as the first moment to review. Chat reached a pace of 192 chatters per minute. Start at 10:47 to see what led to the reaction.</p>
+        <img src="/media/vod-checker-real-scan.jpg" width="1040" height="590" loading="lazy" alt="Twitch replay chart showing unique chatters every five seconds and the top-ranked moment at 657.5 seconds">
+      </details>
       <div class="cta-row">
-        <a class="btn primary" href="/vod-checker/" data-funnel="demo_scan">Check my VOD for free</a>
+        <a class="btn primary" href="/vod-checker/" data-funnel="demo_scan">Find spikes in my VOD</a>
         <a class="btn" href="/vod-checker/?sample=ranked" data-funnel="demo_results">Explore the sample results</a>
       </div>
     </section>
@@ -199,6 +212,7 @@
     </section>
     <section class="wrap legal" aria-labelledby="faq-title">
       <h2 id="faq-title">Frequently asked questions</h2>
+      <details><summary>How do I find highlights in a Twitch VOD?</summary><p>Paste a public Twitch replay link into the VOD checker. Open one of the three ranked timestamps and watch the lead-in. A burst of chat can mark a big play, a joke or a raid.</p></details>
       <details><summary>Is the Twitch VOD Checker free?</summary><p>Yes. The browser-based checker works without a login and gives you the top three chat spikes for a public Twitch replay.</p></details>
       <details><summary>Does ClipSpike make vertical Twitch clips?</summary><p>Yes. ClipSpike for Windows automatically captures 30-second moments around live chat spikes or raids and saves them as 9:16 MP4s.</p></details>
     </section>
