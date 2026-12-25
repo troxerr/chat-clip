@@ -5,7 +5,9 @@ updater off). Releases use `.github/workflows/windows-release.yml` (manual run,
 or push a `win-v*` tag), which builds with `win/electron-builder.release.yml`.
 
 The runtime preparation step also uses CMake and Visual Studio C++ Build Tools
-to build a standalone whisper.cpp executable for VOD transcription.
+to build two standalone whisper.cpp executables for VOD transcription:
+`whisper-cli.exe` for any x64 PC and a faster `whisper-cli-avx2.exe`. The app
+tries the fast one first and falls back on PCs without AVX2.
 
 ## Names and versions
 Everything Windows is **ClipSpike**: `productName` and `appId` (`com.clipspike.app`) in
