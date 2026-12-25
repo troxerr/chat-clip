@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { recordStage } = require("../../lib/stage-timer.js");
 const run = promisify(execFile);
 
 async function decode(file) {
@@ -33,12 +34,20 @@ function checkMute(rendered, baseline, from, to) {
   throw new Error(`No newly silent audio was found between ${from}s and ${to}s`);
 }
 
-async function runVodSmoke({ win, services, waitFor, shot }) {
+// `timings` belongs to the caller, so a failed run still reports the stages it reached.
+async function runVodSmoke({ win, services, waitFor, shot, timings = {} }) {
+  let current;
+  services.vod.env = { ...services.vod.env, CLIPSPIKE_TIMINGS: "1" };
+  services.vod.on("stage", event => {
+    recordStage(current.stages, event, Date.now() - current.startedAt);
+    console.log(`[smoke] ${event.name}: ${event.state === "start" ? "started" : `${(event.ms / 1000).toFixed(1)}s${event.ok ? "" : " (failed)"}`}`);
+  });
   const script = code => win.webContents.executeJavaScript(code);
   const url = "https://www.twitch.tv/videos/2950929448";
   await waitFor(() => script("window.__hdReady"), 15_000, "VOD controls");
   const results = {};
   for (const mode of ["auto", "manual"]) {
+    current = { startedAt: Date.now(), stages: timings[mode] = [] };
     await script(`(() => {
       document.querySelector("#tab-vod").click();
       const form = document.querySelector(".vod-export > form");
