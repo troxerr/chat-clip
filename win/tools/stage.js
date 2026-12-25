@@ -36,7 +36,7 @@ for (const item of ["main", "renderer", "preload.js", "build-config.json"]) copy
 copy("mac/icon-512.png", "icon.png");
 copy("site/media/sample-highlight.mp4");
 
-for (const bin of ["runtime/bin/ffmpeg.exe", "runtime/bin/ffprobe.exe", "runtime/bin/whisper-cli.exe"]) {
+for (const bin of ["runtime/bin/ffmpeg.exe", "runtime/bin/ffprobe.exe", "runtime/bin/whisper-cli.exe", "runtime/bin/whisper-cli-avx2.exe"]) {
   if (!fs.existsSync(path.join(repo, bin))) throw new Error(`${bin} is missing. Run tools/fetch-runtime-win.ps1 first.`);
 }
 if (!fs.existsSync(path.join(repo, "runtime/streamlink/bin"))) throw new Error("runtime/streamlink is missing. Run tools/fetch-runtime-win.ps1 first.");

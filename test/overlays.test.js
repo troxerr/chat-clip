@@ -138,6 +138,40 @@ test("reframe filter is unchanged without extras and appends extras before the p
   assert.match(args[args.indexOf("-filter_complex") + 1], /subtitles=filename=\/tmp\/b\.ass,format=yuv420p\[v\]$/);
 });
 
+test("transcribing uses the fast Windows build and falls back on PCs that cannot run it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hd-whisper-"));
+  const setup = (name, { fastBuild = true } = {}) => {
+    const bin = path.join(dir, name);
+    fs.mkdirSync(bin);
+    if (fastBuild) fs.writeFileSync(path.join(bin, "whisper-cli-avx2.exe"), "");
+    return path.join(bin, "whisper-cli.exe");
+  };
+  const transcribe = async (whisperPath, fastCode) => {
+    const used = [];
+    const run = async (command, args) => {
+      if (command === "ffmpeg") return { code: 0, stderr: "" };
+      used.push(path.basename(command));
+      const code = command.includes("avx2") ? fastCode : 0;
+      if (code === 0) fs.writeFileSync(`${args[args.indexOf("-of") + 1]}.json`, '{"transcription":[]}');
+      return { code, stderr: "" };
+    };
+    const result = await captions.transcribeClip({ run, whisperPath, model: "ggml-base.en.bin", input: "in.mp4", workDir: dir });
+    return { ok: result.ok, used };
+  };
+  const [FAST, BASE] = ["whisper-cli-avx2.exe", "whisper-cli.exe"];
+  try {
+    assert.deepEqual(await transcribe(setup("modern"), 0), { ok: true, used: [FAST] });
+    const old = setup("old");
+    assert.deepEqual(await transcribe(old, 0xC000001D), { ok: true, used: [FAST, BASE] });
+    assert.deepEqual(await transcribe(old, 0xC000001D), { ok: true, used: [BASE] }, "the failed build is not tried again");
+    assert.deepEqual(await transcribe(setup("single", { fastBuild: false }), 0), { ok: true, used: [BASE] });
+    const stopped = await transcribe(setup("stopped"), null);
+    assert.equal(stopped.used.includes(FAST), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("captions finds whisper-cli on PATH or in the bundled runtime", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hd-whisper-"));
   const bin = path.join(dir, process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli");
