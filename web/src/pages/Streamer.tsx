@@ -12,7 +12,11 @@ export default function Streamer() {
     () => clips.filter((c) => c.streamer.toLowerCase() === login.toLowerCase()).sort((a, b) => b.score - a.score),
     [clips, login],
   )
-  const name = mine[0]?.streamer ?? login
+  const ironmouse = login.toLowerCase() === 'ironmouse'
+  const name = ironmouse ? 'Ironmouse' : mine[0]?.streamer ?? login
+  const popular = ironmouse && mine.length
+    ? mine.reduce((best, clip) => clip.views > best.views ? clip : best)
+    : null
   return (
     <>
       <h1>{name} clips &amp; highlights</h1>
@@ -22,6 +26,12 @@ export default function Streamer() {
           Watch {name} on Twitch
         </a>
       </p>
+      {!loading && popular && (
+        <p>
+          Most viewed in this collection: <Link to={`/clips/${popular.id}`}>{popular.title}</Link>
+          {' '}({popular.views.toLocaleString()} views). Open the clip to watch it, then use Share to send the moment to a friend.
+        </p>
+      )}
       {loading ? (
         <SkeletonGrid />
       ) : mine.length ? (
@@ -32,7 +42,7 @@ export default function Streamer() {
         </div>
       ) : (
         <div className="empty">
-          <p>No highlights from {name} yet. Check back once they go live.</p>
+          {ironmouse ? <a href="https://www.twitch.tv/ironmouse/clips">Browse Ironmouse clips on Twitch</a> : <p>No highlights from {name} yet. Check back once they go live.</p>}
         </div>
       )}
       <p>

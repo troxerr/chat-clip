@@ -1,5 +1,6 @@
 // Route metadata shared by the build-time prerenderer (scripts/prerender.ts) and the runtime
 // head updater (components/RouteHead.tsx), so crawlers and in-app navigation agree.
+import { publicOffer } from '../monetization/offer'
 import { clipEmbedUrl } from './embed'
 import { allStreamers, DEFAULT_CONFIG } from './streamerConfig'
 
@@ -54,7 +55,7 @@ export const streamerPath = (login: string) => `/streamer/${login.toLowerCase()}
  * left out of the sitemap, because pages that differ only by a clip list read as thin and dilute a
  * young domain. Widen this list as Search Console shows which names actually get impressions.
  */
-export const INDEXED_STREAMERS = ['jynxzi', 'kaicenat', 'xqc', 'ishowspeed', 'pokimane', 'asmongold', 'shroud', 'ninja', 'ludwig', 'summit1g']
+export const INDEXED_STREAMERS = ['jynxzi', 'kaicenat', 'xqc', 'ishowspeed', 'pokimane', 'asmongold', 'shroud', 'ninja', 'ludwig', 'summit1g', 'ironmouse']
 
 interface StaticPage {
   path: string
@@ -80,8 +81,8 @@ const STATIC_PAGES: StaticPage[] = [
   },
   {
     path: '/pro',
-    title: `ClipSpike Pro — Desktop license`,
-    description: 'Web clip browsing stays free. ClipSpike Pro is a 7-day trial, then a license to keep capturing in the desktop app.',
+    title: `ClipSpike Pro Pricing | Free vs. Windows License`,
+    description: `Compare free Twitch clip browsing with the Windows capture app. Try it for ${publicOffer.trialDays} days without a card, then pay ${publicOffer.priceLabel} once for ${publicOffer.computers} computers.`,
   },
   {
     path: '/about',
@@ -193,8 +194,10 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
     const list = clipItemList(mine)
     if (list) jsonLd.push(list)
     return {
-      title: `${name} Twitch Clips & Highlights | ${SITE_NAME}`,
-      description: `Watch the best recent ${name} Twitch clips and highlights, ranked by views and chat activity on ${SITE_NAME}.`,
+      title: login === 'ironmouse' ? 'Ironmouse Clips | Recent Twitch Highlights on ClipSpike' : `${name} Twitch Clips & Highlights | ${SITE_NAME}`,
+      description: login === 'ironmouse'
+        ? 'Watch Ironmouse clips from Twitch. Start with the most viewed clip in the current collection or browse recent highlights ranked by views and chat activity.'
+        : `Watch the best recent ${name} Twitch clips and highlights, ranked by views and chat activity on ${SITE_NAME}.`,
       path,
       indexable: INDEXED_STREAMERS.includes(login),
       ogType: 'profile',

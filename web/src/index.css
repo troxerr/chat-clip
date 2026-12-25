@@ -246,10 +246,10 @@ input:hover, select:hover { border-color: var(--muted); }
 .pro-layout:has(> div:empty) { grid-template-columns: minmax(0, 42rem); }
 .price { margin: 0 0 1rem; font: 800 3.25rem/1 var(--font-display); font-stretch: 125%; letter-spacing: -.03em; }
 .price small { margin-left: .6rem; font: 400 .9375rem var(--font-body); font-stretch: 100%; letter-spacing: 0; color: var(--muted); }
-.pro-features { list-style: none; margin: 1.5rem 0; padding: 0; }
-.pro-features li { display: flex; flex-direction: column; gap: .15rem; padding-block: .9rem; border-top: 1px solid var(--border); }
-.pro-features li:last-child { border-bottom: 1px solid var(--border); }
-.pro-features span { color: var(--muted); font-size: .875rem; }
+.pro-compare { width: 100%; margin-block: 1.5rem; border-collapse: collapse; table-layout: fixed; overflow-wrap: anywhere; }
+.pro-compare caption { font-weight: 700; text-align: left; margin-bottom: .75rem; }
+.pro-compare th, .pro-compare td { text-align: left; vertical-align: top; font-size: .875rem; padding: .75rem .3rem; border-bottom: 1px solid var(--border); }
+.pro-compare td { color: var(--muted); }
 .waitlist { margin: 0 0 1rem; }
 .waitlist form { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
 .waitlist .field, .waitlist input[type='email'] { width: 100%; }

@@ -10,6 +10,15 @@ const ctx: SeoContext = {
 }
 
 describe('seo', () => {
+  it('publishes Ironmouse clips under their indexable app URL', () => {
+    const route = '/streamer/ironmouse'
+    const meta = pageMeta(route, '/app/')
+    expect(prerenderPaths({ ...ctx, streamers: ['ironmouse'] })).toContain(route)
+    expect(meta.indexable).toBe(true)
+    expect(meta.title).toContain('Ironmouse Clips')
+    expect(pageUrl('/app/', meta.path)).toBe('https://clipspike.com/app/streamer/ironmouse/')
+  })
+
   it('builds trailing-slash canonical urls under the base', () => {
     expect(pageUrl('/app/', '/')).toBe('https://clipspike.com/app/')
     expect(pageUrl('/app/', '/clips')).toBe('https://clipspike.com/app/clips/')

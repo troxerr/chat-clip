@@ -49,10 +49,11 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
     .map((p) => `<li><a href="${pageUrl(base, p)}">${escapeHtml(pageMeta(p, base, ctx).title.split(/ [|—] /)[0])}</a></li>`)
     .join('')
   const collection = meta.path === '/clips'
-  const matches = collection ? watchClips(ctx) : ctx.clips.filter((c) => meta.path.endsWith(`/${c.streamer.toLowerCase()}`))
+  const ironmouse = meta.path === '/streamer/ironmouse'
+  const matches = ironmouse ? watchClips(ctx).filter(c => c.streamer.toLowerCase() === 'ironmouse') : collection ? watchClips(ctx) : ctx.clips.filter((c) => meta.path.endsWith(`/${c.streamer.toLowerCase()}`))
   const clips = matches.slice(0, 10).map((c) => {
     const title = escapeHtml(c.title)
-    const label = collection ? `<a href="${pageUrl(base, `/clips/${c.id}`)}">${title}</a>` : title
+    const label = collection || ironmouse ? `<a href="${pageUrl(base, `/clips/${c.id}`)}">${title}</a>` : title
     return `<li>${label} — ${escapeHtml(c.streamer)}</li>`
   }).join('')
   const watch = meta.ogType === 'video.other'
