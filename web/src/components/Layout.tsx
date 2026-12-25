@@ -100,6 +100,7 @@ export default function Layout() {
               <Link to="/privacy">Privacy</Link>
               <Link to="/terms">Terms</Link>
               <Link to="/pro">Pro</Link>
+              <a href="mailto:support@clipspike.com?subject=ClipSpike%20feedback">Send feedback</a>
               <SupportLink placement="footer" />
               <CookieSettingsButton open={privacyOpen} onOpen={() => setPrivacyOpen((value) => !value)} />
             </nav>

@@ -2316,7 +2316,8 @@ static void HDDrawPerson(NSRect rect, NSColor *color) {
   ] toStack:stack];
   [self addGroup:@"Support" rows:@[
     [self settingRow:@"New versions of ClipSpike" control:HDButtonWithSymbol(@"Check for Updates…", self.target, @selector(checkForUpdates:), NO, HDSymbolRoleSettingsUpdates)],
-    [self settingRow:@"Export a diagnostic report when you need help with a capture or upload." control:HDButtonWithSymbol(@"Export Diagnostics…", self.target, @selector(exportDiagnostics:), NO, HDSymbolRoleSettingsDiagnostics)]
+    [self settingRow:@"Export a diagnostic report when you need help with a capture or upload." control:HDButtonWithSymbol(@"Export Diagnostics…", self.target, @selector(exportDiagnostics:), NO, HDSymbolRoleSettingsDiagnostics)],
+    [self settingRow:@"Email us a problem or an idea" control:HDButtonWithSymbol(@"Send Feedback…", self.target, @selector(sendFeedback:), NO, HDSymbolRoleSettingsFeedback)]
   ] toStack:stack];
   [stack addArrangedSubview:HDCaption(@"⌘1 Capture   ·   ⌘2 Clips   ·   ⌘3 Storage   ·   ⌘S Save highlight now")];
   NSButton *advanced = HDCheckbox(@"Show advanced options", self, @selector(advancedChanged:));

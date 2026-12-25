@@ -112,7 +112,8 @@ function createServices() {
     openFolder: (folder) => { fs.mkdirSync(folder, { recursive: true }); return shell.openPath(folder); },
     version: app.getVersion(),
     outputFolder,
-    versions: { electron: process.versions.electron, node: process.versions.node }
+    versions: { electron: process.versions.electron, node: process.versions.node },
+    osVersion: process.getSystemVersion()
   });
   return { core, license, engine, store, clips, vod };
 }
@@ -271,7 +272,8 @@ function main() {
       "update.check": () => (updater ? updater.check() : null),
       "update.install": () => (updater ? updater.install() : false),
       openClipFolder: () => c.openClipFolder(),
-      openLink: (url) => c.openLink(url)
+      openLink: (url) => c.openLink(url),
+      sendFeedback: () => c.sendFeedback()
     };
   };
 
@@ -289,6 +291,9 @@ function main() {
         { label: "Clips", accelerator: "CmdOrCtrl+2", click: go("clips") },
         { label: "Settings", accelerator: "CmdOrCtrl+3", click: go("settings") },
         { label: "Settings (shortcut)", accelerator: "CmdOrCtrl+,", visible: false, click: go("settings") }
+      ] },
+      { label: "&Help", submenu: [
+        { label: "Send feedback…", click: () => { services.core.sendFeedback().catch((error) => notice(error.message)); } }
       ] }
     ]));
   }
