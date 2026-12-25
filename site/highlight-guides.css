@@ -1,0 +1,6 @@
+.creator-landing article > * + * { margin-top: 1rem; }
+.creator-landing article > details + details { margin-top: 0; }
+.creator-landing article { overflow-wrap: anywhere; }
+.creator-landing figcaption { color: var(--muted); font-size: .9rem; margin-top: .6rem; }
+.creator-landing figure img { width: 100%; height: auto; border-radius: 12px; }
+.creator-landing .btn { max-width: 100%; white-space: normal; text-align: center; }

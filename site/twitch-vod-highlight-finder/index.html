@@ -5,20 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twitch VOD Highlight Finder | ClipSpike</title>
   <link rel="canonical" href="https://clipspike.com/twitch-vod-highlight-finder/">
-  <meta name="description" content="Find standout moments in Twitch VODs without scrubbing the whole stream. Jump to the strongest chat reactions and share timestamp links with your editor.">
+  <meta name="description" content="Find highlights in a public Twitch VOD using chat spikes. Review the top three timestamps for free, jump to the replay and share a shortlist with your editor.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://clipspike.com/twitch-vod-highlight-finder/">
   <meta property="og:title" content="Twitch VOD Highlight Finder | ClipSpike">
-  <meta property="og:description" content="Find standout moments in Twitch VODs without scrubbing the whole stream. Jump to the strongest chat reactions and share timestamp links with your editor.">
+  <meta property="og:description" content="Find highlights in a public Twitch VOD using chat spikes. Review the top three timestamps for free, jump to the replay and share a shortlist with your editor.">
   <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Twitch VOD Highlight Finder | ClipSpike">
-  <meta name="twitter:description" content="Find standout moments in Twitch VODs without scrubbing the whole stream. Jump to the strongest chat reactions and share timestamp links with your editor.">
+  <meta name="twitter:description" content="Find highlights in a public Twitch VOD using chat spikes. Review the top three timestamps for free, jump to the replay and share a shortlist with your editor.">
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="../fonts.css">
   <link rel="stylesheet" href="/home.css">
   <script src="/analytics.js" defer></script>
+  <link rel="stylesheet" href="/highlight-guides.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Can I find a Twitch VOD by streamer name?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Use the streamer’s Videos tab on Twitch to locate the broadcast. ClipSpike finds highlights inside a replay using its URL or video ID."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I review a VOD without a Twitch login?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The free checker works without a login when the replay and its chat are public. If the replay has expired or chat is unavailable, try the sample replay to explore the results."
+      }
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -29,24 +54,32 @@
   <main class="wrap legal creator-landing" id="main" tabindex="-1">
     <article>
       <h1>Twitch VOD Highlight Finder</h1>
-      <p class="lede">Find standout moments in Twitch VODs without scrubbing the whole stream. Jump to the strongest chat reactions and share timestamp links with your editor.</p>
+      <p class="lede">Find highlights in a public Twitch VOD using chat spikes. Review the top three timestamps for free, jump to the replay and share a shortlist with your editor.</p>
       <div class="cta-row">
-        <a class="btn primary" href="/vod-checker/">Free VOD Checker</a>
-        <a class="btn" href="/windows.html" data-funnel="twitch-vod-highlight-finder">Download free Windows trial</a>
+        <a class="btn primary" href="/vod-checker/" data-funnel="finder_scan">Find highlights in a Twitch VOD</a>
+        <a class="btn" href="/vod-checker/?sample=ranked" data-funnel="finder_sample">Try the sample replay</a>
       </div>
-      <h2>Find the moments worth reviewing</h2>
-      <p>Paste a public Twitch replay. For VODs longer than five hours, choose which five hours to scan. The timeline shows unique chatters in five-second intervals, and the top three cards show the strongest spikes.</p>
-    <figure>
-      <img src="/media/vod-checker-real-scan.jpg" width="1040" height="590" loading="lazy" style="max-width:100%;height:auto" alt="A real Twitch replay timeline with ranked chat spikes and a Gemini review note">
-      <figcaption>A real ClipSpike scan of a 23-minute public Twitch replay.</figcaption>
-    </figure>
-      <h2>Jump from the chart to the replay</h2>
-      <p>Open each timestamp in Twitch and watch the lead-up. A burst of “CLIP IT” can point to a clutch play, while a raid can explain a spike unrelated to gameplay.</p>
-      <h2>Hand off a shortlist</h2>
-      <p>Copy the three timestamp links into Discord or Reddit. Share the saved scan URL when your editor needs the full activity chart.</p>
-      <p><a href="/twitch-chat-spike-detector/">See how chat spikes are detected</a></p>
-      <p><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Watch the Twitch VOD Checker walkthrough</a></p>
-      <p>Working as an editor? <a href="/shortlist-twitch-vod-for-editors/">How to shortlist a streamer&rsquo;s VOD</a></p>
+      <h2>Where to find your Twitch VOD link</h2>
+      <p>Open the channel’s Videos tab and choose a past broadcast. Copy the address from your browser. If it ends in <strong>/videos/1234567890</strong>, you can also paste just <strong>1234567890</strong> into the checker.</p>
+      <p>Choose a replay with public chat. For a broadcast longer than five hours, select the five-hour window you want to review.</p>
+      <h2>How to review a Twitch VOD using chat spikes</h2>
+      <figure>
+        <img src="/media/vod-checker-real-scan.jpg" width="1040" height="590" loading="lazy" alt="Chat activity across a 23-minute Twitch replay with a review marker near 10:57">
+        <figcaption>In this 23:10 replay, ClipSpike ranked 10:57 first. Chat reached a pace of 192 chatters per minute.</figcaption>
+      </figure>
+      <ol>
+        <li><strong>Start with the first result.</strong> Open “Watch on Twitch” on the top spike card to jump to the reaction.</li>
+        <li><strong>Rewind ten seconds.</strong> In this example, start at 10:47. Watch through 10:57 to see what prompted the reaction. A raid can draw as much attention as a winning play.</li>
+        <li><strong>Compare the other two peaks.</strong> Keep the moments that make sense with a short setup. Skip duplicate reactions to the same event.</li>
+      </ol>
+      <h2>Send your editor a shortlist</h2>
+      <p>Copy the timestamps and add a note like “10:47 setup, 10:57 reaction. Keep the lead-in.” Share the saved scan link if your editor needs the chart. Saved scans last seven days.</p>
+      <p><a href="/shortlist-twitch-vod-for-editors/">Build an editor’s shortlist</a> or <a href="/guides/find-twitch-highlights-without-watching-the-stream/">watch the checker walkthrough</a>.</p>
+      <p><a href="/twitch-chat-spike-detector/">How ClipSpike detects chat spikes</a> · <a href="/twitch-to-tiktok-auto-clipper/">Capture vertical clips during a live stream</a></p>
+      <p>Going live? <a href="/windows.html" data-funnel="twitch-vod-highlight-finder">Download the free Windows trial</a> to save clips during your stream.</p>
+      <h2>Frequently asked questions</h2>
+      <details><summary>Can I find a Twitch VOD by streamer name?</summary><p>Use the streamer’s Videos tab on Twitch to locate the broadcast. ClipSpike finds highlights inside a replay using its URL or video ID.</p></details>
+      <details><summary>Can I review a VOD without a Twitch login?</summary><p>The free checker works without a login when the replay and its chat are public. If the replay has expired or chat is unavailable, try the sample replay to explore the results.</p></details>
     </article>
   </main>
   <footer><div class="wrap"><span>© 2026 ClipSpike</span><nav aria-label="Legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/eula.html">EULA</a></nav></div></footer>
