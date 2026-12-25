@@ -43,6 +43,20 @@ test("the Windows bridge sends individual word indices and publishes the saved f
   assert.equal(job.state.status, "Saved stealing-stacks.mp4");
 });
 
+test("stage timings reach listeners without changing the export state", () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const job = new VodExport({ root: "app", spawnImpl: () => child });
+  const state = job.start(input);
+  const seen = [];
+  job.on("stage", event => seen.push(event.name));
+  job.handleEvent({ type: "vod-stage", name: "transcribe", state: "start" });
+  assert.deepEqual(seen, ["transcribe"]);
+  assert.equal(job.state, state);
+  child.emit("close", 0);
+});
+
 test("the Windows bridge cancels without accepting a late selection", async () => {
   const child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()

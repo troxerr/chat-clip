@@ -42,6 +42,7 @@ const vodEdit = require("./lib/vod-edit.js");
 const { localVodRange } = require("./lib/vod-playlist.js");
 const feedback = require("./lib/feedback.js");
 const freeTier = require("./lib/freetier.js");
+const { createStageTimer } = require("./lib/stage-timer.js");
 
 const VERSION = "3.0.0";
 const EVENTS = process.env.CLIPSPIKE_EVENTS === "1";
@@ -133,6 +134,8 @@ function emit(type, data = {}) {
   else if (type === "caption-progress") console.log(`  Captions for clip ${data.index}: ${data.stage}${data.cues != null ? ` (${data.cues} captions)` : ""}`);
   else if (type === "vod-done") console.log(`Done. ${data.saved} clip${data.saved === 1 ? "" : "s"} in ${data.folder}`);
 }
+
+const stage = createStageTimer({ enabled: EVENTS && process.env.CLIPSPIKE_TIMINGS === "1", emit });
 
 function fatal(message) {
   emit("fatal", { message });
@@ -280,16 +283,16 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
       if (!playlist) throw new Error("Could not resolve Twitch’s playlist for an accurate VOD export.");
       fs.mkdirSync(mediaDir);
       temporary.add(mediaDir);
-      ({ input, seek } = await localVodRange({
+      ({ input, seek } = await stage("download video", () => localVodRange({
         playlist, start, duration, folder: mediaDir, signal: cancellation.signal
-      }));
+      })));
     } else if (!input) {
       temporary.add(ts);
       const base = accurate ? Math.max(0, Math.floor(start) - 6) : Math.floor(start);
       seek = start - base;
       const args = ["--force", "--hls-start-offset", formatTimestamp(base), "-o", ts, vodUrl, "best"];
       if (duration) args.splice(1, 0, "--hls-duration", formatTimestamp(Math.ceil(duration + seek) + 4));
-      const fetched = await run("streamlink", args, { timeoutMs });
+      const fetched = await stage("download video", () => run("streamlink", args, { timeoutMs }));
       if (fetched.code !== 0) throw new Error(fetched.stderr || "Streamlink could not download the selected range.");
       input = ts;
     }
@@ -311,8 +314,9 @@ async function downloadRange({ vodUrl, playlist, start, duration, target, onProg
       cancellation.signal.throwIfAborted();
       return { ok: result.code === 0, error: result.stderr || `FFmpeg exited with code ${result.code}.` };
     };
-    const result = accurate ? await withEncoderFallback({ signal: cancellation.signal, retryTimeout: input !== playlist }, encodeRange)
-      : await encodeRange();
+    const result = await stage("cut clip", () => accurate
+      ? withEncoderFallback({ signal: cancellation.signal, retryTimeout: input !== playlist }, encodeRange)
+      : encodeRange());
     if (!result.ok) throw new Error(result.error);
     await validateVideo(partial, { duration: accurate ? duration : undefined, signal: cancellation.signal });
     cancellation.signal.throwIfAborted();
@@ -433,7 +437,7 @@ async function editSpeech({ input, workDir, transcript, mute, selectWords, durat
   emit("caption-progress", { index, stage: "transcribing", at });
   let result;
   try {
-    result = await captions.transcribeClip({ run, ...transcript, input, workDir });
+    result = await stage("transcribe", () => captions.transcribeClip({ run, ...transcript, input, workDir }));
   } catch (error) {
     result = { ok: false, error: error.message };
   }
@@ -459,11 +463,13 @@ async function editSpeech({ input, workDir, transcript, mute, selectWords, durat
   }
   const intervals = vodEdit.muteIntervals(words, selected, duration);
   if (!intervals.length) return { words, selected, input };
-  const render = (ranges) => vodEdit.renderMutedClip({ run, input, workDir, intervals: ranges, signal: cancellation.signal });
+  let renders = 0;
+  let checks = 0;
+  const render = (ranges) => stage(`mute audio ${++renders}`, () => vodEdit.renderMutedClip({ run, input, workDir, intervals: ranges, signal: cancellation.signal }));
   let draft;
   if (mute === "auto") {
     const listen = async (file) => {
-      const again = await captions.transcribeClip({ run, ...transcript, input: file, workDir });
+      const again = await stage(`re-check muted audio ${++checks}`, () => captions.transcribeClip({ run, ...transcript, input: file, workDir }));
       cancellation.signal.throwIfAborted();
       if (!again.ok || !Array.isArray(again.json?.transcription)) throw new Error("Could not check the muted audio.");
       return overlays.wordsFromWhisperJson(again.json).filter(word => word.end > 0 && word.start < duration);
@@ -678,7 +684,7 @@ async function main() {
 
   let info;
   try {
-    info = await fetchVodInfo(parsed.id, { signal: cancellation.signal });
+    info = await stage("look up VOD", () => fetchVodInfo(parsed.id, { signal: cancellation.signal }));
   } catch (error) {
     return fatal(error.message);
   }
@@ -711,7 +717,7 @@ async function main() {
   const canReviewMedia = needsVideo || (aiRequested && have("ffmpeg", ["-version"]) && have("streamlink", ["--version"]));
   const playlistPromise = canReviewMedia
     ? (useLocalVodMedia || ffmpegSupportsHttps()
-      ? run("streamlink", ["--stream-url", vodUrl, "best"]).then((result) => {
+      ? stage("find video stream", () => run("streamlink", ["--stream-url", vodUrl, "best"])).then((result) => {
         const url = (result.stdout || "").trim().split("\n").pop();
         return result.code === 0 && /^https?:\/\//.test(url) ? url : null;
       })
@@ -856,7 +862,7 @@ async function main() {
   let transcript;
   try {
     if (scan.moments.length) {
-      transcript = await prepareTranscript({ required: options.mute !== "off", wantCaptions: overlayPlan.captions, desktop: options.desktop });
+      transcript = await stage("prepare speech model", () => prepareTranscript({ required: options.mute !== "off", wantCaptions: overlayPlan.captions, desktop: options.desktop }));
     }
   } catch (error) {
     if (options.mute !== "off") return fatal(error.message);
@@ -966,12 +972,12 @@ async function main() {
         priority: reframeConfig.priority
       };
       temporary.add(verticalTarget + ".partial");
-      let reframe = await reframeClip({ ...reframeOptions, extraFilters: extras.filters, ffmpegPath: extras.filters.length ? overlayPlan.ffmpeg : "ffmpeg" });
+      let reframe = await stage("make vertical clip", () => reframeClip({ ...reframeOptions, extraFilters: extras.filters, ffmpegPath: extras.filters.length ? overlayPlan.ffmpeg : "ffmpeg" }));
       if (!reframe.ok && extras.filters.length) {
         emit("error", { message: `Could not burn in the overlay (${reframe.error.split("\n").pop()}). Saving the clip without it.` });
         if (metadata.hook) metadata.hook.burned = false;
         if (metadata.captions) metadata.captions.burned = false;
-        reframe = await reframeClip(reframeOptions);
+        reframe = await stage("make vertical clip without overlay", () => reframeClip(reframeOptions));
       }
       extras.cleanup();
       removeTemporary(verticalTarget + ".partial");

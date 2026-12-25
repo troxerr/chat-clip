@@ -76,6 +76,7 @@ class VodExport extends EventEmitter {
         this.update({ status: event.done ? "Speech model ready" : `Downloading the speech model… ${percent}%` });
         break;
       }
+      case "vod-stage": this.emit("stage", event); break;
       case "caption-progress": this.update({ status: "Transcribing the clip…" }); break;
       case "vod-transcript": this.update({ status: "Choose words to mute.", pending: event }); break;
       case "clip-failed":

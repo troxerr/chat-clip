@@ -80,7 +80,9 @@ async function run({ win, services, dir, send }) {
     step("window loaded", win.getTitle());
     if (Number(process.versions.node.split(".")[0]) < 22) throw new Error(`Node ${process.versions.node} is too old for the recorder (needs 22+)`);
     if (process.env.CLIPSPIKE_SMOKE_VOD === "1") {
-      result.vod = await require("./smoke-vod.js").runVodSmoke({ win, services, waitFor, shot });
+      result.cpus = require("node:os").availableParallelism();
+      result.timings = {};
+      result.vod = await require("./smoke-vod.js").runVodSmoke({ win, services, waitFor, shot, timings: result.timings });
       step("real VOD automatic and manual muting", result.vod.manualWord);
       await finish();
       return;
