@@ -40,7 +40,8 @@ async function run() {
     unlinkSync(lock)
   }
 }
-if (command === 'studio') console.log(await store.studioBatch(6))
+if(command==='contacts')console.log(await store.contacts.sync(arg==='refresh'))
+else if (command === 'studio') console.log(await store.studioBatch(6))
 else if (command === 'tutorials') console.log(await store.tutorials())
 else if (command === 'seo') console.log(await seo(root))
 else if (command === 'traffic') console.log(await traffic(root))
@@ -62,12 +63,16 @@ else if (command === 'start' || command === 'serve') {
     }
     try {
       if (req.headers.host !== host) return reply('Invalid host', 403)
+      if(req.method==='GET' && ['/hub.png','/hub.webmanifest'].includes(req.url)){
+        res.setHeader('Content-Type',req.url==='/hub.png'?'image/png':'application/manifest+json')
+        return res.end(readFileSync(new URL(req.url==='/hub.png'?'./clipspike-purple.png':'./hub.webmanifest',import.meta.url)))
+      }
       if(req.method==='GET' && ['/app.js','/style.css'].includes(req.url)){
         res.setHeader('Content-Type',req.url==='/app.js'?'text/javascript':'text/css')
         return res.end(readFileSync(new URL('.'+req.url,import.meta.url)))
       }
       if(req.method==='GET' && req.url==='/dashboard')return reply(dashboard(store,root,busy()))
-      if (req.method === 'GET' && req.url === '/') {
+      if (req.method === 'GET' && ['/','/studio','/launch','/pulse','/settings'].includes(req.url)) {
         res.setHeader('Content-Type', 'text/html;charset=utf-8')
         return res.end(page)
       }
@@ -132,9 +137,13 @@ else if (command === 'start' || command === 'serve') {
         if (raw.length > 50000) return reply('Too large', 413)
       }
       const data = JSON.parse(raw)
+      if(req.url==='/contact-state')return reply(store.contacts.toggle(data.id,data.url,data.closed))
+      if(req.url==='/approve-pair')return reply(store.approvePair(data.rows))
+      if(req.url==='/create-video')return reply(await store.createVideo(data))
+      if(req.url==='/refill')return reply(await store.studioBatch(2))
       if (req.url === '/placement') return reply(await store.exportPlacement(data.id, data.platform))
       if (req.url === '/schedule') return reply(store.schedule(data.id, data.platform, data.due, data.scheduled))
-      if (req.url === '/regenerate') return reply(await store.regenerate(data.id,data.lines,data.draft))
+      if (req.url === '/regenerate') return reply(await store.regenerate(data.id,data.lines,data.draft,data.previous))
       if (req.url === '/undo') return reply(store.undo(data.id,data.code))
       if (req.url === '/review') return reply(store.review(data.id, data.status, data.draft, data.publishVideo, data.code, data.previous))
       if (req.url === '/add') return reply(store.queue(data.url))

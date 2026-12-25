@@ -1,3 +1,4 @@
+import {contactStore} from './contacts.mjs'
 import {bank,plan} from './ideas.mjs'
 import {details,selectTopics,renderStudio} from './studio.mjs'
 import { tutorial } from './tutorials.mjs'
@@ -58,13 +59,31 @@ export function engine(root) {
     )
   }
   const uploads = publisher(db, root)
-  function review(id, status, draft, authorize = false, expectedCode, previous) {
+  const contacts=contactStore(db)
+  function review(...args) {
+    return uploads.atomic(()=>applyReview(...args))
+  }
+  function approvePair(rows) {
+    if(!Array.isArray(rows)||rows.length!==2||new Set(rows.map(r=>r.id)).size!==2)
+      throw Error('Choose two different videos.')
+    return uploads.atomic(()=>{
+      for(const r of rows){
+        const item=sql("SELECT * FROM items WHERE id=? AND kind='Video' AND status='Review'").get(r.id)
+        if(!item || !details(item.code) || item.code!==r.code || item.draft!==r.draft ||
+          r.publishVideo!==true || r.status!=='Approved' || uploads.rows(r.id).length ||
+          sql('SELECT 1 FROM social_schedule WHERE item_id=? AND scheduled=1').get(r.id))
+          throw Error('These previews changed. Refresh and review both again.')
+        applyReview(r.id,'Approved',item.draft,true,item.code,r.previous)
+      }
+      return true
+    })
+  }
+  function applyReview(id, status, draft, authorize = false, expectedCode, previous) {
     if (
       !['Review', 'Approved', 'Contacted', 'Published', 'Skipped'].includes(status) ||
       typeof draft !== 'string'
     )
       throw Error('Invalid edit')
-    return uploads.atomic(() => {
       const current=sql('SELECT * FROM items WHERE id=?').get(id)
       if(previous && (!current||current.status!==previous.status||current.code!==previous.code||current.draft!==previous.draft))throw Error('This item changed. Reload to review the latest version.')
       if(current?.kind==='Video' && details(current.code)){
@@ -73,7 +92,6 @@ export function engine(root) {
       }
       uploads.review(current,status,draft,authorize === true)
       return sql('UPDATE items SET status=?,draft=?,updated=CURRENT_TIMESTAMP WHERE id=?').run(status,draft,id).changes
-    })
   }
   function undo(id,code) {
     return uploads.atomic(()=>{
@@ -115,6 +133,7 @@ export function engine(root) {
       seo: existsSync(resolve(root,'seo.txt')) ? readFileSync(resolve(root,'seo.txt'),'utf8') : '',
       traffic: existsSync(resolve(root,'traffic.txt')) ? readFileSync(resolve(root,'traffic.txt'),'utf8') : '',
       items: sql('SELECT * FROM items ORDER BY score DESC,id DESC').all().map(item=>{
+        if(item.kind==='Creator')return {...item,...contacts.get(item.id)}
         if (item.kind !== 'Video') return item
         const schedule = sql('SELECT * FROM social_schedule WHERE item_id=?').all(item.id)
         const publishing = uploads.rows(item.id)
@@ -203,8 +222,28 @@ export function engine(root) {
     }
     return created
   })
-  const regenerate=(id,lines,draft)=>exclusive(async()=>{
+  const createVideo=({sample,seriesId,lines,headings=[]})=>exclusive(async()=>{
+    if(!['ranked','speedrun','tournament'].includes(sample)||![0,1,2,3,4].includes(seriesId)||
+       !Array.isArray(lines)||lines.length!==4||lines.some(l=>typeof l!=='string'||l.trim().length<8||l.length>90||/[\r\n]|https?:/i.test(l))||lines[0].length>48)
+      throw Error('Use a short hook and four lines of narration.')
+    const words=lines.join(' ').trim().split(/\s+/).length
+    if(words<32||words>41)throw Error('Use 32 to 41 words across the four lines.')
+    const scripts=sql("SELECT code FROM items WHERE kind='Video'").all().map(r=>details(r.code)).filter(Boolean)
+    if(scripts.some(m=>m.lines.join(' ').toLowerCase()===lines.join(' ').toLowerCase()))throw Error('That script is already in your library. Change the wording first.')
+    const number=5000000+sql('SELECT max(id) AS n FROM items').get().n
+    if(!Array.isArray(headings)||headings.length>4||headings.some(h=>typeof h!=='string'||h.length>40||/[\r\n|]/.test(h)))throw Error('Keep each heading within 40 characters.')
+    const heads=[lines[0],'Chat reaction','Find the setup','Choose your cut'].map((label,i)=>{
+      const words=(headings[i]?.trim()||label).split(/\s+/)
+      const split=Math.ceil(words.length/2)
+      return [words.slice(0,split).join(' '),words.slice(split).join(' ')].filter(Boolean).join('|')
+    })
+    const tip=await renderStudio(root,number,undefined,Date.now(),{sample,seriesId,rank:0,number,lines,heads})
+    await add('Video',tip.code,tip,new Set())
+    return sql('SELECT id FROM items WHERE code=?').get(tip.code).id
+  })
+  const regenerate=(id,lines,draft,previous)=>exclusive(async()=>{
     const row=sql("SELECT * FROM items WHERE id=? AND kind='Video' AND status='Review'").get(id)
+    if(previous&&(!row||row.code!==previous.code||row.draft!==previous.draft))throw Error('Draft changed. Refresh Studio.')
     const meta=row&&details(row.code)
     if(!meta||uploads.rows(id).length||typeof draft!=='string')throw Error('Only untouched studio drafts can be regenerated')
     const tip=await renderStudio(root,meta.number,lines,Date.now(),meta)
@@ -296,6 +335,10 @@ export function engine(root) {
           }
         })
       }
+      await attempt('Creator links',async()=>{
+        const {refreshed,failed}=await contacts.sync()
+        notes.add('Creator links · '+refreshed+' updated · '+failed+' failed checks')
+      })
       if (process.env.PLAUSIBLE_API_KEY)
         await attempt('Analytics', async () => {
           notes.add(
@@ -359,5 +402,5 @@ export function engine(root) {
     writeFileSync(resolve(root, start.slice(0, 10) + '.txt'), report)
     return report
   }
-  return { undo, latestRun, studioBatch, regenerate, tutorials, preview, uploads, queue, review, schedule, exportPlacement, snapshot, monitorReddit, daily, close: () => db.close() }
+  return { contacts, approvePair, createVideo, undo, latestRun, studioBatch, regenerate, tutorials, preview, uploads, queue, review, schedule, exportPlacement, snapshot, monitorReddit, daily, close: () => db.close() }
 }

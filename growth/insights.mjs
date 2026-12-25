@@ -16,7 +16,13 @@ else{
   const fields=['views','likes','shares','saves','comments','watchSeconds','retention3sPercent','completionPercent']
   if(!metrics||!Object.keys(metrics).length||Object.entries(metrics).some(([k,v])=>!fields.includes(k)||!Number.isFinite(v)||v<0||k.endsWith('Percent')&&v>100))throw Error('Only observed numeric metrics allowed')
   const data=existsSync(file)?JSON.parse(readFileSync(file)):{}
-  data[code]={...metrics,observed:new Date().toISOString().slice(0,10)}
+  const prior=data[code]
+  const history=prior?.history||[]
+  if(prior?.observedAt && history.at(-1)?.observedAt!==prior.observedAt){
+    const {history:ignored,...snapshot}=prior
+    history.push(snapshot)
+  }
+  data[code]={history:history.slice(-90),...metrics,observedAt:new Date(now).toISOString(),observed:new Date().toISOString().slice(0,10)}
   writeFileSync(file+'.tmp',JSON.stringify(data),{mode:0o600})
   renameSync(file+'.tmp',file)
   console.log(code,'recorded')
