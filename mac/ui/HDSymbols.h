@@ -67,6 +67,7 @@ typedef NS_ENUM(NSInteger, HDSymbolRole) {
   HDSymbolRoleSettingsNotifications,
   HDSymbolRoleSettingsUpdates,
   HDSymbolRoleSettingsDiagnostics,
+  HDSymbolRoleSettingsFeedback,
   HDSymbolRoleSettingsConfig,
   HDSymbolRoleSettingsState,
   HDSymbolRoleSettingsWeb,

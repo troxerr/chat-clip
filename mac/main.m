@@ -19,6 +19,7 @@
 #endif
 
 static NSString *const kDashboardURL = @"https://clipspike.com/";
+static NSString *const kSupportEmail = @"support@clipspike.com";
 static NSString *const kDropboxHomeURL = @"https://www.dropbox.com/home";
 static NSString *const kGoogleDriveHomeURL = @"https://drive.google.com";
 static NSString *const kKeychainService = @"com.clipspike.app.credentials";
@@ -1790,6 +1791,22 @@ static NSString *HDByteString(unsigned long long bytes) {
   return object ?: @"";
 }
 
+// Opens a draft in the default mail app; nothing is sent until the user sends it.
+- (void)sendFeedback:(id)sender {
+  NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+  NSURLComponents *mail = [NSURLComponents new];
+  mail.scheme = @"mailto";
+  mail.path = kSupportEmail;
+  mail.queryItems = @[
+    [NSURLQueryItem queryItemWithName:@"subject" value:@"ClipSpike feedback (Mac)"],
+    [NSURLQueryItem queryItemWithName:@"body" value:[NSString stringWithFormat:@"\r\n\r\n---\r\nClipSpike %@ (%@)\r\nmacOS %@",
+      info[@"CFBundleShortVersionString"] ?: @"?", info[@"CFBundleVersion"] ?: @"?", NSProcessInfo.processInfo.operatingSystemVersionString ?: @"?"]]
+  ];
+  if (!mail.URL || ![[NSWorkspace sharedWorkspace] openURL:mail.URL]) {
+    [self alert:@"Could not open your mail app" info:[NSString stringWithFormat:@"Email us at %@.", kSupportEmail]];
+  }
+}
+
 - (void)exportDiagnostics:(id)sender {
   NSSavePanel *panel = [NSSavePanel savePanel];
   NSDateFormatter *stamp = [NSDateFormatter new];
@@ -2147,6 +2164,8 @@ static NSString *HDByteString(unsigned long long bytes) {
   updateItem.target = self;
   NSMenuItem *diagnosticsItem = [appMenu addItemWithTitle:@"Export Diagnostics…" action:@selector(exportDiagnostics:) keyEquivalent:@""];
   diagnosticsItem.target = self;
+  NSMenuItem *feedbackItem = [appMenu addItemWithTitle:@"Send Feedback…" action:@selector(sendFeedback:) keyEquivalent:@""];
+  feedbackItem.target = self;
   self.loginItemMenuItem = [appMenu addItemWithTitle:@"Launch at Login" action:@selector(toggleLaunchAtLogin:) keyEquivalent:@""];
   self.loginItemMenuItem.target = self;
   [self updateLaunchAtLoginState];

@@ -631,6 +631,9 @@
         el("label", { for: "export-layout", text: "Layout" }), ui.layout,
         el("p", { class: "help", text: "The gameplay and facecam preset uses your configured camera crop, or the lower-left corner by default. Layout changes apply to the next capture." })),
       updates,
+      group("Feedback", [],
+        el("p", { class: "help", text: "Found a problem or have an idea? This opens an email to us." }),
+        el("div", { class: "row" }, el("button", { class: "btn", type: "button", id: "feedback-btn", text: "Send feedback…", onclick: () => guarded(() => hd.sendFeedback()) }))),
       group("About", [], ui.about));
   }
 
