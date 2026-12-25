@@ -1,8 +1,40 @@
+const SLUG = /^[a-z0-9_-]+$/i;
+
+function usable(clip) {
+  return Boolean(clip) && !clip.mature && !(Array.isArray(clip.matureLabels) && clip.matureLabels.length) &&
+    typeof clip.slug === 'string' && SLUG.test(clip.slug) && typeof clip.id === 'string' && SLUG.test(clip.id) &&
+    typeof clip.thumbnailUrl === 'string' && /^https:\/\//i.test(clip.thumbnailUrl);
+}
+
+async function getJson(path) {
+  const response = await fetch(path, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
+  return response.json();
+}
+
+// Prefer the pinned/ranked featured clip; otherwise fall back to the most-viewed eligible clip in the feed.
+async function pickClip() {
+  try {
+    const featured = await getJson('/app/data/featured.json');
+    if (usable(featured)) return featured;
+  } catch (error) {
+    console.warn('Featured clip unavailable, falling back to the clip feed.', error);
+  }
+  const feed = await getJson('/app/data/clips.json');
+  const clips = Array.isArray(feed?.clips) ? feed.clips.filter(usable) : [];
+  clips.sort((a, b) => (b.views || 0) - (a.views || 0));
+  return clips[0] ?? null;
+}
+
+function showFallback() {
+  document.getElementById('featured-media').hidden = true;
+  document.getElementById('featured-skeleton').hidden = true;
+  document.getElementById('featured-fallback').hidden = false;
+}
+
 async function loadHighlight() {
-  const response = await fetch('/app/data/featured.json');
-  if (!response.ok) return;
-  const clip = await response.json();
-  if (!clip || clip.mature || typeof clip.slug !== 'string' || !/^[a-z0-9_-]+$/i.test(clip.slug)) return;
+  const clip = await pickClip();
+  if (!clip) return showFallback();
 
   const container = document.getElementById('featured-media');
   const link = document.getElementById('featured-link');
@@ -10,6 +42,7 @@ async function loadHighlight() {
   link.textContent = clip.title;
   link.hidden = false;
   document.getElementById('featured-fallback').hidden = true;
+  document.getElementById('featured-skeleton').hidden = true;
 
   document.getElementById('featured-streamer').textContent = clip.streamer;
   document.getElementById('featured-game').textContent = clip.game;
@@ -54,7 +87,10 @@ async function loadHighlight() {
     window.clipSpikeTrack?.('homepage_clip_play');
   });
   container.replaceChildren(play);
-  container.hidden = false;
+  container.setAttribute('aria-busy', 'false');
 }
 
-void loadHighlight().catch(() => {});
+void loadHighlight().catch((error) => {
+  console.warn('Featured highlight failed to load.', error);
+  showFallback();
+});

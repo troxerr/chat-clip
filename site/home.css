@@ -210,6 +210,10 @@ footer nav a { color: inherit; }
 .featured-caption { padding: 14px 16px; overflow-wrap: anywhere; }
 .featured-caption > a { font-weight: 600; text-decoration: none; }
 .featured-caption > a:hover, .home-page footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.featured-skeleton { position: absolute; inset: 0; background: linear-gradient(100deg, var(--raise) 30%, var(--surface) 50%, var(--raise) 70%) 0 0 / 200% 100%; animation: featured-shimmer 1.4s linear infinite; }
+@keyframes featured-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .featured-skeleton { animation: none; } }
+.featured-fallback[hidden] { display: none; }
 .featured-fallback { color: var(--muted); font-size: .9375rem; }
 .featured-fallback a { color: var(--ink); text-underline-offset: 4px; }
 .featured-meta:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: .8125rem; color: var(--muted); }
