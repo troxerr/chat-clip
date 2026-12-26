@@ -1,0 +1,34 @@
+name: Twitch refresh backup
+
+# The Cloudflare Worker in growth/refresh starts pages.yml every 30 minutes. If it stops, this
+# starts pages.yml instead. GitHub runs this schedule late, so it is only a fallback.
+# Kept outside pages.yml so a "nothing to do" run can never displace a queued site deploy.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh only if the published data is stale
+        env:
+          CLIPSPIKE_MAX_FEED_AGE_MINUTES: 45
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if node web/scripts/check-public-site.mjs; then
+            echo "Published data is recent. Nothing to do."
+            exit 0
+          fi
+          echo "::warning::Published data is stale or unreachable. Starting pages.yml."
+          gh workflow run pages.yml --ref main -f refresh=true
