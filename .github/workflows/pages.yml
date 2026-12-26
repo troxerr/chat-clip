@@ -9,11 +9,14 @@ on:
       - "web/**"
       - "config/**"
       - ".github/workflows/pages.yml"
-  schedule:
-    # */5 was dropped for hours: GitHub was not honoring it, so refresh twice an hour instead.
-    - cron: "17 * * * *"
-    - cron: "47 * * * *"
+  # GitHub ran this file's own cron hours late. The Worker in growth/refresh now dispatches it
+  # every 30 minutes with refresh=true, and refresh-backup.yml covers for the Worker.
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: Data refresh only. Stop without deploying if Twitch cannot be reached.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,13 +43,13 @@ jobs:
         env:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
-          PAGES_EVENT: ${{ github.event_name }}
+          REFRESH_ONLY: ${{ inputs.refresh }}
         run: |
           if node scripts/fetch-twitch-data.mjs; then
             exit 0
           fi
-          # Leave the last good deployment in place on a failed scheduled refresh.
-          if [ "$PAGES_EVENT" = schedule ]; then
+          # Leave the last good deployment in place on a failed data refresh.
+          if [ "$REFRESH_ONLY" = true ]; then
             exit 1
           fi
           echo "::warning::Twitch refresh failed. Building the site with its previously published snapshot."
