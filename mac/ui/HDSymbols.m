@@ -69,6 +69,7 @@ NSString *HDSymbolName(HDSymbolRole role) {
     case HDSymbolRoleSettingsNotifications: return @"bell";
     case HDSymbolRoleSettingsUpdates: return @"arrow.triangle.2.circlepath";
     case HDSymbolRoleSettingsDiagnostics: return @"stethoscope";
+    case HDSymbolRoleSettingsFeedback: return @"envelope";
     case HDSymbolRoleSettingsConfig: return @"doc.text";
     case HDSymbolRoleSettingsState: return @"folder";
     case HDSymbolRoleSettingsWeb: return @"safari";

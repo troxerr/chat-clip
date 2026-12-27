@@ -73,10 +73,12 @@ Get Streams, Get Users, Get Clips and Get Games for the streamers in `config/str
 `public/data/status.json` and `public/data/clips.json` (both with `generatedAt`). These files are
 gitignored and generated at deploy time, so nothing is committed on each run.
 
-- `pages.yml` also runs on a 5-minute cron and on `workflow_dispatch`; it runs the script with the
+- `pages.yml` is also started every 30 minutes by the Worker in [`growth/refresh`](../growth/refresh/README.md),
+  with `refresh-backup.yml` as a fallback. It runs the script with the
   `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` repo secrets before the build. The secrets only exist
   in the CI step and never reach the browser bundle.
-- Failed feed fetches fail the build, leaving the last successful Pages deployment intact.
+- A failed data refresh stops the run, leaving the last successful Pages deployment intact. Push and plain
+  manual runs reuse the published snapshot instead.
 - The independent `site-health.yml` workflow checks public reachability, feed age, and the featured watch
   page. Run `node web/scripts/check-public-site.mjs` from the repository root to check it on demand.
 - The app fetches `${BASE_URL}data/*.json` on load and every 60s; live status drives backup fallback.

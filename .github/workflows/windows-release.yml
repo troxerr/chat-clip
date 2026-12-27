@@ -59,7 +59,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/hd-runtime
-          key: win-runtime-${{ hashFiles('tools/runtime-win.json') }}
+          key: win-runtime-${{ hashFiles('tools/runtime-win.json', 'tools/fetch-runtime-win.ps1') }}
 
       - name: Fetch the pinned runtime
         shell: pwsh

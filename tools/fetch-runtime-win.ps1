@@ -110,9 +110,7 @@ $whisperVersion = "1.8.3"
 $whisperHash = "870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a"
 $whisperArchive = Join-Path $work "whisper-$whisperVersion.tar.gz"
 $whisperSource = Join-Path $work "whisper-$whisperVersion-src"
-$whisperBuild = Join-Path $work "whisper-$whisperVersion-build"
-$whisperBinary = Join-Path $whisperBuild "bin\Release\whisper-cli.exe"
-if (-not (Test-Path $whisperBinary)) {
+if (-not (Test-Path (Join-Path $whisperSource "CMakeLists.txt"))) {
   Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v$whisperVersion" -OutFile $whisperArchive
   if ((Get-FileHash -Algorithm SHA256 -Path $whisperArchive).Hash.ToLower() -ne $whisperHash) {
     throw "whisper.cpp source checksum did not match the pinned value."
@@ -120,16 +118,26 @@ if (-not (Test-Path $whisperBinary)) {
   New-Item -ItemType Directory -Force -Path $whisperSource | Out-Null
   tar -xf $whisperArchive -C $whisperSource --strip-components=1
   if ($LASTEXITCODE -ne 0) { throw "Could not extract whisper.cpp." }
-  cmake -S $whisperSource -B $whisperBuild -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
-    -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF `
-    -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_AVX_VNNI=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF
-  if ($LASTEXITCODE -ne 0) { throw "Could not configure whisper.cpp. Check that CMake and Visual Studio C++ Build Tools are installed." }
-  cmake --build $whisperBuild --config Release --target whisper-cli --parallel 4
-  if ($LASTEXITCODE -ne 0) { throw "Could not build whisper.cpp." }
 }
-Copy-Item -Path $whisperBinary -Destination $binDest -Force
-& (Join-Path $binDest "whisper-cli.exe") --help
-if ($LASTEXITCODE -ne 0) { throw "The bundled whisper.cpp executable could not launch." }
+# Two builds: whisper-cli.exe runs on any x64 PC, and whisper-cli-avx2.exe is
+# faster on PCs with AVX2. lib/captions.js picks between them.
+foreach ($variant in @(@{ suffix = ""; simd = "OFF" }, @{ suffix = "-avx2"; simd = "ON" })) {
+  $whisperBuild = Join-Path $work "whisper-$whisperVersion-build$($variant.suffix)"
+  $whisperBinary = Join-Path $whisperBuild "bin\Release\whisper-cli.exe"
+  $simd = $variant.simd
+  if (-not (Test-Path $whisperBinary)) {
+    cmake -S $whisperSource -B $whisperBuild -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+      -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_AVX_VNNI=OFF `
+      "-DGGML_AVX=$simd" "-DGGML_AVX2=$simd" "-DGGML_FMA=$simd" "-DGGML_F16C=$simd" "-DGGML_BMI2=$simd"
+    if ($LASTEXITCODE -ne 0) { throw "Could not configure whisper.cpp. Check that CMake and Visual Studio C++ Build Tools are installed." }
+    cmake --build $whisperBuild --config Release --target whisper-cli --parallel 4
+    if ($LASTEXITCODE -ne 0) { throw "Could not build whisper.cpp." }
+  }
+  $whisperExe = Join-Path $binDest "whisper-cli$($variant.suffix).exe"
+  Copy-Item -Path $whisperBinary -Destination $whisperExe -Force
+  & $whisperExe --help
+  if ($LASTEXITCODE -ne 0) { throw "The bundled whisper.cpp executable could not launch." }
+}
 
 Write-Host "Runtime ready in $Dest"
 if ($env:GITHUB_STEP_SUMMARY) {

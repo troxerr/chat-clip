@@ -122,6 +122,17 @@ test("only https links open, and the purchase link comes from the build, not the
   assert.throws(() => none.app.license.buy(), /No purchase page/);
 });
 
+test("feedback opens a draft to support with the app version", async () => {
+  const { app, calls } = build();
+  await app.sendFeedback();
+  const url = new URL(calls.external[0]);
+  assert.equal(url.protocol, "mailto:");
+  assert.equal(url.pathname, "support@clipspike.com");
+  assert.match(url.searchParams.get("subject"), /ClipSpike feedback/);
+  assert.match(url.searchParams.get("body"), /ClipSpike \d+\.\d+/);
+  assert.throws(() => app.openLink("mailto:someone@example.com"), /secure web links/);
+});
+
 test("the license cannot be removed while a capture runs", async () => {
   const { app } = build({ acknowledged: true });
   await app.start("abc");

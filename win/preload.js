@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld("hd", {
   },
   openClipFolder: () => call("openClipFolder"),
   openLink: (url) => call("openLink", String(url)),
+  sendFeedback: () => call("sendFeedback"),
   on: (name, fn) => {
     if (!EVENTS.has(name) || typeof fn !== "function") return () => {};
     const listener = (_event, eventName, value) => { if (eventName === name) fn(value); };
