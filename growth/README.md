@@ -1,16 +1,18 @@
-# ClipSpike Growth
+# ClipSpike Hub
 
 Open [the local review queue](http://127.0.0.1:4387). Your Mac runs the batch at 7 AM local time while logged in. The dashboard starts at login. A sleeping Mac normally catches up on wake. Explicit video approval activates public scheduling through the Codex task.
 
 ## Everyday workflow
 
-Open **Today** for the review queue, upcoming posts and last sync. **Content** shows one draft at a time. Space plays or pauses, the arrow keys browse, E opens Edit, S skips and A twice within two seconds approves public posting on all three accounts. Shortcuts pause while editing or using form or video controls. Skipped drafts can be restored in **More → Settings & activity**.
+Open [Studio](http://127.0.0.1:4387/studio) to watch the two recommended previews. **Approve both & schedule** queues public distribution on all three accounts in one transaction. A stale review rejects the entire pair. Each platform confirms independently. Undo in [Launch](http://127.0.0.1:4387/launch) while all three jobs for that video are still queued. Check the calendar for individual receipts and held jobs.
 
-Use **Calendar** for confirmed schedules, receipts and pending approvals. **Analytics** compares completed scans, consented page views and download clicks across 7, 30 or 90 days where available. Historical exports overlap, so Growth takes the latest report for each UTC day. The counter does not identify unique visitors. **More** contains Community, Outreach, Social drafts, SEO drafts and Settings & activity.
+In **Create new**, use the automatic refill or pick a sample and edit four spoken lines. Advanced headings are optional. Rendering creates a review draft. Importing a VOD queues timestamp analysis only. In **Review queue**, Space plays or pauses, arrows browse, E edits, S skips, and A twice within two seconds approves all three destinations. Recover skipped drafts in Library.
+
+[Pulse](http://127.0.0.1:4387/pulse) groups site performance, search data and creator messages. Copy your draft and send it manually through an invited contact channel before marking it contacted. No message is sent by the dashboard. [Settings](http://127.0.0.1:4387/settings) saves workspace defaults per browser and shows local activity. The old hash links still work.
 
 ## First run
 
-- Paste a public Twitch replay URL under **Create**, choose **Queue replay**, then **Run now** in Settings & activity. For a batch, put one URL or numeric ID per line in `growth/data/vods.txt`.
+- Paste a public Twitch replay URL under **Studio → Import replay**, choose **Queue replay**, then **Run now** in Settings & activity. For a batch, put one URL or numeric ID per line in `growth/data/vods.txt`.
 - Review each timestamp before using the draft. Use invited contact channels only. Edit and save, copy, then mark Contacted or Published after sending yourself. For non-video drafts, Approved is local bookkeeping. The daily run keeps edits and suppresses repeat creator drafts by login.
 - Put short, rights-cleared videos in [approved](data/approved/). Only do this for footage you want processed. Each distinct MP4, MOV, MKV or WebM becomes three 720×1280 MP4 variants of the first 30 seconds under `growth/data/exports/`. Each folder includes platform copy in posts.json. Review captions and crops. Whisper defaults to English. For an animated graph supply matching measured counts in e.g. `match.mp4.json` as `{"chatters":[1,2,4,8,3]}` with up to 90 equally spaced bins spanning the exported interval. Without counts the graph is omitted.
 - Community posts cite public clip links. They do not grant media reuse rights. The daily job selects up to three different games from ClipSpike's clip catalog and deduplicates by URL. Four rotating SEO templates create at most four distinct starter drafts. Check existing pages for overlap before publishing.
