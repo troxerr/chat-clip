@@ -209,3 +209,45 @@ test("refreshes a public PKCE token without a client secret", async () => {
   assert.equal(tokenBody.get("client_secret"), null);
   fs.rmSync(file.dir, { recursive: true, force: true });
 });
+
+// Answers each upload (and folder request) with the next [status, headers] pair.
+function uploadServer(uploads, file, folders = []) {
+  return async (url) => {
+    if (url.endsWith("/oauth2/token")) return response({ access_token: "access", expires_in: 3600 });
+    if (url.endsWith("/files/upload")) {
+      const [status, headers] = uploads.shift();
+      return status === 200
+        ? response({ id: "id-1", size: file.size, path_display: "/ClipSpike/chan/clip.mp4" })
+        : response({ error_summary: "failed" }, status, headers);
+    }
+    const [status] = (url.endsWith("/create_folder_v2") && folders.shift()) || [200];
+    return response(status === 200 ? {} : { error_summary: "failed" }, status);
+  };
+}
+
+test("waits between upload retries, and never longer than a minute", async () => {
+  const file = tempFile();
+  const waits = [];
+  const replies = [[503], [429, { "retry-after": "3600" }], [200]];
+  const client = createDropboxClient(SETTINGS, { fetchImpl: uploadServer(replies, file), sleep: async (ms) => { waits.push(ms); } });
+  assert.equal((await client.uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" })).ok, true);
+  assert.deepEqual(waits, [500, 60000]);
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
+
+test("renews an expired login after an earlier retry, but only once", async () => {
+  const file = tempFile();
+  const upload = (replies) => createDropboxClient(SETTINGS, { fetchImpl: uploadServer(replies, file), sleep: async () => {} })
+    .uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" });
+  assert.equal((await upload([[503], [401], [200]])).ok, true);
+  await assert.rejects(upload([[401], [401], [200]]));
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
+
+test("renews an expired login after an earlier folder retry", async () => {
+  const file = tempFile();
+  const server = uploadServer([[200]], file, [[503], [401], [200]]);
+  const client = createDropboxClient(SETTINGS, { fetchImpl: server, sleep: async () => {} });
+  assert.equal((await client.uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" })).ok, true);
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
