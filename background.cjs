@@ -1423,10 +1423,13 @@ process.on("SIGUSR2", () => {
   if (!requested) emit("error", { message: "Highlight not ready yet. Wait for the buffer to fill or for the current export to finish." });
 });
 process.on("SIGUSR1", () => {
-  if (!feedbackSession || !lastWindow) return;
-  feedback.logEvent("missed-moment", { channel, sessionId: feedbackSession.sessionId,
-    mediaTime: lastWindow.mediaTime, windowId: lastWindow.id }, { dir: jobStore.stateDir });
-  emit("missed-moment", { message: "Marked this moment for review. No extra clip was created." });
+  const marked = feedbackSession && lastWindow && feedback.logEvent("missed-moment", {
+    channel, sessionId: feedbackSession.sessionId, mediaTime: lastWindow.mediaTime, windowId: lastWindow.id
+  }, { dir: jobStore.stateDir });
+  emit("missed-moment", {
+    marked: Boolean(marked),
+    message: marked ? "Marked this moment for review." : "Could not mark this moment. Try again once capture is ready."
+  });
 });
 // Windows has no SIGUSR1/2, so a host app can send newline-delimited commands
 // on stdin instead (CLIPSPIKE_COMMANDS=1): "save", "missed", "stop".

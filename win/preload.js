@@ -6,7 +6,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const call = (name, ...args) => ipcRenderer.invoke("hd:call", name, ...args);
-const EVENTS = new Set(["capture", "clips", "navigate", "notice", "update", "vod"]);
+const EVENTS = new Set(["capture", "clips", "navigate", "notice", "update", "vod", "missed-moment"]);
 
 contextBridge.exposeInMainWorld("hd", {
   getState: () => call("getState"),
@@ -15,9 +15,10 @@ contextBridge.exposeInMainWorld("hd", {
   saveHighlight: () => call("saveHighlight"),
   exportSample: () => call("sample.export"),
   markMissed: () => call("markMissed"),
+  monitor: { missedMoments: () => call("monitor.missedMoments") },
   vod: {
     start: (value) => call("vod.start", {
-      url: String(value.url), start: String(value.start), end: String(value.end),
+      url: String(value.url), mode: value.mode, top: value.top, start: String(value.start), end: String(value.end),
       mute: String(value.mute), captions: Boolean(value.captions)
     }),
     select: (requestId, indices) => call("vod.select", requestId, indices),
@@ -27,6 +28,7 @@ contextBridge.exposeInMainWorld("hd", {
     list: () => call("clips.list"),
     preview: (id) => call("clips.preview", String(id)),
     open: (id) => call("clips.open", String(id)),
+    openCloud: (id) => call("clips.openCloud", String(id)),
     trim: (id, start, end) => call("clips.trim", String(id), start, end),
     reveal: (id) => call("clips.reveal", String(id)),
     rate: (id, rating) => call("clips.rate", String(id), String(rating))
@@ -37,7 +39,7 @@ contextBridge.exposeInMainWorld("hd", {
     deactivate: () => call("license.deactivate"),
     buy: () => call("license.buy")
   },
-  settings: { set: (changes) => call("settings.set", {
+  settings: { chooseOutput: () => call("settings.chooseOutput"), resetOutput: () => call("settings.resetOutput"), set: (changes) => call("settings.set", {
     launchAtLogin: typeof changes?.launchAtLogin === "boolean" ? changes.launchAtLogin : undefined,
     exportLayout: typeof changes?.exportLayout === "string" ? changes.exportLayout : undefined
   }) },

@@ -7,7 +7,15 @@ const fs = require("node:fs");
 
 const RATING_ACTIONS = { up: "rated-up", down: "rated-down", clear: "rating-cleared" };
 
-function createClips({ jobStore, feedback, feedbackDir, openPath, showItem, exists = fs.existsSync }) {
+function cloudLink(value) {
+  if (typeof value !== "string" || !/^https:\/\//i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+function createClips({ jobStore, feedback, feedbackDir, openPath, openExternal, showItem, exists = fs.existsSync }) {
   function ratings() {
     const latest = new Map();
     let events = [];
@@ -31,7 +39,9 @@ function createClips({ jobStore, feedback, feedbackDir, openPath, showItem, exis
         createdAt: entry.createdAt || "",
         reason: entry.reason || "Highlight",
         provider: entry.provider || "local",
-        status: entry.status || "",
+        status: entry.status || (entry.deletedLocal ? "uploaded" : ""),
+        // A Twitch VOD export is a local clip whose webLink is the VOD page, not a cloud copy.
+        webLink: (entry.provider || "local") === "local" || entry.status === "local" ? null : cloudLink(entry.webLink),
         localPath: entry.localPath || "",
         available: Boolean(entry.localPath) && exists(entry.localPath),
         rating: rated.get(entry.id) || ""
@@ -59,6 +69,13 @@ function createClips({ jobStore, feedback, feedbackDir, openPath, showItem, exis
     return true;
   }
 
+  async function openCloud(id) {
+    const clip = find(id);
+    if (!clip.webLink) throw new Error("No cloud link is available for this clip.");
+    await openExternal(clip.webLink);
+    feedback.logClipAction({ clipId: id, action: "opened" }, { dir: feedbackDir });
+  }
+
   function reveal(id) {
     const clip = usable(id);
     showItem(clip.localPath);
@@ -77,7 +94,7 @@ function createClips({ jobStore, feedback, feedbackDir, openPath, showItem, exis
     return list().find((item) => item.id === id).rating;
   }
 
-  return { list, open, reveal, rate, usable };
+  return { list, open, openCloud, reveal, rate, usable };
 }
 
 module.exports = { createClips, RATING_ACTIONS };

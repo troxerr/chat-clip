@@ -34,7 +34,8 @@ function createApp({ engine, license, settings, clips, openExternal, openFolder,
       if (acknowledge !== true) throw new Error("Confirm that you have permission to record this channel.");
       settings.acknowledgePermission();
     }
-    const channel = engine.start(input);
+    const folder = settings.get().outputFolder || outputFolder;
+    const channel = engine.start(input, folder ? { CLIPSPIKE_OUTPUT: folder } : {});
     setCapture(started(capture, channel));
     return snapshot();
   }
@@ -96,7 +97,7 @@ function createApp({ engine, license, settings, clips, openExternal, openFolder,
       buy: () => { const url = license.state().checkoutUrl; if (!url) throw new Error("No purchase page is set up for this build."); return openLink(url); }
     },
     settings: { get: () => settings.get(), set: (changes) => settings.set(changes) },
-    openClipFolder: () => openFolder(outputFolder),
+    openClipFolder: () => openFolder(settings.get().outputFolder || outputFolder),
     openLink,
     sendFeedback,
     shutdown: () => engine.stop()

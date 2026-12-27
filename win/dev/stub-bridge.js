@@ -25,13 +25,15 @@
     { id: "1", channel: "somestreamer", createdAt: "2026-11-18T21:14:00Z", reason: "Chat spike: 82 chatters", available: true, rating: "up" },
     { id: "2", channel: "somestreamer", createdAt: "2026-11-18T20:41:00Z", reason: "Manual highlight", available: true, rating: "" },
     { id: "3", channel: "otherchannel", createdAt: "2026-11-17T19:02:00Z", reason: "Raid", available: false, rating: "down" },
+    { id: "5", channel: "otherchannel", createdAt: "2026-11-17T18:50:00Z", reason: "Uploaded highlight", available: false, status: "uploaded", webLink: "https://example.com/clip", rating: "" },
     { id: "4", channel: "somestreamer", createdAt: "2026-11-17T18:30:00Z", reason: "Chat spike: 47 chatters", available: true, rating: "" }
   ];
-  // ?vod=running|words|saved|error picks what the VOD export tab shows.
+  // ?vod=running|words|saved|batch|error picks what the VOD export tab shows.
   const vod = {
     running: { running: true, status: "Downloading the selected range…" },
     words: { running: true, status: "Waiting for your word selection.", pending: { requestId: "stub", words: [{ text: "stealing", start: 2.1 }, { text: "stacks", start: 2.6 }, { text: "ancients", start: 3.4 }] } },
     saved: { running: false, status: "Saved to your clip folder.", saved: { id: "1" } },
+    batch: { running: false, status: "Saved 3 clips.", saved: { id: "4", file: "third.mp4" }, savedClips: [{ id: "1", file: "first.mp4" }, { id: "2", file: "second.mp4" }, { id: "4", file: "third.mp4" }] },
     error: { running: false, error: "That VOD range could not be downloaded." }
   }[params.get("vod")] || { running: false };
   const state = { vod, capture, license, settings: { launchAtLogin: false, permissionAcknowledged: params.has("ack"), outputFolder: "C:\\Users\\streamer\\Videos\\ClipSpike" }, version: "0.1.6", versions: { electron: "45.3.4", node: "24.1.0" } };
@@ -69,12 +71,16 @@
     stop: async () => { state.capture = base; return structuredClone(state); },
     saveHighlight: async () => true,
     exportSample: async () => true,
-    markMissed: async () => true,
+    markMissed: async () => { fire("missed-moment", { marked: true, message: "Marked this moment for review." }); return true; },
+    monitor: { missedMoments: async () => params.has("empty") ? [] : [{ at: "2026-11-18T21:20:00Z", channel: "somestreamer", mediaTime: 754 }] },
     clips: {
       preview: async () => "../../site/media/sample-highlight.mp4",
-      trim: async () => true, list: async () => structuredClone(clips), open: async () => true, reveal: async () => true, rate: async (id, r) => { const c = clips.find((x) => x.id === id); c.rating = c.rating === r ? "" : r; return c.rating; } },
+      trim: async () => true, list: async () => structuredClone(clips), open: async () => true, openCloud: async () => true, reveal: async () => true, rate: async (id, r) => { const c = clips.find((x) => x.id === id); c.rating = c.rating === r ? "" : r; return c.rating; } },
     license: { activate: async () => { throw new Error("That license key could not be activated."); }, validate: async () => structuredClone(state.license), deactivate: async () => structuredClone(state.license), buy: async () => true },
-    settings: { set: async (c) => { Object.assign(state.settings, c); return structuredClone(state.settings); } },
+    settings: {
+      chooseOutput: async () => { Object.assign(state.settings, { outputFolder: "D:\\Clips", customOutputFolder: true }); },
+      resetOutput: async () => { Object.assign(state.settings, { outputFolder: "C:\\Users\\streamer\\Videos\\ClipSpike", customOutputFolder: false }); },
+      set: async (c) => { Object.assign(state.settings, c); return structuredClone(state.settings); } },
     // ?update=disabled|idle|checking|downloading|ready|up-to-date|error picks the starting state.
     update: {
       state: async () => structuredClone(updateState),
