@@ -155,6 +155,29 @@ test("AI ranking can promote a smaller spike using chat and transcript context",
   assert.ok(moments.every(moment => !moment.aiReview));
 });
 
+test("AI ranking shows the lead-in without letting a busy chat crowd out the reaction", async () => {
+  const say = (count, offset, step, text) => Array.from({ length: count }, (_, i) => ({ offset: offset + i * step, text: `${text} ${i}` }));
+  const comments = [
+    { offset: 580, text: "too early" },
+    ...say(50, 586, 0.25, "setup"),
+    { offset: 599, text: "KEKW" },
+    { offset: 601, text: "KEKW" },
+    ...say(30, 602, 0.1, "reaction")
+  ];
+  let chat;
+  await rankVodMoments([{ at: 605, rank: 1, reactionStart: 600, reactionEnd: 605 }], comments, {
+    signal: new AbortController().signal,
+    readTranscript: async () => "",
+    review: async candidate => { chat = candidate.chat; return { score: 50, reason: "Unclear" }; }
+  });
+  // The ten messages closest to the reaction, then the first twenty of the reaction itself.
+  assert.deepEqual(chat, [
+    ...Array.from({ length: 10 }, (_, i) => `setup ${40 + i}`),
+    "KEKW",
+    ...Array.from({ length: 19 }, (_, i) => `reaction ${i}`)
+  ]);
+});
+
 test("AI ranking retains spike order on ties and leaves candidates beyond the review cap in spike order", async () => {
   const moments = Array.from({ length: 22 }, (_, rank) => ({ at: rank * 300, rank }));
   const ranked = await rankVodMoments(moments, [], {
