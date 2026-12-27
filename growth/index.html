@@ -2,8 +2,11 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Growth · ClipSpike</title>
+  <title>ClipSpike Hub</title>
   <link rel="stylesheet" href="/style.css" />
+  <link rel="manifest" href="/hub.webmanifest">
+  <link rel="icon" href="/hub.png">
+  <meta name="theme-color" content="#9146ff">
   <header>
     <div class="wrap top">
       <a class="brand" href="#today"
@@ -14,27 +17,26 @@
             stroke-width="4"
             stroke-linecap="round"
           /></svg
-        >ClipSpike <span>Growth</span></a
+        >ClipSpike <span>Hub</span></a
       >
       <nav aria-label="Main">
-        <a href="#today">Today</a><a href="#videos">Content</a><a href="#calendar">Calendar</a
-        ><a href="#analytics">Analytics</a>
+        <a href="#today">Home</a><a href="#studio">Studio</a><a href="#launch">Launch</a><a href="#pulse">Pulse</a>
       </nav>
       <div class="tools">
-        <a class="button" href="#import">＋ Create</a>
+        <a class="button" href="#create">＋ Create</a>
         <details id="more">
-          <summary>More ﹀</summary>
+          <summary>Settings ▾</summary>
           <div class="dropdown">
-            <a href="#community">Community</a><a href="#outreach">Outreach</a
+            <a href="#settings">Settings & activity</a><a href="#community">Community</a><a href="#outreach">Outreach</a
             ><a href="#social">Social drafts</a><a href="#seo">SEO drafts</a
-            ><a href="#settings">Settings & activity</a>
+            >
           </div>
         </details>
       </div>
     </div>
   </header>
   <div id="error" class="wrap" role="alert"></div>
-  <main class="wrap" aria-live="off"><p>Loading Growth…</p></main>
+  <main class="wrap" aria-live="off"><p>Loading ClipSpike Hub…</p></main>
   <div id="toast" role="status"></div>
   <script src="/app.js" type="module"></script>
 </html>
