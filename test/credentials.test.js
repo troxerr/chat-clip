@@ -4,6 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createCredentialStore, dpapiRunner } = require("../lib/credentials.js");
+const { readConfig, writeConfig } = require("../lib/appconfig.js");
+const { createLicenseManager } = require("../win/main/license.js");
 const cli = require("../tools/credentials.js");
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "hd-cred-"));
@@ -311,4 +313,66 @@ test("a store that cannot be read makes a write fail instead of dropping the oth
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Fails the next `times` reads of one file. EBUSY is retried as a brief lock; EIO is not.
+function failReads(t, file, times, code) {
+  const read = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (target, ...rest) => {
+    if (target === file && times-- > 0) throw Object.assign(new Error(`${code}: read failed`), { code });
+    return read(target, ...rest);
+  });
+}
+
+test("a brief lock while saving one secret keeps the license key", (t) => {
+  const { dir, store } = make();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  store.set("license.key", "KEY-1");
+  failReads(t, path.join(dir, "credentials.json"), 1, "EBUSY");
+  store.set("dropbox.refresh", "token");
+  assert.equal(store.get("license.key"), "KEY-1");
+  assert.equal(store.get("dropbox.refresh"), "token");
+});
+
+test("a brief lock on the settings file is not read as empty settings", (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "config.json");
+  writeConfig({ license: { instance: "inst-1" } }, { filePath });
+  failReads(t, filePath, 1, "EBUSY");
+  assert.deepEqual(readConfig({ filePath }), { config: { license: { instance: "inst-1" } }, path: filePath, error: null });
+});
+
+function licensed(t) {
+  const { dir, store } = make();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let config = { license: { trialStartedAt: "2026-01-01T00:00:00.000Z", instance: "inst-1" } };
+  const calls = [];
+  store.set("license.key", "KEY-1");
+  const manager = createLicenseManager({
+    readConfig: () => config, writeConfig: (value) => { config = value; }, store,
+    request: async (action, options) => { calls.push([action, options.instanceId]); return { valid: true, instanceId: "inst-2" }; },
+    build: { licenseRequired: true }, env: {}
+  });
+  return { store, manager, calls, file: path.join(dir, "credentials.json"), instance: () => config.license.instance };
+}
+
+test("removing a license while the store cannot be read keeps the activation", async (t) => {
+  const { store, manager, calls, file, instance } = licensed(t);
+  failReads(t, file, Infinity, "EIO");
+  await assert.rejects(manager.deactivate(), /could not be read/);
+  t.mock.restoreAll();
+  assert.equal(instance(), "inst-1");
+  assert.deepEqual(calls, []);
+  assert.equal(store.get("license.key"), "KEY-1");
+});
+
+test("activating while the store cannot be read releases the new seat and keeps the old key", async (t) => {
+  const { store, manager, calls, file, instance } = licensed(t);
+  failReads(t, file, Infinity, "EIO");
+  await assert.rejects(manager.activate("KEY-2"), /could not be read/);
+  t.mock.restoreAll();
+  assert.deepEqual(calls, [["activate", undefined], ["deactivate", "inst-2"]]);
+  assert.equal(instance(), "inst-1");
+  assert.equal(store.get("license.key"), "KEY-1");
 });
