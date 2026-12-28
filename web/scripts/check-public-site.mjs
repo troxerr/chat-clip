@@ -39,8 +39,8 @@ try {
     if (!/^[a-z0-9_-]+$/i.test(featured.slug) ||
         !clips.clips.some((clip) => clip.id === featured.id)) throw new Error('Missing or invalid featured clip')
     const html = await get(`/app/clips/${encodeURIComponent(featured.id)}/`).then((r) => r.text())
-    if (!html.includes('https://clips.twitch.tv/embed?') || !html.includes('property="og:image"')) {
-      throw new Error('Featured clip page is missing its player or social preview')
+    if (!html.includes('>Open on Twitch</a>') || !html.includes('property="og:image"')) {
+      throw new Error('Featured clip page is missing its Twitch link or social preview')
     }
     console.log(`Featured watch page resolves for ${featured.id}`)
   }

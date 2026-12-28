@@ -70,3 +70,27 @@
 #skip-reasons { border: 0; padding: 0; margin: .9rem 0; min-width: 0; }
 #skip-reasons legend { padding: 0; }
 #skip-reasons button { font-size: .9rem; }
+
+#vod { font-size: 16px; }
+#vod-title { scroll-margin-top: 1rem; }
+.first-highlight { display: none; }
+.first-highlight:has(+ #spikes .checker-cut) { display: block; }
+@media (max-width: 640px) {
+  .checker-controls > *, #own-replay { width: 100%; }
+  .checker-controls input { flex-basis: 100%; }
+  .checker-samples button { min-height: 44px; }
+  .checker { padding-top: .75rem; }
+}
+
+#checker-library { margin: 1rem 0; overflow-wrap: anywhere; }
+#checker-library summary { cursor: pointer; font-weight: 650; }
+#checker-library button, #vod-title + button {
+  border: 1px solid currentColor; border-radius: .65rem; padding: .5rem .8rem;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+#checker-library button:hover, #vod-title + button:hover { text-decoration: underline; }
+
+#vod-error:not(:empty) { margin-top: .5rem; font-weight: 600; color: var(--ink); }
+#vod[aria-invalid] { border: 2px solid var(--accent); }
+#vod-title, #first-spike { scroll-margin-top: 1.5rem; }
+#top-moment:not([hidden]) { display: inline-block; padding-block: .8rem; color: var(--accent); font-weight: 700; }

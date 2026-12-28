@@ -14,7 +14,7 @@ const toolLinks = (html) => {
 
 test("every page in the footer tool list exists, shows the same list and marks itself", () => {
   const urls = toolLinks(read("/vod-checker/")).map((link) => link.url);
-  assert.equal(urls.length, 7);
+  assert.equal(urls.length, 10);
   for (const url of urls) {
     const links = toolLinks(read(url));
     assert.deepEqual(links.map((link) => link.url), urls, url);

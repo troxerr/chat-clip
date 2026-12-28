@@ -41,12 +41,11 @@ describe('seo', () => {
     expect(ld).not.toContain('</script>')
   })
 
-  it('skips clips without a thumbnail and emits WebSite + Organization on the home page', () => {
+  it('skips clips without a thumbnail and leaves WebSite + Organization to the site root', () => {
     expect(JSON.stringify(clipItemList(ctx.clips))).not.toContain('No thumb')
     expect(clipItemList([])).toBeNull()
     const home = jsonLdScript(pageMeta('/', '/app/', ctx))
-    expect(home).toContain('"WebSite"')
-    expect(home).toContain('"Organization"')
+    expect(home).toBe('')
   })
 
   it('keeps only the curated streamers indexable', () => {

@@ -66,6 +66,9 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
     const corroboration = Math.min(3, Math.max(0, group.requesters.size - 1));
     return burstRank(group.peak.rank, duration, corroboration) + corroboration * 0.5;
   };
+  // Keep the primary edit compact. A sustained or repeated reaction can
+  // have a second payoff outside it. Offer that as a separate editable cut.
+  const chronological = groups.slice();
   const spikes = groups.sort((a, b) => rank(b) - rank(a) || a.peak.index - b.peak.index).slice(0, 15).map(group => {
     const terms = new Map();
     for (const window of windows.slice(group.firstIndex, group.lastIndex + 1)) {
@@ -91,7 +94,34 @@ function detect(vod, messages, { mergeSeconds = 40, start = 0, end = vod.lengthS
       windowSec: bucketSeconds,
       to: duration
     });
+    const follow = chronological.find(other => {
+      const gap = (other.peak.index - group.peak.index) * bucketSeconds;
+      return gap >= 20 && gap <= 60 &&
+        other.firstIndex - group.lastIndex <= 7 &&
+        other.peak.count >= group.peak.count * 0.45 &&
+        (other.peak.index + 1) * bucketSeconds + 15 > range.end;
+    });
+    let followUp;
+    if (follow) {
+      const at = follow.peak.index * bucketSeconds;
+      // Extend through continued activity, stopping after two quiet buckets.
+      // Cap the entire follow-up at 65 seconds including its setup.
+      let until = at + 20;
+      const threshold = Math.max(3, Math.ceil(follow.peak.count * 0.4));
+      let quiet = 0;
+      for (let i = follow.peak.index + 1; i < Math.min(windows.length, follow.peak.index + 10); i++) {
+        if (buckets[i] >= threshold) {
+          quiet = 0;
+          until = Math.max(until, (i + 1) * bucketSeconds + 10);
+        } else if (++quiet === 2) break;
+      }
+      const finish = Math.min(duration, at + 50, until);
+      if (finish >= range.end + 5) {
+        followUp = { start: start + Math.max(0, at - 15), end: start + finish };
+      }
+    }
     return {
+      ...(followUp && { followUp }),
       seconds: start + Math.max(0, actionTime(peakEnd, bucketSeconds)),
       chatSeconds: start + chatSeconds,
       start: start + range.start,
