@@ -149,7 +149,10 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 /* site-only additions */
 .brand img { width: 26px; height: 26px; border-radius: 6px; display: block; }
 footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
-footer nav a { color: inherit; }
+footer nav a, .footer-tools a { color: inherit; }
+.footer-tools { flex: 1 0 100%; }
+.footer-tools p { margin: 0 0 8px; font-weight: 600; color: var(--ink); }
+.footer-tools ul { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; }
 
 /* legal pages (privacy, terms, EULA) */
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; }

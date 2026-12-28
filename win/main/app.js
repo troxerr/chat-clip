@@ -8,8 +8,9 @@ const { EventEmitter } = require("node:events");
 const { INITIAL, reduce, started, stopped } = require("./status.js");
 
 const HTTPS_ONLY = /^https:\/\//i;
+const SUPPORT_EMAIL = "support@clipspike.com";
 
-function createApp({ engine, license, settings, clips, openExternal, openFolder, version = "0.0.0", outputFolder = "", versions = {} }) {
+function createApp({ engine, license, settings, clips, openExternal, openFolder, version = "0.0.0", outputFolder = "", versions = {}, osVersion = "" }) {
   const bus = new EventEmitter();
   let capture = INITIAL;
   const setCapture = (next) => { if (next !== capture) { capture = next; bus.emit("capture", capture); } };
@@ -69,6 +70,17 @@ function createApp({ engine, license, settings, clips, openExternal, openFolder,
     return openExternal(url);
   }
 
+  // Opens a draft in the default mail app. The address is fixed here, so openLink can stay https-only.
+  async function sendFeedback() {
+    const body = `\r\n\r\n---\r\nClipSpike ${version}\r\nWindows ${osVersion || "?"}`;
+    try {
+      await openExternal(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("ClipSpike feedback (Windows)")}&body=${encodeURIComponent(body)}`);
+    } catch {
+      throw new Error(`Could not open your mail app. Email us at ${SUPPORT_EMAIL}.`);
+    }
+    return true;
+  }
+
   return {
     on: (name, fn) => { bus.on(name, fn); return () => bus.off(name, fn); },
     snapshot,
@@ -86,6 +98,7 @@ function createApp({ engine, license, settings, clips, openExternal, openFolder,
     settings: { get: () => settings.get(), set: (changes) => settings.set(changes) },
     openClipFolder: () => openFolder(outputFolder),
     openLink,
+    sendFeedback,
     shutdown: () => engine.stop()
   };
 }

@@ -191,6 +191,11 @@ jobs:
           node tools/run-tests.js test/e2e-clip.test.js
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # Both speech builds must hear the same words, and the AVX2 one must be faster.
+      - name: Compare the bundled speech builds
+        shell: pwsh
+        run: node tools/check-whisper-win.js (Get-ChildItem "$env:RUNNER_TEMP\hd-runtime\whisper-*-src\samples\jfk.wav").FullName
+
       - name: Require pinned downloads
         if: env.RUNTIME_PINNED != 'True'
         shell: pwsh

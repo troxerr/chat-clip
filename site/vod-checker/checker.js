@@ -696,7 +696,7 @@ async function load(value, fresh, start) {
     if (data.windowRequired) {
       showWindow(data.duration, 0);
       results.hidden = true;
-      showStatus('This VOD is over 5 hours. Choose a start time, or tick “Scan 15 minutes” for a faster scan, then select Find My Highlights Free.');
+      showStatus('This VOD is over 5 hours. Choose a start time, or tick “Scan 15 minutes” for a faster scan, then select Scan VOD for free.');
       windowInput.focus();
       return;
     }

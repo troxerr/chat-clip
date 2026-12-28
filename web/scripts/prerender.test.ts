@@ -28,6 +28,11 @@ describe('prerender', () => {
     }
     const clips = [clip, { ...clip, id: 'MatureClip', mature: true }]
     expect(watchClips({ ...ctx, clips })).toEqual([clip])
+    const context = { ...ctx, clips }
+    const collection = renderPage(template, pageMeta('/clips', '/app/', context), '/app/', context)
+    expect(collection).toContain('<h1>Best Twitch Clips by Streamer and Game</h1>')
+    expect(collection).toContain('<a href="https://clipspike.com/app/clips/ExampleSlug/">A great play</a>')
+    expect(collection).not.toContain('MatureClip')
     const html = renderPage(template, watchPageMeta(clip, '/app/', true), '/app/', { ...ctx, clips })
     expect(html).toContain('content="https://example.com/clip.jpg"')
     expect(html).toContain('src="https://clips.twitch.tv/embed?clip=ExampleSlug')

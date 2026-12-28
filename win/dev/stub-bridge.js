@@ -83,6 +83,7 @@
     },
     openClipFolder: async () => true,
     openLink: async () => true,
+    sendFeedback: async () => true,
     on: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); return () => {}; }
   };
 })();

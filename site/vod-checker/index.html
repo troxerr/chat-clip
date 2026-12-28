@@ -11,10 +11,12 @@
   <meta property="og:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
   <meta property="og:description" content="Paste a Twitch VOD and find the moments chat went wild. Free, no login required.">
   <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
+  <meta property="og:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
   <meta name="twitter:description" content="Find Twitch highlights by chat activity and share the top timestamps.">
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
+  <meta name="twitter:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/vod-checker/checker.css?v=7">
@@ -42,6 +44,22 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Where do I find my Twitch VOD link?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Open the channel’s Videos tab, choose a past broadcast and copy the replay address. The checker accepts the video URL or its numeric ID."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why did the VOD checker find no highlights?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Check that the replay is public and has chat replay available. Steady chat may have no distinct spikes. For a long broadcast, try a different scan window."
+      }
+    },
     {
       "@type": "Question",
       "name": "Which Twitch VODs can I scan?",
@@ -83,10 +101,11 @@
       <form id="scan">
         <label for="vod">Twitch VOD link or ID</label>
         <div class="checker-controls">
-          <input id="vod" inputmode="url" autocapitalize="none" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
+          <input id="vod" inputmode="url" autocapitalize="none" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits vod-example">
           <button class="checker-primary" type="submit">Scan VOD for free</button>
         </div>
         <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
+        <small id="vod-example">Open a past broadcast on Twitch and copy its address, such as https://<wbr>www.twitch.tv/<wbr>videos/<wbr>1234567890, or paste just the number.</small>
       <div class="checker-samples">
         <button type="button" data-sample="ranked">Try a sample</button>
         <span>Simulated chat replay</span>
@@ -206,6 +225,17 @@
         </div>
       </section>
     </section>
+    <section class="checker-panel checker-info" aria-labelledby="example-title">
+      <h2 id="example-title">How to review a Twitch VOD in three timestamps</h2>
+      <p>In this simulated one-hour match, the peaks are ranked by chat activity. Watch the lead-in to each reaction before choosing a clip.</p>
+      <ol>
+        <li><strong>40:40</strong> · Chat asks to “CLIP IT”. Start ten seconds earlier to catch the setup.</li>
+        <li><strong>15:40</strong> · Look for the play viewers called “CLUTCH”.</li>
+        <li><strong>52:40</strong> · Check whether “GG” marks the finish or the celebration afterward.</li>
+      </ol>
+      <button type="button" data-sample="ranked">Open the ranked match sample</button>
+      <p>For a real replay, use <strong>Watch on Twitch</strong> on a result card. <a href="/twitch-vod-highlight-finder/" data-funnel="checker_review_guide">See how to shortlist Twitch VOD highlights</a>.</p>
+    </section>
     <section class="checker-panel checker-info" id="full-vod-workflow" aria-labelledby="workflow-title">
       <h2 id="workflow-title">Clip from a replay or capture live</h2>
       <p>For existing Twitch replays, the ClipSpike command-line scanner can find more peaks and batch export vertical clips. <a href="https://github.com/troxerr/chat-clip/blob/main/vod.cjs" data-funnel="vod_cli">Open the VOD scanner and usage instructions</a>.</p>
@@ -213,11 +243,30 @@
     </section>
     <section class="checker-panel checker-info" aria-labelledby="faq-title">
       <h2 id="faq-title">Frequently asked questions</h2>
+      <details><summary>Where do I find my Twitch VOD link?</summary><p>Open the channel’s Videos tab, choose a past broadcast and copy the replay address. The checker accepts the video URL or its numeric ID.</p></details>
+      <details><summary>Why did the VOD checker find no highlights?</summary><p>Check that the replay is public and has chat replay available. Steady chat may have no distinct spikes. For a long broadcast, try a different scan window.</p></details>
       <details><summary>Which Twitch VODs can I scan?</summary><p>Paste a public Twitch VOD URL or numeric ID. Scan up to five hours of public chat replay at a time. For longer VODs, choose where the five-hour scan starts.</p></details>
       <details><summary>Can I share a VOD scan?</summary><p>Yes. Copy the top timestamps for Discord or Reddit, or share the result URL. Saved scans are available for seven days.</p></details>
       <details><summary>Do I need a Twitch account?</summary><p>No. The checker is free and needs no login. You can start up to two new scans per day per IP address. Samples and saved scans are still available after you reach the limit.</p></details>
     </section>
   </main>
-  <footer><div class="wrap"><span>© 2026 ClipSpike</span><nav aria-label="Legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav></div></footer>
+  <footer>
+    <div class="wrap">
+      <div class="footer-tools" role="navigation" aria-labelledby="footer-tools-title">
+        <p id="footer-tools-title">Twitch clipping tools</p>
+        <ul>
+          <li><a href="/vod-checker/" aria-current="page">Free Twitch VOD checker</a></li>
+          <li><a href="/twitch-vod-highlight-finder/">Twitch VOD highlight finder</a></li>
+          <li><a href="/twitch-chat-spike-detector/">Twitch chat spike detector</a></li>
+          <li><a href="/twitch-to-tiktok-auto-clipper/">Twitch to TikTok auto clipper</a></li>
+          <li><a href="/opusclip-streamladder-alternatives/">OpusClip and StreamLadder alternatives</a></li>
+          <li><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Find highlights without watching the stream</a></li>
+          <li><a href="/guides/twitch-to-vertical/">Make vertical Twitch clips</a></li>
+        </ul>
+      </div>
+      <span>© 2026 ClipSpike</span>
+      <nav aria-label="Legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav>
+    </div>
+  </footer>
 </body>
 </html>
