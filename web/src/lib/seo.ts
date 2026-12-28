@@ -97,12 +97,12 @@ const STATIC_PAGES: StaticPage[] = [
   },
   {
     path: '/privacy',
-    title: `Privacy Policy | ${SITE_NAME}`,
+    title: `Web App Privacy Policy | ${SITE_NAME}`,
     description: 'How the ClipSpike web app handles data, cookies, embeds and optional analytics and advertising.',
   },
   {
     path: '/terms',
-    title: `Terms of Service | ${SITE_NAME}`,
+    title: `Web App Terms of Service | ${SITE_NAME}`,
     description: 'The terms that apply to using the ClipSpike web app.',
   },
 ]
