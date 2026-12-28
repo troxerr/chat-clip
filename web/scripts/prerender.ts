@@ -66,7 +66,10 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
       : ''
   const heading = watch?.title ?? meta.title.split(/ [|—] /)[0]
   // React replaces #root's contents on boot; this is the no-JS / crawler-first view.
-  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${player}<p>${escapeHtml(meta.description)}</p>${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${nav}</ul></nav></main>`
+  const replay = meta.path === '/'
+    ? `<p><a href="${pageUrl(base, '/clips')}">Browse recent Twitch clips</a> or <a href="/vod-checker/?sample=ranked">try a sample replay</a> and review the chat spike at 40:40.</p>`
+    : ''
+  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${player}<p>${escapeHtml(meta.description)}</p>${replay}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${nav}</ul></nav></main>`
 
   return stripManagedHead(template)
     .replace('</head>', `${head}\n  </head>`)

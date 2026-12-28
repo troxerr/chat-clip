@@ -91,6 +91,9 @@
     script.src = analytics.src;
     script.dataset.domain = analytics.domain;
     document.head.append(script);
+    if (location.pathname === '/' && (document.referrer || '').split(/[?#]/, 1)[0] === location.origin + '/privacy.html') {
+      window.clipSpikeTrack('privacy_return', { destination: 'overview' });
+    }
     window.dispatchEvent(new Event('clipspike-analytics-ready'));
   }
 

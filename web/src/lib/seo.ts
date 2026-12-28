@@ -66,8 +66,8 @@ interface StaticPage {
 const STATIC_PAGES: StaticPage[] = [
   {
     path: '/',
-    title: `${SITE_NAME} — Live Twitch Highlights`,
-    description: 'Live Twitch highlights, ranked by chat activity and views.',
+    title: `Recent Twitch Highlights & Live Channels | ${SITE_NAME}`,
+    description: 'See which Twitch channels are live and browse recent clips by streamer, game or date. Highlight scores compare views across the current collection.',
   },
   {
     path: '/clips',
