@@ -123,11 +123,13 @@
     library.history = recent(library.history, current, 20);
     const target = library.saved.find(item => item.path === current.path && location.hash === '#clip=' + item.range);
     let restored = false;
+    const preferred = target?.peak && [...spikes.querySelectorAll('.checker-trim')]
+      .find(trim => trim.dataset.peak === target.peak);
     for (const trim of spikes.querySelectorAll('.checker-trim')) {
       const fields = [...trim.querySelectorAll('input[type=number]')];
       if (fields.length !== 2) continue;
       const range = () => fields.map(field => field.valueAsNumber).join('-');
-      const save = button('', () => toggle('saved', { ...current, range: range() }));
+      const save = button('', () => toggle('saved', { ...current, range: range(), peak: trim.dataset.peak }));
       const update = () => {
         save.disabled = fields.some(field => !field.validity.valid) || !(fields[1].valueAsNumber > fields[0].valueAsNumber);
         save.textContent = contains('saved', { ...current, range: range() }) ? 'Unsave highlight' : 'Save highlight';
@@ -135,11 +137,11 @@
       fields.forEach(field => field.addEventListener('input', update));
       refresh.push(update);
       trim.append(save);
-      if (target && !restored) {
+      if (target && !restored && (!preferred || preferred === trim)) {
         const values = target.range.split('-').map(Number);
         if (values[0] >= Number(fields[0].min) && values[1] <= Number(fields[1].max)) {
           fields.forEach((field, i) => { field.value = values[i]; });
-          fields[0].dispatchEvent(new Event('input'));
+          fields[0].dispatchEvent(new Event('input', { bubbles: true }));
           trim.prepend(el('p', 'Saved range loaded into these controls.'));
           trim.scrollIntoView({ block: 'center' });
           restored = true;

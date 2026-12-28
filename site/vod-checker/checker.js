@@ -159,6 +159,7 @@ async function copyText(data, text, success) {
 
 function trimControls(data, spike, index) {
   const controls = element('fieldset', '', 'checker-trim');
+  controls.dataset.peak = String(spike.seconds);
   controls.append(element('legend', 'Clip range in seconds'));
   const lower = data.scanStart ?? 0;
   const upper = data.scanEnd ?? data.duration;
@@ -179,6 +180,19 @@ function trimControls(data, spike, index) {
     controls.append(label);
     return field;
   });
+  if (spike.followUp) {
+    const { start, end } = spike.followUp;
+    const later = element('button', 'Use later reaction · ' + timestamp(start) + '–' + timestamp(end));
+    const original = element('button', 'Restore first range');
+    for (const [button, range] of [[later, [start, end]], [original, endpoints.map(pair => pair[1])]]) {
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        inputs.forEach((field, i) => { field.value = range[i]; });
+        inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      controls.append(button);
+    }
+  }
   const muteLabel = element('label', 'Mute spoken words');
   const mute = element('select');
   for (const [value, label] of [['off', 'Off'], ['auto', 'Automatic (English profanity)'], ['manual', 'Manual (choose in terminal)']]) {
@@ -537,13 +551,22 @@ function render(data, moveFocus, source = 'sample', onOpen) {
     if (data.vodId) {
       if (spike.clipRequests >= 2) card.append(element('p', `${spike.clipRequests} viewers asked for a clip`));
       const watch = element('a', 'Watch on Twitch', 'checker-cut');
-      watch.href = twitchLink(data.vodId, spike.seconds);
-      watch.setAttribute('aria-label', `Watch spike ${index + 1} on Twitch at ${timestamp(spike.seconds)}`);
+      const preview = (from = spike.start ?? spike.seconds) => {
+        watch.href = twitchLink(data.vodId, from);
+        watch.textContent = 'Watch on Twitch · ' + timestamp(from);
+        watch.setAttribute('aria-label', `Watch spike ${index + 1} on Twitch from ${timestamp(from)}`);
+      };
+      preview();
       watch.addEventListener('click', () => {
         onOpen?.();
         track('vod_timestamp_opened', { source });
       });
-      card.append(watch, trimControls(data, spike, index));
+      const trim = trimControls(data, spike, index);
+      const first = trim.querySelector('input');
+      trim.addEventListener('input', () => {
+        if (first.validity.valid) preview(first.valueAsNumber);
+      });
+      card.append(watch, trim);
     } else {
       const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
       cut.href = '/windows.html';
@@ -842,6 +865,16 @@ select('copy-result').addEventListener('click', async () => {
   if (await copyText(data, resultLink(data), 'Result link copied.')) {
     track('vod_result_link_copied', { source: data.vodId ? 'scan' : 'sample' });
   }
+});
+
+// Keep the submitted result and its activation callback on in-page jumps.
+select('top-moment').addEventListener('click', event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  const first = select('first-spike');
+  if (!first) return;
+  event.preventDefault();
+  first.focus({ preventScroll: true });
+  first.scrollIntoView({ block: 'start', behavior: 'instant' });
 });
 
 function restore() {

@@ -13,6 +13,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
     let streaming = false;
     const allowed = ['https://clipspike.com', 'https://www.clipspike.com'];
     if (!process.env.VERCEL) allowed.push('http://localhost:8080', 'http://127.0.0.1:8080');
+    res.setHeader('X-ClipSpike-Replay', '2');
     res.setHeader('Vary', 'Origin');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, value) => {
@@ -91,7 +92,7 @@ function createHandler({ getStore = createStore, scanVod = scan, prepare = prepa
       }
       const scanKey = short ? `${id}:${start ?? 0}:15` : start === undefined ? id : `${id}:${start}`;
       const store = getStore();
-      const cached = await store.get(scanKey);
+      const cached = await store.get(scanKey, req.method === 'GET');
       if (cached) {
         if (req.method === 'GET') res.setHeader('Vercel-CDN-Cache-Control', 'public, s-maxage=60');
         return send(200, await present(cached));
