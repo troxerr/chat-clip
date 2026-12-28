@@ -492,7 +492,7 @@ function throttledNote(data) {
   return `Twitch stopped returning chat during this scan. ${gap} Scan again in a few minutes.`;
 }
 
-function render(data, moveFocus, source = 'sample') {
+function render(data, moveFocus, source = 'sample', onOpen) {
   active = data;
   renderViewer(data);
   renderFourth(data);
@@ -535,7 +535,10 @@ function render(data, moveFocus, source = 'sample') {
       const watch = element('a', 'Watch on Twitch', 'checker-cut');
       watch.href = twitchLink(data.vodId, spike.seconds);
       watch.setAttribute('aria-label', `Watch spike ${index + 1} on Twitch at ${timestamp(spike.seconds)}`);
-      watch.addEventListener('click', () => track('vod_timestamp_opened', { source }));
+      watch.addEventListener('click', () => {
+        onOpen?.();
+        track('vod_timestamp_opened', { source });
+      });
       card.append(watch, trimControls(data, spike, index));
     } else {
       const cut = element('a', 'Auto-Cut 9:16', 'checker-cut');
@@ -702,7 +705,10 @@ async function load(value, fresh, start) {
     showStatus('');
     const source = streamed ? 'live' : 'cached';
     scanStarts.set(data, start == null ? null : Number(start));
-    render(data, fresh, source);
+    // POST can return cached results. A passive GET of a share never qualifies.
+    let qualify;
+    render(data, fresh, source, () => qualify?.());
+    if (fresh && !qa && data.vodId) qualify = window.clipSpikeScanFinished?.();
     track('vod_scan_complete', { source, highlights: data.spikes.length ? 'found' : 'none' });
   } catch (error) {
     if (pending === controller) {

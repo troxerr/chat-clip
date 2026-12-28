@@ -11,6 +11,8 @@ function summary(rows) {
     n('cached')+' cached opens',n('failed')+' errors',n('timestamp')+' timestamp opens',
     n('copy')+' timestamp copies',n('share')+' result link copies',n('chart_download')+' chart downloads',
     n('download')+' download clicks ('+rate(n('download'),views)+' of views)',
+    n('submitted_result')+' pages with completed submissions',n('qualified')+' pages with qualifying opens',
+    n('activation')+' first browser activations',
     n('checkout')+' checkout clicks'
   ].join(' · ')
 }
@@ -26,6 +28,7 @@ export function formatTraffic({day,rows}) {
   const report = [
     'ClipSpike.com · consented page loads · UTC through '+day,
     'Counting since 2026-12-14 UTC. Earlier dates unavailable. Each stage counts once per page load.',
+    'First 100 · last 30 UTC days · estimated browsers: '+range(29,0).filter(r=>r.event==='activation').reduce((total,r)=>total+r.n,0),
     'Today so far\n'+summary(range(0,0)),
     'Yesterday\n'+period(1,1),
     'Last 7 full days\n'+period(7,1),

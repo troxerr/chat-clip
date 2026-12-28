@@ -17,14 +17,15 @@
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/vod-checker/checker.css?v=5">
-  <script type="module" src="/vod-checker/checker.js?v=17"></script>
-  <script src="/analytics.js?v=4" defer></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css?v=7">
+  <script type="module" src="/vod-checker/checker.js?v=18"></script>
+  <script type="module" src="/vod-checker/entry.js"></script>
+  <script src="/analytics.js?v=5" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Free Twitch VOD Spike Finder",
+  "name": "Free Twitch VOD Highlight Finder",
   "url": "https://clipspike.com/vod-checker/",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Web browser",
@@ -68,6 +69,7 @@
   ]
 }
   </script>
+  <script defer src="/vod-checker/retention.js?v=1"></script>
 </head>
 <body>
   <header class="checker-nav">
@@ -76,14 +78,15 @@
   </header>
   <main class="checker">
     <section class="checker-intro" aria-labelledby="finder">
-      <h1 id="finder">Free Twitch VOD Spike Finder</h1>
-      <p>Find the moments chat went wild. Paste a Twitch VOD to see its biggest chat spikes and jump straight to the highlights.</p>
+      <h1 id="finder">Free Twitch VOD Highlight Finder</h1>
+      <p>Scan public chat replay for up to three spikes. Choose a timestamp to watch the moment on Twitch.</p>
       <form id="scan">
         <label for="vod">Twitch VOD link or ID</label>
         <div class="checker-controls">
-          <input id="vod" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
-          <button class="checker-primary" type="submit">Find My Highlights Free</button>
+          <input id="vod" inputmode="url" autocapitalize="none" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits">
+          <button class="checker-primary" type="submit">Scan VOD for free</button>
         </div>
+        <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       <div class="checker-samples">
         <button type="button" data-sample="ranked">Try a sample</button>
         <span>Simulated chat replay</span>
@@ -100,7 +103,6 @@
           </label>
           <small id="scan-window-note" aria-live="polite"></small>
         </fieldset>
-        <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
       </form>
       <p><a href="/beta/?src=checker">Review four moments for 30 days of ClipSpike Web Pro →</a></p>
       <p><a href="/guides/find-twitch-highlights-without-watching-the-stream/">Watch how to find Twitch highlights with the checker</a></p>
@@ -121,13 +123,8 @@
         <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
         <div class="checker-axis"><span id="axis-start">0:00</span><span id="duration"></span></div>
         <p id="top-moment" hidden></p>
-        <button id="own-replay" type="button" class="checker-primary">Analyze your own stream free</button>
+        <button id="own-replay" type="button" class="checker-primary">Paste my own VOD →</button>
       </div>
-      <aside aria-label="ClipSpike review beta" style="margin:18px 0;padding:16px;border:1px solid #915cdc;border-radius:14px;background:#20182e;color:#fff">
-        <strong>Would you keep the clip?</strong>
-        <p style="margin:6px 0 12px;color:#e5dcf6">Review four Twitch moments to unlock 30 days of Web Pro in this browser. No signup. Sharing is optional.</p>
-        <a style="display:inline-block;color:#190f24;background:#cfafff;font-weight:700;border-radius:9px;padding:10px 14px" href="/beta/?src=results">Review 4 moments →</a>
-      </aside>
       <div class="checker-results-head">
         <h2>Top 3 Chat Spikes</h2>
         <div class="checker-result-actions">
@@ -142,7 +139,13 @@
       <p id="ai-review-note" hidden></p>
       <p class="fine" id="ai-review-disclosure" hidden>Google Gemini generates this note from aggregate chat activity.</p>
       <p id="copy-status" role="status"></p>
+      <p class="first-highlight"><strong>Start with spike #1.</strong> Choose “Watch on Twitch” and rewind a few seconds to catch what triggered the reaction.</p>
       <div class="checker-grid" id="spikes"></div>
+      <aside aria-label="ClipSpike review beta" style="margin:18px 0;padding:16px;border:1px solid #915cdc;border-radius:14px;background:#20182e;color:#fff">
+        <strong>Would you keep the clip?</strong>
+        <p style="margin:6px 0 12px;color:#e5dcf6">Review four Twitch moments to unlock 30 days of Web Pro in this browser. No signup. Sharing is optional.</p>
+        <a style="display:inline-block;color:#190f24;background:#cfafff;font-weight:700;border-radius:9px;padding:10px 14px" href="/beta/?src=results">Review 4 moments →</a>
+      </aside>
       <p id="next-step" hidden><a class="checker-primary" href="/windows.html?utm_source=vod_checker&amp;utm_medium=results&amp;utm_campaign=next_step" data-funnel="vod_next_step">Turn these spikes into vertical clips: free 7-day Windows trial</a></p>
       <section id="bonus-offer" class="checker-card checker-viewer-card" hidden aria-label="Bonus clip">
         <strong>We found one more potential highlight.</strong>
