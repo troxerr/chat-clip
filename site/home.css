@@ -317,6 +317,9 @@ footer nav a, .footer-tools a { color: inherit; }
 .comparison-table th:first-child { width: 19%; padding-left: 0; }
 .comparison-table tr > :nth-child(2) { background: var(--raise); }
 .comparison-table td { color: var(--muted); }
+.comparison-pair { margin-top: 16px; }
+.comparison-table.comparison-pair th:first-child { width: 24%; }
+.comparison-table.comparison-pair th:last-child { width: auto; }
 @media (max-width: 760px) {
   .comparison-landing .comparison-hero { grid-template-columns: minmax(0, 1fr); }
   .comparison-table { font-size: 0.8125rem; line-height: 1.4; }
