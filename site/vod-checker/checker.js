@@ -503,7 +503,7 @@ function render(data, moveFocus, source = 'sample', onOpen) {
   const peak = data.spikes[0];
   const moment = select('top-moment');
   moment.hidden = !peak;
-  moment.textContent = peak ? (data.vodId ? 'Top chat spike' : 'Sample spike') + ' · ' + timestamp(peak.seconds) + ' · ' + paceLabel(peak) : '';
+  moment.textContent = peak ? (data.vodId ? 'Top chat spike' : 'Sample spike') + ' · ' + timestamp(peak.seconds) + ' · ' + paceLabel(peak) + ' · See chat context ↓' : '';
   select('coverage').hidden = !data.incomplete;
   select('coverage').textContent = data.replayFallback
     ? `Chat replay stalled. Results cover ${timestamp(data.scanStart)}–${timestamp(data.scanEnd)} (${Math.round((data.scanEnd - data.scanStart) / 60)} of ${Math.round((data.replayFallback.requestedEnd - data.replayFallback.requestedStart) / 60)} requested minutes). For a faster, more complete result, tick “Scan 15 minutes” or pick a start time.`
@@ -524,6 +524,10 @@ function render(data, moveFocus, source = 'sample', onOpen) {
   select('next-step').hidden = !data.vodId || !data.spikes.length;
   select('spikes').replaceChildren(...data.spikes.map((spike, index) => {
     const card = element('article', '', 'checker-card');
+    if (index === 0) {
+      card.id = 'first-spike';
+      card.tabIndex = -1;
+    }
     const time = element('h3', timestamp(spike.seconds));
     const words = element('p', '', 'checker-keywords');
     words.append(...spike.keywords.map(word => element('span', word)));
@@ -556,7 +560,11 @@ function render(data, moveFocus, source = 'sample', onOpen) {
     element('div', `Spike #${index + shown + 1} · Locked`, 'checker-card')));
   results.hidden = false;
   draw();
-  if (moveFocus) select('vod-title').focus();
+  if (moveFocus) {
+    const heading = select('vod-title');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
 }
 
 function setPending(controller) {
@@ -614,12 +622,19 @@ shortScan.addEventListener('change', () => {
   reset();
 });
 windowInput.addEventListener('input', updateWindow);
+function clearVodError() {
+  input.removeAttribute('aria-invalid');
+  select('vod-error').textContent = '';
+}
+
 input.addEventListener('input', () => {
+  clearVodError();
   if (pending) reset();
   else clearWindow();
 });
 
 function reset() {
+  clearVodError();
   clearWindow();
   pending?.abort();
   setPending(undefined);
@@ -728,10 +743,17 @@ form.addEventListener('submit', event => {
   const value = input.value.trim();
   if (!/^[0-9]{5,18}$/.test(value) && !/^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/videos\/[0-9]{5,18}\/?(?:[?#].*)?$/i.test(value)) {
     track('vod_scan_failed', { reason: 'invalid_input', source: 'live' });
-    showStatus('Enter a Twitch VOD URL or numeric VOD ID.', true);
-    input.focus();
+    showStatus('');
+    const channel = /^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/[a-z0-9_]+\/?(?:[?#].*)?$/i.test(value);
+    select('vod-error').textContent = channel
+      ? 'That’s a channel link. Open a past broadcast and paste its video link or numeric ID.'
+      : 'Enter a Twitch video link or numeric VOD ID.';
+    input.setAttribute('aria-invalid', 'true');
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'center', behavior: 'instant' });
     return;
   }
+  clearVodError();
   track('vod_scan_click');
   load(value, true, shortScan.checked || windowChoice ? readWindowStart() : undefined);
 });
@@ -832,7 +854,7 @@ function restore() {
   if (shortScan.checked) windowInput.value = timestamp(Number(params.get('start')) || 0, false, true);
   clearWindow();
   if (id) load(id, false, params.get('start') ?? undefined);
-  else if (Object.hasOwn(samples, sample)) render(samples[sample], false);
+  else if (Object.hasOwn(samples, sample)) render(samples[sample], true);
 }
 
 new ResizeObserver(draw).observe(canvas);

@@ -16,3 +16,12 @@ if (vod && !location.search) {
     vod.focus({ preventScroll: true });
   }
 }
+
+const line = document.querySelector('#peak-line');
+if (line) {
+  import('./samples.js').then(({ samples }) => {
+    const { buckets } = samples.ranked;
+    const peak = Math.max(...buckets);
+    line.setAttribute('points', buckets.map((n, i) => [i * 3, 140 - n * 128 / peak].join(',')).join(' '));
+  });
+}

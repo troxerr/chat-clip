@@ -7,7 +7,7 @@
   <meta name="description" content="Find Twitch highlights for free. Paste a public VOD link or ID, scan chat replay and jump to the top timestamps on Twitch. No login required.">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="fonts.css">
-  <link rel="stylesheet" href="home.css?v=entry1">
+  <link rel="stylesheet" href="home.css?v=entry2">
   <link rel="stylesheet" href="/replay-demo.css?v=2">
   <link rel="canonical" href="https://clipspike.com/">
   <meta property="og:type" content="website">
@@ -51,7 +51,7 @@
     }
   </script>
   <script src="chat-demo.js" defer></script>
-  <script type="module" src="/vod-checker/entry.js"></script>
+  <script type="module" src="/vod-checker/entry.js?v=2"></script>
   <script src="home.js?v=2" defer></script>
   <script src="analytics.js" defer></script>
   <script type="application/ld+json">
@@ -126,7 +126,7 @@
           <label for="draft">Public Twitch VOD link or ID</label>
           <input id="draft" name="draft" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" required maxlength="256" placeholder="https://www.twitch.tv/videos/…" aria-describedby="entry-note">
           <button class="btn primary" data-funnel="homepage_vod_checker">Continue to free checker →</button>
-          <small id="entry-note">No login. You start the scan on the next page.</small>
+          <small id="entry-note">Choose a past broadcast with public chat replay. Up to 5 hours per scan · 2 new scans per day. No login. Start the scan on the next page.</small>
         </form>
         <a class="entry-sample" href="/vod-checker/?sample=ranked#vod-title" data-funnel="demo_results">Explore a simulated scan →</a>
         <details class="entry-download">
@@ -134,20 +134,8 @@
           <a class="btn" href="windows.html" data-funnel="homepage_download">Download free Windows trial</a>
         <p class="fine">Windows 10 or 11 (64-bit) · 7 days free, no card required · <a href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="homepage">$39 one-time for two computers</a></p>
         <p class="fine">The signed installer may still trigger <a href="windows.html#smartscreen">Windows SmartScreen</a>.</p>
-        </details>
-      <aside aria-label="ClipSpike review beta" style="margin:18px 0;padding:16px;border:1px solid #915cdc;border-radius:14px;background:#20182e;color:#fff">
-        <strong>Would you keep the clip?</strong>
-        <p style="margin:6px 0 12px;color:#e5dcf6">Review four Twitch moments to unlock 30 days of Web Pro in this browser. No signup. Sharing is optional.</p>
-        <a style="display:inline-block;color:#190f24;background:#cfafff;font-weight:700;border-radius:9px;padding:10px 14px" href="/beta/?src=home">Review 4 moments →</a>
-      </aside>
-        <div class="cta-row">
-          <a class="capture-link" href="/media/sample-highlight.mp4">Watch a 12-second vertical sample</a>
-          <a class="capture-link" href="/guides/twitch-to-vertical/">How to make vertical Twitch clips</a>
-          <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
-        </div>
-      </div>
       <section class="desk chat-demo" aria-labelledby="demo-title" data-chat-demo>
-        <div class="desk-head"><h2 id="demo-title">Chat spike demo</h2><span class="label">Simulated Twitch chat</span></div>
+        <div class="desk-head"><h2 id="demo-title">Live capture demo</h2><span class="label">Simulated Twitch chat</span></div>
         <div class="meter">
           <p class="label meter-cap">Unique chatters per 5 seconds</p>
           <div class="plot" aria-hidden="true">
@@ -179,6 +167,29 @@
         </div>
         <noscript><p class="demo-nojs"><a href="/media/sample-highlight.mp4">Watch the vertical sample clip</a></p></noscript>
       </section>
+        </details>
+      <aside aria-label="ClipSpike review beta" style="margin:18px 0;padding:16px;border:1px solid #915cdc;border-radius:14px;background:#20182e;color:#fff">
+        <strong>Would you keep the clip?</strong>
+        <p style="margin:6px 0 12px;color:#e5dcf6">Review four Twitch moments to unlock 30 days of Web Pro in this browser. No signup. Sharing is optional.</p>
+        <a style="display:inline-block;color:#190f24;background:#cfafff;font-weight:700;border-radius:9px;padding:10px 14px" href="/beta/?src=home">Review 4 moments →</a>
+      </aside>
+        <div class="cta-row">
+          <a class="capture-link" href="/media/sample-highlight.mp4">Watch a 12-second vertical sample</a>
+          <a class="capture-link" href="/guides/twitch-to-vertical/">How to make vertical Twitch clips</a>
+          <a class="capture-link" href="/app/pro/?platform=mac">Join the macOS waitlist</a>
+        </div>
+      </div>
+      <a class="desk peak-preview" href="/vod-checker/?sample=ranked#vod-title" data-funnel="demo_results">
+        <span class="label">Simulated ranked match · 1 hour</span>
+        <strong>40:40 <small>Top chat spike</small></strong>
+        <svg viewBox="0 0 540 152" aria-hidden="true">
+          <path d="M0 30H540M0 85H540M0 140H540" stroke="var(--line)"/>
+          <polyline id="peak-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="366" cy="12" r="7" fill="currentColor"/>
+        </svg>
+        <span class="peak-quotes">“NO WAY” &nbsp; “CLIP IT” &nbsp; “POG”</span>
+        <span class="peak-link">Explore the 40:40 sample →</span>
+      </a>
     </div>
     <section class="wrap replay-demo" aria-labelledby="replay-title">
       <span class="label">Free VOD checker · Simulated ranked match</span>

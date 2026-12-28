@@ -89,3 +89,8 @@
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 #checker-library button:hover, #vod-title + button:hover { text-decoration: underline; }
+
+#vod-error:not(:empty) { margin-top: .5rem; font-weight: 600; color: var(--ink); }
+#vod[aria-invalid] { border: 2px solid var(--accent); }
+#vod-title, #first-spike { scroll-margin-top: 1.5rem; }
+#top-moment:not([hidden]) { display: inline-block; padding-block: .8rem; color: var(--accent); font-weight: 700; }

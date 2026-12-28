@@ -19,8 +19,8 @@
   <meta name="twitter:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/vod-checker/checker.css?v=7">
-  <script type="module" src="/vod-checker/checker.js?v=18"></script>
+  <link rel="stylesheet" href="/vod-checker/checker.css?v=8">
+  <script type="module" src="/vod-checker/checker.js?v=19"></script>
   <script type="module" src="/vod-checker/entry.js"></script>
   <script src="/analytics.js?v=5" defer></script>
   <script type="application/ld+json">
@@ -101,9 +101,10 @@
       <form id="scan">
         <label for="vod">Twitch VOD link or ID</label>
         <div class="checker-controls">
-          <input id="vod" inputmode="url" autocapitalize="none" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="limits vod-example">
+          <input id="vod" inputmode="url" autocapitalize="none" name="vod" maxlength="256" placeholder="https://www.twitch.tv/videos/…" required autocomplete="off" spellcheck="false" aria-describedby="vod-error limits vod-example">
           <button class="checker-primary" type="submit">Scan VOD for free</button>
         </div>
+        <div id="vod-error" role="alert"></div>
         <small id="limits">Requires a Twitch replay with public chat. Free · No login · Up to 5 hours per scan · 2 new scans per day</small>
         <small id="vod-example">Open a past broadcast on Twitch and copy its address, such as https://<wbr>www.twitch.tv/<wbr>videos/<wbr>1234567890, or paste just the number.</small>
       <div class="checker-samples">
@@ -138,10 +139,10 @@
     <section id="results" hidden aria-labelledby="vod-title">
       <div class="checker-panel checker-chart">
         <h2 id="vod-title" tabindex="-1"></h2>
+        <a id="top-moment" href="#first-spike" hidden></a>
         <p id="chart-description"></p>
         <canvas id="timeline" role="img" aria-label="Chat activity over time. Highlighted peaks are listed below."></canvas>
         <div class="checker-axis"><span id="axis-start">0:00</span><span id="duration"></span></div>
-        <p id="top-moment" hidden></p>
         <button id="own-replay" type="button" class="checker-primary">Paste my own VOD →</button>
       </div>
       <div class="checker-results-head">
