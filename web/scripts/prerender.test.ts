@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pageMeta, prerenderPaths, watchClips, watchPageMeta, type SeoContext } from '../src/lib/seo'
-import { renderPage, renderSitemap } from './prerender'
+import { buildArchive, renderPage, renderSitemap } from './prerender'
 
 const template = `<!doctype html><html><head><title>Old</title>
 <meta name="description" content="old" />
@@ -46,6 +46,14 @@ describe('prerender', () => {
     expect(html).toContain('"price":"39.00","priceCurrency":"USD"')
     expect(html).toContain('<a href="/">ClipSpike home</a>')
     expect(html).toContain('<a href="/vod-checker/">Free Twitch VOD checker, no login</a>')
+  })
+
+  it('keeps clips that left the feed and adds the new top clips', () => {
+    const row = (id: string, title = id) => ({ id, title, streamer: 'xqc', createdAt: '2026-01-01T12:00:00Z', views: 5 })
+    const archived = [row('old'), row('flagged', 'nsfw')]
+    const { rows, clips } = buildArchive(archived, [row('new'), row('other')], new Set(['new']), ['xqc'])
+    expect(rows.map((r) => r.id)).toEqual(['old', 'flagged', 'new'])
+    expect(clips.map((c) => c.id).sort()).toEqual(['new', 'old'])
   })
 
   it('lists every generated page in the sitemap', () => {
