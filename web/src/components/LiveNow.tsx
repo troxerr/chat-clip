@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { streamerPath } from '../lib/seo'
 import { formatViews } from '../lib/clips'
 import { useClipStore } from '../store/useClipStore'
 import { useTwitchStatus } from '../store/useTwitchStatus'
@@ -24,7 +25,7 @@ export default function LiveNow() {
           const { viewers, game } = details[login] ?? {}
           return (
             <li key={login}>
-              <Link to={`/streamer/${encodeURIComponent(login)}`}>
+              <Link to={streamerPath(login)}>
                 <span className="streamer"><span className="live-dot" aria-hidden="true">●</span> {login}</span>
                 <span className="meta">
                   {[viewers === undefined ? '' : `${formatViews(viewers)} watching`, game].filter(Boolean).join(' · ') || 'Live'}

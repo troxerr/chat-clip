@@ -1,19 +1,21 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { profileChannel } from '../lib/streamerConfig'
 import ClipCard from '../components/ClipCard'
 import { SkeletonGrid } from '../components/DataStatus'
 import { useClipStore } from '../store/useClipStore'
 
 export default function Streamer() {
-  const { login = '' } = useParams()
+  const { login: slug = '' } = useParams()
+  const { login, name: brand } = profileChannel(slug)
   const clips = useClipStore((s) => s.clips)
   const loading = useClipStore((s) => s.loadState === 'loading')
   const mine = useMemo(
-    () => clips.filter((c) => c.streamer.toLowerCase() === login.toLowerCase()).sort((a, b) => b.score - a.score),
+    () => clips.filter((c) => c.streamer.toLowerCase() === login).sort((a, b) => b.score - a.score),
     [clips, login],
   )
-  const ironmouse = login.toLowerCase() === 'ironmouse'
-  const name = ironmouse ? 'Ironmouse' : mine[0]?.streamer ?? login
+  const ironmouse = login === 'ironmouse'
+  const name = ironmouse ? 'Ironmouse' : brand ?? mine[0]?.streamer ?? login
   const popular = ironmouse && mine.length
     ? mine.reduce((best, clip) => clip.views > best.views ? clip : best)
     : null
@@ -23,7 +25,7 @@ export default function Streamer() {
       <p className="meta">
         The best recent Twitch clips from {name}, ranked by views and chat activity.{' '}
         <a href={`https://www.twitch.tv/${encodeURIComponent(login)}`} target="_blank" rel="noopener noreferrer">
-          Watch {name} on Twitch
+          Watch {brand ? `@${login}` : name} on Twitch
         </a>
       </p>
       {!loading && popular && (

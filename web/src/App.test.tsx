@@ -18,6 +18,18 @@ function renderAt(path: string) {
 describe('routing', () => {
   beforeEach(() => useClipStore.setState(initial, true))
 
+  it('uses the Twitch source for Asmongold clips and attribution', () => {
+    useClipStore.setState({
+      clips: [{ ...initial.clips[0], streamer: 'zackrawrr', title: 'Channel highlight', game: 'Chess' }],
+    })
+    renderAt('/streamer/asmongold/')
+    expect(screen.getByRole('heading', { name: 'Asmongold clips & highlights' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Channel highlight' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Watch @zackrawrr on Twitch' }))
+      .toHaveAttribute('href', 'https://www.twitch.tv/zackrawrr')
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow')
+  })
+
   it('renders Home at /', () => {
     renderAt('/')
     expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
