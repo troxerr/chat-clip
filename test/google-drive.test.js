@@ -195,3 +195,49 @@ test("refreshes after a 401 response", async () => {
   assert.equal(tokenCalls, 2);
   fs.rmSync(file.dir, { recursive: true, force: true });
 });
+
+// Answers each upload (and folder lookup) with the next [status, headers] pair.
+function uploadServer(uploads, file, folders = []) {
+  return async (url) => {
+    if (url.endsWith("/token")) return response({ access_token: "access", expires_in: 3600 });
+    if (url.includes("uploadType=resumable")) return response({}, 200, { location: "https://upload.example/session" });
+    if (url === "https://upload.example/session") {
+      const [status, headers] = uploads.shift();
+      return status === 200
+        ? response({ id: "file-1", size: file.size })
+        : response({ error: { message: "failed" } }, status, headers);
+    }
+    if (url.includes("files?q=")) {
+      const [status] = folders.shift() || [200];
+      return response(status === 200 ? { files: [] } : { error: { message: "failed" } }, status);
+    }
+    return response({ id: "folder" });
+  };
+}
+
+test("waits between upload retries, and never longer than a minute", async () => {
+  const file = tempFile();
+  const waits = [];
+  const replies = [[503], [429, { "retry-after": "3600" }], [200]];
+  const client = createGoogleDriveClient(SETTINGS, { fetchImpl: uploadServer(replies, file), sleep: async (ms) => { waits.push(ms); } });
+  assert.equal((await client.uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" })).ok, true);
+  assert.deepEqual(waits, [500, 60000]);
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
+
+test("renews an expired login after an earlier retry, but only once", async () => {
+  const file = tempFile();
+  const upload = (replies) => createGoogleDriveClient(SETTINGS, { fetchImpl: uploadServer(replies, file), sleep: async () => {} })
+    .uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" });
+  assert.equal((await upload([[503], [401], [200]])).ok, true);
+  await assert.rejects(upload([[401], [401], [200]]));
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
+
+test("renews an expired login after an earlier folder retry", async () => {
+  const file = tempFile();
+  const server = uploadServer([[200]], file, [[503], [401], [200]]);
+  const client = createGoogleDriveClient(SETTINGS, { fetchImpl: server, sleep: async () => {} });
+  assert.equal((await client.uploadClip(file.file, { folder: "/ClipSpike", channel: "chan" })).ok, true);
+  fs.rmSync(file.dir, { recursive: true, force: true });
+});
