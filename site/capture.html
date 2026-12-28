@@ -22,6 +22,54 @@
 
   <script src="chat-demo.js" defer></script>
   <script src="analytics.js" defer></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does it need my Twitch password?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Chat is read anonymously. The app never logs into Twitch."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What happens after the trial?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "New captures pause until you activate a license. A capture that is already running is not interrupted, and your clips, queue and settings are kept."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What do I need to install?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Nothing, to browse clips. The browser app is at clipspike.com/app. To capture your own stream, install the Windows app (Windows 10 or 11, 64-bit). There is no public Mac release."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I activate my license?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "After checkout, find your license key in your Polar email. Open ClipSpike, go to Settings → License, paste the key, and select Activate. Get activation help."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I record any channel?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Only record channels you own or have permission to record, and follow Twitch's terms and the streamer's wishes."
+      }
+    }
+  ]
+}
+  </script>
 </head>
 <body>
 
@@ -171,6 +219,7 @@
           <span class="label">Pricing</span>
           <h2>Browse free. License the Windows app.</h2>
           <p>The clip browser stays free. The Windows app is a 7-day trial, then a $39 one-time license to keep capturing. One license covers two computers. <a href="/app/pro/?platform=mac">Join the macOS waitlist</a> if you use a Mac.</p>
+          <p><a href="/app/pro/">ClipSpike Pro: $39 one-time Windows license</a></p>
         </div>
         <div class="price">
           <div class="amt">$39<small>one-time</small></div>

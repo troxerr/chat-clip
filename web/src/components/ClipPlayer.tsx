@@ -5,7 +5,7 @@ import { track } from '../monetization/analytics'
 import { clipEmbedUrl } from '../lib/embed'
 
 /** 16:9 player: a poster until clicked, then the Twitch embed iframe is mounted. */
-export default function ClipPlayer({ clip, preloadEmbed = false }: { clip: Clip; preloadEmbed?: boolean }) {
+export default function ClipPlayer({ clip }: { clip: Clip }) {
   const [playing, setPlaying] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
@@ -14,13 +14,11 @@ export default function ClipPlayer({ clip, preloadEmbed = false }: { clip: Clip;
   const slug = clip.slug
   return (
     <div className="player" style={{ ['--hue' as string]: clip.hue }}>
-      {slug && (playing || preloadEmbed) && (
+      {slug && playing && (
         <iframe
           ref={frame}
           className="player-frame"
-          src={clipEmbedUrl(slug, playing)}
-          tabIndex={playing ? undefined : -1}
-          aria-hidden={playing ? undefined : true}
+          src={clipEmbedUrl(slug)}
           title={`Twitch clip: ${clip.title}`}
           allowFullScreen
           allow="autoplay; fullscreen"

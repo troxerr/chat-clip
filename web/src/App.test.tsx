@@ -20,8 +20,8 @@ describe('routing', () => {
 
   it('renders Home at /', () => {
     renderAt('/')
-    expect(screen.getByRole('heading', { name: 'Recent Twitch highlights' })).toBeInTheDocument()
-    expect(screen.getByText('Top highlights')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
+    expect(screen.getByText('Top recent Twitch highlights')).toBeInTheDocument()
   })
 
   it('filters clips by streamer and sort on /clips', async () => {
@@ -138,7 +138,7 @@ describe('routing', () => {
     await user.click(screen.getByRole('link', { name: 'About' }))
     expect(screen.getByRole('heading', { name: 'About' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Home' }))
-    expect(screen.getByRole('heading', { name: 'Recent Twitch highlights' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
   })
 })
 
@@ -228,7 +228,7 @@ describe('data states', () => {
     renderAt('/')
     expect(screen.getByRole('link', { name: 'Browse highlights' })).toHaveAttribute('href', '/clips')
     expect(screen.getByRole('link', { name: 'Capture your stream' })).toHaveAttribute('href', '/capture.html')
-    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/?utm_source=webapp&utm_medium=cta&utm_campaign=nav')
+    expect(screen.getByRole('link', { name: 'VOD checker' })).toHaveAttribute('href', '/vod-checker/')
   })
 
   it('exposes landmarks', () => {

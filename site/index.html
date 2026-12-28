@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ClipSpike — Find Twitch VOD Highlights from Chat Spikes</title>
-  <meta name="description" content="Find Twitch highlights for free. Paste a public VOD link or ID, scan chat replay and jump to the top timestamps on Twitch. No login required.">
+  <title>ClipSpike | Twitch Clips from Chat Spikes</title>
+  <meta name="description" content="Chat spikes, you get the clip. Check a VOD free with no login, or save local 9:16 clips on Windows: 7-day free trial, then $39 one-time.">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="home.css?v=entry2">
@@ -12,8 +12,8 @@
   <link rel="canonical" href="https://clipspike.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ClipSpike">
-  <meta property="og:title" content="ClipSpike — Find Twitch VOD Highlights from Chat Spikes">
-  <meta property="og:description" content="Find Twitch highlights for free. Paste a public VOD link or ID, scan chat replay and jump to the top timestamps on Twitch. No login required.">
+  <meta property="og:title" content="ClipSpike | Twitch Clips from Chat Spikes">
+  <meta property="og:description" content="Chat spikes, you get the clip. Check a VOD free with no login, or save local 9:16 clips on Windows: 7-day free trial, then $39 one-time.">
   <meta property="og:url" content="https://clipspike.com/">
   <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -21,14 +21,24 @@
   <meta property="og:image:height" content="768">
   <meta property="og:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="ClipSpike — Find Twitch VOD Highlights from Chat Spikes">
-  <meta name="twitter:description" content="Find Twitch highlights for free. Paste a public VOD link or ID, scan chat replay and jump to the top timestamps on Twitch. No login required.">
+  <meta name="twitter:title" content="ClipSpike | Twitch Clips from Chat Spikes">
+  <meta name="twitter:description" content="Chat spikes, you get the clip. Check a VOD free with no login, or save local 9:16 clips on Windows: 7-day free trial, then $39 one-time.">
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <meta name="twitter:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "WebSite", "name": "ClipSpike", "url": "https://clipspike.com/" },
+        { "@type": "Organization", "name": "ClipSpike", "url": "https://clipspike.com/", "logo": "https://clipspike.com/icon.png" }
+      ]
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
       "@type": "SoftwareApplication",
+      "@id": "https://clipspike.com/#windows-app",
       "name": "ClipSpike",
       "url": "https://clipspike.com/",
       "description": "Turn Twitch chat spikes and raids into 30-second vertical clips with ClipSpike for Windows. Try it free for 7 days or browse Twitch highlights on the web.",
@@ -120,7 +130,7 @@
   <main id="main" tabindex="-1">
     <div class="wrap hero">
       <div class="hero-copy">
-        <h1>Find Twitch VOD highlights <span>from chat spikes.</span></h1>
+        <h1>ClipSpike finds Twitch clips <span>from chat spikes.</span></h1>
         <p class="lede">See where chat reacted most. Review the top timestamps on Twitch and pick your first clip.</p>
         <form id="vod-entry" action="/vod-checker/">
           <label for="draft">Public Twitch VOD link or ID</label>
@@ -135,7 +145,7 @@
         <p class="fine">Windows 10 or 11 (64-bit) · 7 days free, no card required · <a href="https://buy.polar.sh/polar_cl_per43WQXkviGSWYLBkNSb86XNDIVkW3ZcDc7z0WOJ7G" data-checkout="homepage">$39 one-time for two computers</a></p>
         <p class="fine">The signed installer may still trigger <a href="windows.html#smartscreen">Windows SmartScreen</a>.</p>
       <section class="desk chat-demo" aria-labelledby="demo-title" data-chat-demo>
-        <div class="desk-head"><h2 id="demo-title">Live capture demo</h2><span class="label">Simulated Twitch chat</span></div>
+        <div class="desk-head"><h2 id="demo-title">Chat spikes. A local 9:16 clip saves.</h2><span class="label">Simulated Twitch chat</span></div>
         <div class="meter">
           <p class="label meter-cap">Unique chatters per 5 seconds</p>
           <div class="plot" aria-hidden="true">
@@ -193,7 +203,7 @@
     </div>
     <section class="wrap replay-demo" aria-labelledby="replay-title">
       <span class="label">Free VOD checker · Simulated ranked match</span>
-      <h2 id="replay-title">One hour of gameplay. Three places to start.</h2>
+      <h2 id="replay-title">Free VOD checker, no login</h2>
       <div class="compare">
         <div>
           <strong>Before · 60 minutes to scrub through</strong>
@@ -244,8 +254,12 @@
       <details><summary>Does ClipSpike for Windows have a free trial?</summary><p>Yes. You can try it free for 7 days with no card required. After that, a license costs $39 once and covers two computers. There is no subscription.</p></details>
     </section>
     <section class="wrap legal" aria-labelledby="creator-tools">
-      <h2 id="creator-tools">Twitch clipping tools</h2>
+      <h2 id="creator-tools">More from ClipSpike</h2>
       <ul>
+        <li><a href="/app/pro/">Twitch clipping software for Windows</a></li>
+        <li><a href="/vod-checker/">Free Twitch VOD checker, no login</a></li>
+        <li><a href="/app/pro/">ClipSpike Pro: $39 one-time Windows license</a></li>
+        <li><a href="/app/">Live Twitch channels and recent highlights</a></li>
         <li><a href="/guides/find-twitch-highlights-without-watching-the-stream/">How to find Twitch highlights without watching the stream</a></li>
         <li><a href="/twitch-vod-highlight-finder/">Twitch VOD Highlight Finder</a></li>
         <li><a href="/twitch-chat-spike-detector/">Twitch Chat Spike Detector</a></li>

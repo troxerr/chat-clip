@@ -12,6 +12,7 @@ import {
   pageMeta,
   pageUrl,
   prerenderPaths,
+  SITE_LINKS,
   watchClips,
   watchPageMeta,
   type HeadTag,
@@ -19,7 +20,7 @@ import {
   type SeoClip,
   type SeoContext,
 } from '../src/lib/seo'
-import { clipEmbedUrl } from '../src/lib/embed'
+import { proComparison, publicOffer } from '../src/monetization/offer'
 import { parseClips } from '../src/lib/twitchData'
 
 const escapeHtml = (s: string) =>
@@ -59,17 +60,22 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
   const watch = meta.ogType === 'video.other'
     ? ctx.clips.find((clip) => `/clips/${clip.id}` === meta.path)
     : undefined
-  const player = meta.indexable && watch?.slug
-    ? `<iframe src="${escapeHtml(clipEmbedUrl(watch.slug, false))}" title="${escapeHtml(watch.title)}" width="640" height="360" allowfullscreen loading="lazy"></iframe>`
-    : watch?.url && /^https:\/\/(?:clips\.|www\.)?twitch\.tv\//i.test(watch.url)
-      ? `<p><a href="${escapeHtml(watch.url)}">Open on Twitch</a></p>`
-      : ''
+  const twitchLink = watch?.url && /^https:\/\/(?:clips\.|www\.)?twitch\.tv\//i.test(watch.url)
+    ? `<p><a href="${escapeHtml(watch.url)}">Open on Twitch</a></p>`
+    : ''
   const heading = watch?.title ?? meta.title.split(/ [|—] /)[0]
   // React replaces #root's contents on boot; this is the no-JS / crawler-first view.
   const replay = meta.path === '/'
     ? `<p><a href="${pageUrl(base, '/clips')}">Browse recent Twitch clips</a> or <a href="/vod-checker/?sample=ranked">try a sample replay</a> and review the chat spike at 40:40.</p>`
     : ''
-  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${player}<p>${escapeHtml(meta.description)}</p>${replay}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${nav}</ul></nav></main>`
+  const offer = meta.path === '/pro'
+    ? `<p>${publicOffer.priceLabel} ${publicOffer.billing} for ${publicOffer.computers} computers. <a href="/windows.html">Download the free ${publicOffer.trialDays}-day Windows trial</a>.</p>` +
+      '<table><caption>Free vs. ClipSpike Pro</caption><thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead><tbody>' +
+      proComparison.map(([feature, free, pro]) => `<tr><th scope="row">${escapeHtml(feature)}</th><td>${escapeHtml(free)}</td><td>${escapeHtml(pro)}</td></tr>`).join('') +
+      '</tbody></table>'
+    : ''
+  const siteLinks = SITE_LINKS.map(([href, label]) => `<li><a href="${href}">${escapeHtml(label)}</a></li>`).join('')
+  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${twitchLink}<p>${escapeHtml(meta.description)}</p>${replay}${offer}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${siteLinks}${nav}</ul></nav></main>`
 
   return stripManagedHead(template)
     .replace('</head>', `${head}\n  </head>`)
@@ -112,9 +118,7 @@ export function prerender(): Plugin {
       mkdirSync(join(outDir, 'data'), { recursive: true })
       writeFileSync(join(outDir, 'data', 'site-analytics.json'), JSON.stringify(analytics))
       writeFileSync(join(outDir, 'data', 'featured.json'), JSON.stringify(playable[0] ?? null))
-      const indexPilotSize = 12
-      const watchPages = playable.map((clip, index) => watchPageMeta(clip, base, index < indexPilotSize))
-      const pages = [...paths.map((path) => pageMeta(path, base, ctx)), ...watchPages]
+      const pages = [...paths.map((path) => pageMeta(path, base, ctx)), ...playable.map(watchPageMeta)]
       for (const meta of pages) {
         const { path } = meta
         const dir = path === '/' ? outDir : join(outDir, ...path.split('/').filter(Boolean))

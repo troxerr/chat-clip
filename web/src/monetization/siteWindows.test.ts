@@ -34,6 +34,29 @@ describe('site/windows.html', () => {
   })
 })
 
+const jsonLd = (page: string) =>
+  [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]))
+
+describe('structured data', () => {
+  it.each([
+    'index.html', 'capture.html', 'vod-checker/index.html', 'opusclip-streamladder-alternatives/index.html',
+    'twitch-to-tiktok-auto-clipper/index.html', 'twitch-vod-highlight-finder/index.html',
+  ])('keeps the FAQ schema on %s in step with the visible answers', (path) => {
+    const page = readFileSync(`../site/${path}`, 'utf8')
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim()
+    const doc = new DOMParser().parseFromString(page, 'text/html')
+    const visible = [...doc.querySelectorAll('summary, h3')].map((q) => [text(q), q.nextElementSibling && text(q.nextElementSibling)])
+    const faq = jsonLd(page).find((d) => d['@type'] === 'FAQPage')
+    expect(faq.mainEntity.length).toBeGreaterThan(0)
+    for (const q of faq.mainEntity) expect(visible).toContainEqual([q.name, q.acceptedAnswer.text])
+  })
+
+  it('names the site on the root page and marks the checker as a free web app', () => {
+    expect(jsonLd(home)[0]['@graph'][0]).toMatchObject({ '@type': 'WebSite', url: 'https://clipspike.com/' })
+    expect(jsonLd(readFileSync('../site/vod-checker/index.html', 'utf8'))[0]).toMatchObject({ '@type': 'WebApplication', offers: { price: '0' } })
+  })
+})
+
 describe('ClipSpike landing pages', () => {
   it('keeps the homepage structured data on the same release as the download page', () => {
     expect(home).toContain('"softwareVersion": "0.1.15"')

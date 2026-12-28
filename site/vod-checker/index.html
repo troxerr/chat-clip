@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike</title>
-  <meta name="description" content="Find the moments Twitch chat went wild. Paste a VOD link to see chat spikes, jump to highlights, and copy the top timestamps. Free, no login required.">
+  <title>Free Twitch VOD Checker, No Login | ClipSpike</title>
+  <meta name="description" content="Free VOD checker, no login. Paste a Twitch VOD link to see chat spikes, jump to the top three moments and copy the timestamps.">
   <link rel="canonical" href="https://clipspike.com/vod-checker/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://clipspike.com/vod-checker/">
-  <meta property="og:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
-  <meta property="og:description" content="Paste a Twitch VOD and find the moments chat went wild. Free, no login required.">
+  <meta property="og:title" content="Free Twitch VOD Checker, No Login | ClipSpike">
+  <meta property="og:description" content="Free VOD checker, no login. Paste a Twitch VOD link to see chat spikes, jump to the top three moments and copy the timestamps.">
   <meta property="og:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <meta property="og:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Free Twitch VOD Chat Spike &amp; Highlight Finder | ClipSpike">
-  <meta name="twitter:description" content="Find Twitch highlights by chat activity and share the top timestamps.">
+  <meta name="twitter:title" content="Free Twitch VOD Checker, No Login | ClipSpike">
+  <meta name="twitter:description" content="Free VOD checker, no login. Paste a Twitch VOD link to see chat spikes, jump to the top three moments and copy the timestamps.">
   <meta name="twitter:image" content="https://clipspike.com/clipspike-x-card.jpg">
   <meta name="twitter:image:alt" content="ClipSpike with a purple chat spike and a vertical gameplay preview">
   <link rel="icon" href="/icon.png">
@@ -26,11 +26,12 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Free Twitch VOD Highlight Finder",
+  "@type": "WebApplication",
+  "name": "Free Twitch VOD Checker",
   "url": "https://clipspike.com/vod-checker/",
   "applicationCategory": "MultimediaApplication",
-  "operatingSystem": "Web browser",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
   "image": "https://clipspike.com/clipspike-x-card.jpg",
   "offers": {
     "@type": "Offer",
@@ -96,7 +97,7 @@
   </header>
   <main class="checker">
     <section class="checker-intro" aria-labelledby="finder">
-      <h1 id="finder">Free Twitch VOD Highlight Finder</h1>
+      <h1 id="finder">Free Twitch VOD checker, no login</h1>
       <p>Scan public chat replay for up to three spikes. Choose a timestamp to watch the moment on Twitch.</p>
       <form id="scan">
         <label for="vod">Twitch VOD link or ID</label>
@@ -227,7 +228,7 @@
       </section>
     </section>
     <section class="checker-panel checker-info" aria-labelledby="example-title">
-      <h2 id="example-title">How to review a Twitch VOD in three timestamps</h2>
+      <h2 id="example-title">Find Twitch VOD highlights in three timestamps</h2>
       <p>In this simulated one-hour match, the peaks are ranked by chat activity. Watch the lead-in to each reaction before choosing a clip.</p>
       <ol>
         <li><strong>40:40</strong> · Chat asks to “CLIP IT”. Start ten seconds earlier to catch the setup.</li>
@@ -238,7 +239,7 @@
       <p>For a real replay, use <strong>Watch on Twitch</strong> on a result card. <a href="/twitch-vod-highlight-finder/" data-funnel="checker_review_guide">See how to shortlist Twitch VOD highlights</a>.</p>
     </section>
     <section class="checker-panel checker-info" id="full-vod-workflow" aria-labelledby="workflow-title">
-      <h2 id="workflow-title">Clip from a replay or capture live</h2>
+      <h2 id="workflow-title">Turn chat spikes into 9:16 clips</h2>
       <p>For existing Twitch replays, the ClipSpike command-line scanner can find more peaks and batch export vertical clips. <a href="https://github.com/troxerr/chat-clip/blob/main/vod.cjs" data-funnel="vod_cli">Open the VOD scanner and usage instructions</a>.</p>
       <p>For new streams, ClipSpike for Windows captures 9:16 clips when live Twitch chat spikes. <a href="/windows.html" data-funnel="vod_workflow_download">Download the free Windows trial</a>.</p>
     </section>

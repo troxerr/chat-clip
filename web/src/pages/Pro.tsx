@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import LiveAlertsSignup from '../components/LiveAlertsSignup'
 import { monetization } from '../monetization'
 import { track } from '../monetization/analytics'
-import { publicOffer } from '../monetization/offer'
+import { proComparison, publicOffer } from '../monetization/offer'
 import type { MonetizationConfig } from '../monetization/config'
 import { isEmail, joinWaitlist, mailtoHref, type WaitlistResult } from '../monetization/waitlist'
 
@@ -98,15 +98,16 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
   return (
     <>
       <div className="page-head">
-        <h1>ClipSpike Pro</h1>
+        <h1>{publicOffer.priceLabel} Twitch clipping software for Windows</h1>
         <p className="lede">
-          Web clip browsing stays free. Pro is {publicOffer.priceLabel} {publicOffer.billing} for the Windows app.
-          The app includes a {publicOffer.trialDays}-day trial, then the license is required to keep capturing.
-          One license covers {publicOffer.computers} computers.
+          {publicOffer.priceLabel} {publicOffer.billing}, no subscription, {publicOffer.trialDays}-day free trial, local 9:16 clips.
+          After the trial, you need a ClipSpike Pro license to keep capturing. One license covers {publicOffer.computers} computers.
+          Browsing clips on the web stays free.
         </p>
       </div>
       <div className="pro-layout">
         <div>
+          <h2>{publicOffer.trialDays}-day free trial, no card</h2>
           <p className="price">{publicOffer.priceLabel}<small>{publicOffer.billing}</small></p>
           <div className="row">
             <a className="btn" href="/windows.html" onClick={() => track('windows_trial_click', { entry: 'pro' }, config)}>
@@ -124,13 +125,14 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
               </a>
             )}
           </div>
+          <h2>Local 9:16 clips when Twitch chat spikes</h2>
           <table className="pro-compare">
             <caption>Free vs. ClipSpike Pro</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Browse Twitch clips</th><td>Web, no license</td><td>Same free access</td></tr>
-              <tr><th scope="row">Save vertical clips from live chat spikes</th><td>Windows trial for {publicOffer.trialDays} days, no card</td><td>Keep capturing on Windows after the trial</td></tr>
-              <tr><th scope="row">Cost</th><td>$0</td><td>{publicOffer.priceLabel} once for {publicOffer.computers} computers</td></tr>
+              {proComparison.map(([feature, free, pro]) => (
+                <tr key={feature}><th scope="row">{feature}</th><td>{free}</td><td>{pro}</td></tr>
+              ))}
             </tbody>
           </table>
           <p>
