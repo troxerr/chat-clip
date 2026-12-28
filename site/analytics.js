@@ -31,7 +31,7 @@
     if (source === 'clipspike_share' || source === 'clipspike_chart') return 'share';
     if (/^creator(?:_|$)/.test(source)) return 'creator';
     if (source === 'twitter' || source === 't.co') return 'x';
-    for (const name of ['internal','google','bing','reddit','community','youtube','instagram','tiktok','discord','twitch','x','share','guide']) {
+    for (const name of ['internal','google','bing','whop','reddit','community','youtube','instagram','tiktok','discord','twitch','x','share','guide']) {
       if (source === name || source === name + '.com' || source.endsWith('.' + name + '.com') ||
           (name === 'twitch' && source.endsWith('twitch.tv'))) return name;
     }
@@ -51,7 +51,29 @@
     } catch { /* Analytics must never interrupt the page. */ }
   }
 
+  // Return a callback scoped to one completed user-initiated scan.
+  // No replay URL, account identifier or browser token leaves the browser.
+  const activationKey = 'clipspike:first-open:v1';
+  window.clipSpikeScanFinished = () => {
+    if (readConsent()?.analytics !== true ||
+        !['clipspike.com', 'www.clipspike.com'].includes(location.hostname) ||
+        new URLSearchParams(location.search).get('qa') === '1') return;
+    count('submitted_result');
+    return () => {
+      if (readConsent()?.analytics !== true) return;
+      count('qualified');
+      try {
+        const now = Date.now();
+        const last = Number(localStorage.getItem(activationKey));
+        if (last > 0 && now - last < 30 * 86400000) return;
+        localStorage.setItem(activationKey, String(now));
+        count('activation');
+      } catch { /* Skip the estimate when storage cannot deduplicate. */ }
+    };
+  };
+
   function countView() {
+    if (location.search && new URLSearchParams(location.search).get('qa') === '1') return;
     count(location.pathname.startsWith('/vod-checker/') ? 'checker' : 'page');
   }
 
@@ -69,6 +91,9 @@
     script.src = analytics.src;
     script.dataset.domain = analytics.domain;
     document.head.append(script);
+    if (location.pathname === '/' && (document.referrer || '').split(/[?#]/, 1)[0] === location.origin + '/privacy.html') {
+      window.clipSpikeTrack('privacy_return', { destination: 'overview' });
+    }
     window.dispatchEvent(new Event('clipspike-analytics-ready'));
   }
 
@@ -129,6 +154,7 @@
         const previous = readConsent();
         try {
           localStorage.setItem(consentKey, JSON.stringify({ v: 1, ads: previous?.ads === true, analytics: allow }));
+          if (!allow) localStorage.removeItem(activationKey);
           if (allow) init(analytics);
           else if (previous?.analytics) location.reload();
         } catch {

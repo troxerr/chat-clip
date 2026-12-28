@@ -73,3 +73,56 @@ test('generated video links carry a distinct placement to the consented counter 
   assert.match(formatTraffic({day:'2026-12-14',rows:[{day:'2026-12-14',source:'youtube:'+post.code,event:'checker',n:1}]}),
     new RegExp('youtube:'+post.code+' · 1 views'))
 })
+
+test('first 100 deduplicates returning browsers and respects consent and QA', () => {
+  const storage = new Map()
+  const counts = []
+  function visit(search = '') {
+    const window = {}
+    vm.runInNewContext(readFileSync('site/analytics.js','utf8'), {
+      window, URLSearchParams, document:{addEventListener(){},querySelector(){return null}},
+      location:{hostname:'clipspike.com',pathname:'/vod-checker/',search},
+      localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+      fetch:async (_,opts)=>{ if(opts) counts.push(opts.body); return {ok:false} }
+    })
+    return window
+  }
+  assert.equal(visit().clipSpikeScanFinished(),undefined)
+  storage.set('clipspike:consent','{"v":1,"analytics":true}')
+  assert.equal(visit('?qa=1').clipSpikeScanFinished(),undefined)
+  visit().clipSpikeTrack('vod_timestamp_opened',{source:'cached'})
+  const open = visit().clipSpikeScanFinished()
+  assert.ok(!counts.includes('direct|activation'))
+  open()
+  open()
+  visit().clipSpikeScanFinished()()
+  assert.equal(counts.filter(x=>x==='direct|activation').length,1)
+  assert.equal(counts.filter(x=>x==='direct|qualified').length,2)
+  storage.set('clipspike:first-open:v1',String(Date.now()-31*86400000))
+  const revoked = visit().clipSpikeScanFinished()
+  storage.delete('clipspike:consent')
+  revoked()
+  assert.equal(counts.filter(x=>x==='direct|activation').length,1)
+  storage.set('clipspike:consent','{"v":1,"analytics":true}')
+  visit().clipSpikeScanFinished()()
+  assert.equal(counts.filter(x=>x==='direct|activation').length,2)
+})
+
+import worker from './counter/worker.mjs'
+test('counter accepts anonymous activation stages for approved sources only', async () => {
+  const calls=[]
+  const env={COUNTS:{idFromName:x=>x,get:()=>({fetch:async (_,opts)=>{
+    calls.push(JSON.parse(opts.body))
+    return new Response(null,{status:204})
+  }})}}
+  async function send(body){
+    const req=new Request('https://example.test/count',{method:'POST',body,
+      headers:{Origin:'https://clipspike.com','Content-Length':String(body.length)}})
+    return (await worker.fetch(req,env)).status
+  }
+  for(const stage of ['activation','qualified','submitted_result'])
+    assert.equal(await send('whop|'+stage),204)
+  assert.equal(await send('whop|activation|id'),400)
+  assert.equal(await send('unknown-user|activation'),400)
+  assert.equal(calls.length,3)
+})

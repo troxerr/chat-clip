@@ -35,7 +35,8 @@ return 1
 function createStore(env = process.env) {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
-  const key = (type, id) => `clipspike:vod:${type === 'result' && id.includes(':') ? 'v3' : 'v1'}:${type}:${id}`;
+  const legacyKey = (type, id) => `clipspike:vod:${type === 'result' && id.includes(':') ? 'v3' : 'v1'}:${type}:${id}`;
+  const key = (type, id) => type === 'result' ? `clipspike:vod:v4:result:${id}` : legacyKey(type, id);
   if (url && token) {
     async function run(...command) {
       const response = await fetch(url, {
@@ -49,14 +50,17 @@ function createStore(env = process.env) {
       return payload.result;
     }
     return {
-      async get(id) { return JSON.parse(await run('GET', key('result', id))); },
+      async get(id, legacy = false) {
+        const value = await run('GET', key('result', id));
+        return JSON.parse(value ?? (legacy ? await run('GET', legacyKey('result', id)) : null));
+      },
       claim(id, visitor, lease, ttl, limit = 2) {
         return run('EVAL', claimScript, 3, key('result', id), key('lock', id), key('quota', visitor), lease, lockSeconds, ttl, limit);
       },
       finish(id, lease, result, refund) {
         const quota = refund ? [key('quota', refund), key('refunds', refund)] : [];
         return run('EVAL', finishScript, 2 + quota.length, key('result', id), key('lock', id), ...quota, lease,
-          result ? JSON.stringify(result) : '', result?.replayFallback ? fallbackCacheSeconds : cacheSeconds, maxRefunds);
+          result ? JSON.stringify(result) : '', (result?.replayFallback || result?.incomplete) ? fallbackCacheSeconds : cacheSeconds, maxRefunds);
       }
     };
   }
@@ -76,7 +80,10 @@ function createStore(env = process.env) {
   }
   const entry = (value, ttl) => ({ value, expires: Date.now() + ttl * 1000 });
   return {
-    get(id) { return read()[key('result', id)]?.value ?? null; },
+    get(id, legacy = false) {
+      const data = read();
+      return data[key('result', id)]?.value ?? (legacy ? data[legacyKey('result', id)]?.value : null) ?? null;
+    },
     claim(id, visitor, lease, ttl, limit = 2) {
       const data = read();
       const lock = key('lock', id);
@@ -95,7 +102,7 @@ function createStore(env = process.env) {
       const lock = key('lock', id);
       if (data[lock]?.value !== lease) return;
       delete data[lock];
-      if (result) data[key('result', id)] = entry(result, result.replayFallback ? fallbackCacheSeconds : cacheSeconds);
+      if (result) data[key('result', id)] = entry(result, (result.replayFallback || result.incomplete) ? fallbackCacheSeconds : cacheSeconds);
       const quota = refund && data[key('quota', refund)];
       if (quota?.value > 0) {
         const failed = (data[key('refunds', refund)]?.value ?? 0) + 1;

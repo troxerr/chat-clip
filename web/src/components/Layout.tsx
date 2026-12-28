@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { track, trackFollowCohort } from '../monetization/analytics'
-import { vodCheckerHref } from '../lib/vodChecker'
+import { VOD_CHECKER_HREF } from '../lib/vodChecker'
 import { useConsent } from '../monetization/consent'
 import { useFollowStore } from '../store/useFollowStore'
 import { useClipStore } from '../store/useClipStore'
@@ -11,6 +11,7 @@ import StreamerStatus from './StreamerStatus'
 import SponsorSlot from '../monetization/SponsorSlot'
 import SupportLink from '../monetization/SupportLink'
 import { monetization } from '../monetization'
+import { SITE_LINKS } from '../lib/seo'
 import { hasSponsoredContent } from '../monetization/config'
 import ConsentBanner, { CookieSettingsButton } from '../monetization/ConsentBanner'
 
@@ -69,7 +70,7 @@ export default function Layout() {
               ))}
             </nav>
             <nav className="product-nav" aria-label="Product">
-              <a href={vodCheckerHref('nav')} onClick={() => track('app_vodchecker_click', { placement: 'nav' })}>VOD checker</a>
+              <a href={VOD_CHECKER_HREF} onClick={() => track('app_vodchecker_click', { placement: 'nav' })}>VOD checker</a>
               <a className="btn btn-small" href="/capture.html">Capture your stream</a>
             </nav>
           </div>
@@ -97,6 +98,7 @@ export default function Layout() {
               Not affiliated with or endorsed by Twitch.
             </p>
             <nav aria-label="Footer" className="footer-links">
+              {SITE_LINKS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
               <Link to="/privacy">Privacy</Link>
               <Link to="/terms">Terms</Link>
               <Link to="/pro">Pro</Link>

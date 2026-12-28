@@ -27,9 +27,10 @@ export default function Home() {
     <>
       <div className="home-head">
         <div>
-          <h1>Recent Twitch highlights</h1>
+          <h1>Live Twitch channels and recent highlights</h1>
           <p className="lede">
-            Find clips by streamer, game, or date, and follow channels to keep their recent highlights together.
+            See who’s live on Twitch and open a channel to watch the stream on Twitch.
+            ClipSpike scores recent highlights by comparing each clip’s views with the most viewed clip in the collection.
           </p>
         </div>
         <dl className="tally">
@@ -40,13 +41,17 @@ export default function Home() {
       </div>
       <VodCheckerCta
         placement="home"
-        heading="Find the best moments in your own stream"
+        heading="Free VOD checker, no login"
         body="Paste a public Twitch VOD and get chat-spike timestamps in about 30 seconds. No signup."
       />
       <LiveNow />
+      <p>
+        Nobody live? <Link to="/clips">Browse recent Twitch clips</Link> or{' '}
+        <a href="/vod-checker/?sample=ranked">try a sample replay</a> to see why chat peaked at 40:40.
+      </p>
       <section aria-labelledby="top-heading">
         <div className="section-head">
-          <h2 id="top-heading">Top highlights</h2>
+          <h2 id="top-heading">Top Twitch highlights</h2>
           <Link to="/clips">Browse highlights</Link>
         </div>
         {loading ? (

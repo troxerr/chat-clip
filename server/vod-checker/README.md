@@ -45,7 +45,7 @@ VOD scan and confirm the note also appears at the shared URL.
 `GET /api/vod?v=12345` only reads the cache. Successful GET responses can be
 served by the CDN for 60 seconds. `POST /api/vod` accepts
 `{"vod":"12345"}` and checks the cache before claiming a scan. Redis stores
-results for seven days and atomically claims a 75-second VOD lease and one of two daily IP
+complete results for seven days (incomplete results for five minutes) and atomically claims a 75-second VOD lease and one of two daily IP
 scan slots. Starting a new chat scan counts toward the limit. Checking the VOD length does not.
 A scan that fails gives its slot back, up to three times a day; a scan the visitor
 cancels still counts. Slots reset at
@@ -53,6 +53,10 @@ midnight UTC. Authenticated QA requests share a separate five-scan daily
 allowance. `VOD_QA_TOKEN` and `VOD_QA_SECONDARY_TOKEN` accept 64 lowercase
 hexadecimal characters and use the same allowance. The public response includes the waveform, total count, and top
 three ranked peaks. Locked cards use generic labels.
+Shared GET links can still read older results. POST scans use the new replay cache.
+Dense pages require a shared comment ID across a stalled second to confirm continuity.
+If a second burst extends past the cut, the checker can offer a separate editable
+follow-up range of up to 65 seconds. These ranges estimate timing from chat.
 
 For production QA, set `VOD_QA_TOKEN` to a secret 64-character lowercase hex
 token. A POST with its bearer credential uses a shared pool of five fresh scans

@@ -52,7 +52,8 @@ function coveredWindow(slices) {
     } else {
       current = { start: slice.start, end: slice.end, slices: [slice] };
     }
-    if (current.slices.some(part => part.messages.length) &&
+    current.hasChat ||= slice.messages.some(row => row.offset >= slice.start && row.offset < slice.end);
+    if (current.hasChat &&
         (!best || current.end - current.start > best.end - best.start)) best = current;
   }
   return best;
@@ -72,14 +73,20 @@ async function scan(id, { signal, onProgress, window } = {}) {
     onProgress?.({ stage: 'chat', fraction: 0 });
     // Fetched alongside chat. A failed lookup only means fewer emotes count as reactions.
     const emoteNames = fetchEmoteNames(vod.channelId, { timeoutMs: 4_000, signal: options.signal }).catch(() => []);
-    const covered = [];
+    const covered = new Map();
     async function fallback() {
-      const range = coveredWindow(covered);
+      const range = coveredWindow(covered.values());
       if (!range || (range.start === start && range.end >= end)) return null;
       signal?.throwIfAborted();
+      // Checkpoints share a worker's growing message array. Exclude
+      // uncertain boundary seconds and rows beyond the selected range.
+      const messages = [...new Set(range.slices.map(slice => slice.messages))]
+        .flat().filter(row => row.offset >= range.start && row.offset < range.end)
+        .sort((a, b) => a.offset - b.offset);
+      if (!messages.length) return null;
       onProgress?.({ stage: 'scoring' });
-      const messages = range.slices.flatMap(slice => slice.messages);
       const emotes = new Set(await emoteNames);
+      signal?.throwIfAborted();
       return {
         ...detect(vod, messages, { start: range.start, end: Math.min(end, range.end), emotes }),
         incomplete: true,
@@ -94,7 +101,8 @@ async function scan(id, { signal, onProgress, window } = {}) {
         onProgress: ({ fraction }) => onProgress?.({ stage: 'chat', fraction }),
         onDensePage: () => { incomplete = true; },
         onMissingChat: () => { throttled = true; },
-        onSliceComplete: slice => covered.push(slice)
+        recoverChat: true,
+        onCoveredRange: range => covered.set(range.start, range)
       });
     } catch (error) {
       if (!signal?.aborted && (deadline.aborted || error.name === 'TimeoutError')) {
@@ -112,6 +120,7 @@ async function scan(id, { signal, onProgress, window } = {}) {
     options.signal.throwIfAborted();
     onProgress?.({ stage: 'scoring' });
     const emotes = new Set(await emoteNames);
+    signal?.throwIfAborted();
     return { ...detect(vod, messages, { start, end, emotes }), incomplete: incomplete || throttled, throttled };
   } catch (error) {
     if (signal?.aborted || error instanceof ScanError) throw error;
