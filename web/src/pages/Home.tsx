@@ -51,7 +51,7 @@ export default function Home() {
       </p>
       <section aria-labelledby="top-heading">
         <div className="section-head">
-          <h2 id="top-heading">Top recent Twitch highlights</h2>
+          <h2 id="top-heading">Top Twitch highlights</h2>
           <Link to="/clips">Browse highlights</Link>
         </div>
         {loading ? (
