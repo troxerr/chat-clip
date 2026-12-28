@@ -98,15 +98,16 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
   return (
     <>
       <div className="page-head">
-        <h1>ClipSpike Pro</h1>
+        <h1>{publicOffer.priceLabel} Twitch clipping software for Windows</h1>
         <p className="lede">
-          Web clip browsing stays free. Pro is {publicOffer.priceLabel} {publicOffer.billing} for the Windows app.
-          The app includes a {publicOffer.trialDays}-day trial, then the license is required to keep capturing.
-          One license covers {publicOffer.computers} computers.
+          {publicOffer.priceLabel} {publicOffer.billing}, no subscription, {publicOffer.trialDays}-day free trial, local 9:16 clips.
+          After the trial, you need a ClipSpike Pro license to keep capturing. One license covers {publicOffer.computers} computers.
+          Browsing clips on the web stays free.
         </p>
       </div>
       <div className="pro-layout">
         <div>
+          <h2>{publicOffer.trialDays}-day free trial, no card</h2>
           <p className="price">{publicOffer.priceLabel}<small>{publicOffer.billing}</small></p>
           <div className="row">
             <a className="btn" href="/windows.html" onClick={() => track('windows_trial_click', { entry: 'pro' }, config)}>
@@ -124,6 +125,7 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
               </a>
             )}
           </div>
+          <h2>Local 9:16 clips when Twitch chat spikes</h2>
           <table className="pro-compare">
             <caption>Free vs. ClipSpike Pro</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>

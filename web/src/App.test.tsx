@@ -20,8 +20,8 @@ describe('routing', () => {
 
   it('renders Home at /', () => {
     renderAt('/')
-    expect(screen.getByRole('heading', { name: 'Recent Twitch highlights' })).toBeInTheDocument()
-    expect(screen.getByText('Top highlights')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
+    expect(screen.getByText('Top recent Twitch highlights')).toBeInTheDocument()
   })
 
   it('filters clips by streamer and sort on /clips', async () => {
@@ -138,7 +138,7 @@ describe('routing', () => {
     await user.click(screen.getByRole('link', { name: 'About' }))
     expect(screen.getByRole('heading', { name: 'About' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Home' }))
-    expect(screen.getByRole('heading', { name: 'Recent Twitch highlights' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
   })
 })
 

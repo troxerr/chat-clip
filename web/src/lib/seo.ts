@@ -66,8 +66,8 @@ interface StaticPage {
 const STATIC_PAGES: StaticPage[] = [
   {
     path: '/',
-    title: `Recent Twitch Highlights & Live Channels | ${SITE_NAME}`,
-    description: 'See which Twitch channels are live and browse recent clips by streamer, game or date. Highlight scores compare views across the current collection.',
+    title: `Live Twitch Channels & Recent Highlights | ${SITE_NAME}`,
+    description: "See who's live on Twitch right now and watch recent highlights from the streamers ClipSpike tracks. Free to browse, no login.",
   },
   {
     path: '/clips',
@@ -81,8 +81,8 @@ const STATIC_PAGES: StaticPage[] = [
   },
   {
     path: '/pro',
-    title: `ClipSpike Pro Pricing | Free vs. Windows License`,
-    description: `Compare free Twitch clip browsing with the Windows capture app. Try it for ${publicOffer.trialDays} days without a card, then pay ${publicOffer.priceLabel} once for ${publicOffer.computers} computers.`,
+    title: `${publicOffer.priceLabel} Twitch Clipping Software for Windows | ${SITE_NAME}`,
+    description: `${publicOffer.priceLabel} ${publicOffer.billing}, no subscription, ${publicOffer.trialDays}-day free trial. ClipSpike watches live Twitch chat and saves local 9:16 clips to your Windows PC when it spikes.`,
   },
   {
     path: '/about',

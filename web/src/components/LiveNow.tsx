@@ -16,7 +16,7 @@ export default function LiveNow() {
   return (
     <section aria-labelledby="live-heading">
       <div className="section-head">
-        <h2 id="live-heading">Live now</h2>
+        <h2 id="live-heading">Twitch channels live now</h2>
         <Link to="/streamers">Manage streamers</Link>
       </div>
       <ul className="live-strip">
