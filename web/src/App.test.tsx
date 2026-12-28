@@ -21,7 +21,7 @@ describe('routing', () => {
   it('renders Home at /', () => {
     renderAt('/')
     expect(screen.getByRole('heading', { name: 'Live Twitch channels and recent highlights' })).toBeInTheDocument()
-    expect(screen.getByText('Top recent Twitch highlights')).toBeInTheDocument()
+    expect(screen.getByText('Top Twitch highlights')).toBeInTheDocument()
   })
 
   it('filters clips by streamer and sort on /clips', async () => {

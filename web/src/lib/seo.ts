@@ -13,7 +13,6 @@ const OG_IMAGE = 'og-image.png'
 export const SITE_LINKS = [
   ['/', 'ClipSpike home'],
   ['/vod-checker/', 'Free Twitch VOD checker, no login'],
-  ['/twitch-vod-highlight-finder/', 'Twitch VOD highlight finder'],
   ['/twitch-to-tiktok-auto-clipper/', 'Auto-clip live Twitch streams to 9:16'],
 ] as const
 

@@ -126,6 +126,7 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
             )}
           </div>
           <h2>Local 9:16 clips when Twitch chat spikes</h2>
+          <p>ClipSpike watches live Twitch chat and saves a vertical MP4 to your PC when it spikes.</p>
           <table className="pro-compare">
             <caption>Free vs. ClipSpike Pro</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
