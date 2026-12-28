@@ -45,13 +45,13 @@ JSON-LD (WebSite + Organization on home, BreadcrumbList, and an ItemList of Vide
 and a crawlable static body inside `#root`, which React replaces on boot. It also writes
 `dist/sitemap.xml` (served at `/app/sitemap.xml`); `site/sitemap.xml` is a sitemap index pointing at it
 and `site/sitemap-site.xml`. The build also emits watch pages with clip-specific social images for eligible clips in the current feed.
-The 12 highest-view eligible clips have a non-autoplay player, VideoObject metadata, and sitemap entries
-for the indexing pilot. Once a clip has been in the sitemap it keeps its page: each build adds the pilot clips
-to `data/clip-archive.json`, and the next deploy reads the published copy back, re-checks the clips on Twitch
-and renders them again. A page is retired only when the clip is flagged as mature or has been gone from Twitch
-for 3 days. The published file is the only copy, so the deploy fails rather than continue if it cannot be read.
-`../config/clip-archive-seed.json` lists older clips to restore. Other watch pages and unlisted streamers get `noindex`. Use Search Console
-URL Inspection to verify streamer pages and the pilot watch pages after deployment.
+Every clip page is `noindex` and left out of the sitemap, because the pages are thin; do not block them in
+`robots.txt`, or crawlers cannot see the `noindex`. The 12 highest-view eligible clips are archived so shared
+links keep working: each build adds them to `data/clip-archive.json`, and the next deploy reads the published
+copy back, re-checks the clips on Twitch and renders their pages again. A page is retired only when the clip is
+flagged as mature or has been gone from Twitch for 3 days. The published file is the only copy, so the deploy
+fails rather than continue if it cannot be read. `../config/clip-archive-seed.json` lists older clips to restore.
+Unlisted streamers also get `noindex`. Use Search Console URL Inspection to verify streamer pages after deployment.
 
 Metadata lives in `src/lib/seo.ts` and is shared with `src/components/RouteHead.tsx`, which keeps
 the head in sync during client-side navigation. To add an indexable route, add it to `STATIC_PAGES`

@@ -10,7 +10,7 @@ import { useClipStore } from '../store/useClipStore'
 import SupportCard from '../monetization/SupportCard'
 import AffiliateCards from '../monetization/AffiliateCards'
 import { track } from '../monetization/analytics'
-import { canonicalClipUrl, shareClip } from '../lib/share'
+import { shareClip } from '../lib/share'
 import { safeTwitchUrl } from '../lib/embed'
 
 export default function ClipDetail() {
@@ -70,14 +70,7 @@ export default function ClipDetail() {
       <Link to={backTo} className="back">← All highlights</Link>
       <div className="clip-layout">
         <div className="clip-stage">
-          <ClipPlayer
-            key={clip.id}
-            clip={clip}
-            preloadEmbed={!clip.mature &&
-              document.head.querySelector('meta[property="og:type"]')?.getAttribute('content') === 'video.other' &&
-              document.head.querySelector('meta[name="robots"]')?.getAttribute('content') === 'index,follow' &&
-              document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') === canonicalClipUrl(clip.id)}
-          />
+          <ClipPlayer key={clip.id} clip={clip} />
           {(prev !== undefined || next !== undefined) && (
             <nav className="clip-pager" aria-label="Browse highlights">
               {prev !== undefined ? <Link to={`/clips/${prev}`} rel="prev">← Previous</Link> : <span />}

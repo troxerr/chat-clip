@@ -1,7 +1,6 @@
 // Route metadata shared by the build-time prerenderer (scripts/prerender.ts) and the runtime
 // head updater (components/RouteHead.tsx), so crawlers and in-app navigation agree.
 import { publicOffer } from '../monetization/offer'
-import { clipEmbedUrl } from './embed'
 import { allStreamers, DEFAULT_CONFIG } from './streamerConfig'
 
 export const SITE_ORIGIN = 'https://clipspike.com'
@@ -9,6 +8,13 @@ export const CLIPS_HEADING = 'Best Twitch Clips by Streamer and Game'
 export const CLIPS_DESCRIPTION = 'Find Twitch.tv clips by streamer or game. Choose the past 24 hours or 7 days, then sort by Most viewed to see the most popular moments.'
 const SITE_NAME = 'ClipSpike'
 const OG_IMAGE = 'og-image.png'
+
+/** Marketing pages outside the app, linked from every app page. */
+export const SITE_LINKS = [
+  ['/', 'ClipSpike home'],
+  ['/vod-checker/', 'Free Twitch VOD checker, no login'],
+  ['/twitch-to-tiktok-auto-clipper/', 'Auto-clip live Twitch streams to 9:16'],
+] as const
 
 export interface SeoClip {
   id: string | number
@@ -158,6 +164,24 @@ function breadcrumbs(base: string, trail: { name: string; path: string }[]): obj
   }
 }
 
+/** Same @id as the SoftwareApplication in site/index.html, so both pages describe one product. */
+const windowsApp = (url: string): object => ({
+  '@type': 'SoftwareApplication',
+  '@id': `${SITE_ORIGIN}/#windows-app`,
+  name: SITE_NAME,
+  description: 'ClipSpike for Windows watches live Twitch chat and saves a vertical 9:16 clip when it spikes.',
+  image: `${SITE_ORIGIN}/clipspike-x-card.jpg`,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows 10, Windows 11 (64-bit)',
+  offers: {
+    '@type': 'Offer',
+    price: `${publicOffer.priceLabel.slice(1)}.00`,
+    priceCurrency: 'USD',
+    description: `${publicOffer.billing} license for ${publicOffer.computers} computers after a ${publicOffer.trialDays}-day free trial`,
+    url,
+  },
+})
+
 const byViews = (a: SeoClip, b: SeoClip) => (b.views ?? 0) - (a.views ?? 0)
 
 export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaultContext()): PageMeta {
@@ -165,22 +189,14 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
   const known = STATIC_PAGES.find((p) => p.path === path)
   if (known) {
     const jsonLd: object[] = []
-    if (path === '/') {
-      jsonLd.push(
-        {
-          '@type': 'WebSite',
-          name: SITE_NAME,
-          url: pageUrl(base, '/'),
-          description: known.description,
-        },
-        { '@type': 'Organization', name: SITE_NAME, url: `${SITE_ORIGIN}/`, logo: `${SITE_ORIGIN}/icon.png` },
-      )
-    } else {
+    // WebSite and Organization belong to the site root: see site/index.html.
+    if (path !== '/') {
       jsonLd.push(breadcrumbs(base, [{ name: known.title.split(/ [|—] /)[0], path }]))
       if (path === '/clips') {
         const list = clipItemList(watchClips(ctx))
         if (list) jsonLd.push(list)
       }
+      if (path === '/pro') jsonLd.push(windowsApp(pageUrl(base, path)))
     }
     return { title: known.title, description: known.description, path, indexable: true, ogType: 'website', jsonLd }
   }
@@ -217,7 +233,7 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
   }
 }
 
-/** Emit social previews for available clips. Keep the video indexing pilot small. */
+/** Clips that get a prerendered page for social previews. */
 export function watchClips(ctx: SeoContext): SeoClip[] {
   return ctx.clips.filter((clip) =>
     !clip.mature && /^[a-z0-9_-]+$/i.test(String(clip.id)) && /^[a-z0-9_-]+$/i.test(clip.slug ?? '') &&
@@ -225,21 +241,16 @@ export function watchClips(ctx: SeoContext): SeoClip[] {
   ).sort(byViews)
 }
 
-export function watchPageMeta(clip: SeoClip, base: string, indexable: boolean): PageMeta {
-  const path = `/clips/${clip.id}`
-  const video = videoObject(clip)
+/** Always noindex: clip pages are thin and disappear when the clip leaves the feed. */
+export function watchPageMeta(clip: SeoClip): PageMeta {
   return {
     title: `${clip.title} | ${SITE_NAME}`,
     description: `Watch ${clip.title}, a Twitch clip from ${clip.streamer}.`,
-    path,
-    indexable,
+    path: `/clips/${clip.id}`,
+    indexable: false,
     ogType: 'video.other',
     image: clip.thumbnailUrl,
-    jsonLd: indexable && video && clip.slug ? [{
-      ...video,
-      url: pageUrl(base, path),
-      embedUrl: clipEmbedUrl(clip.slug, false),
-    }] : [],
+    jsonLd: [],
   }
 }
 

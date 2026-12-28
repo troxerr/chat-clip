@@ -12,6 +12,7 @@ import {
   pageMeta,
   pageUrl,
   prerenderPaths,
+  SITE_LINKS,
   watchClips,
   watchPageMeta,
   type HeadTag,
@@ -19,7 +20,7 @@ import {
   type SeoClip,
   type SeoContext,
 } from '../src/lib/seo'
-import { clipEmbedUrl } from '../src/lib/embed'
+import { proComparison, publicOffer } from '../src/monetization/offer'
 import { parseClips } from '../src/lib/twitchData'
 
 const escapeHtml = (s: string) =>
@@ -59,17 +60,22 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
   const watch = meta.ogType === 'video.other'
     ? ctx.clips.find((clip) => `/clips/${clip.id}` === meta.path)
     : undefined
-  const player = meta.indexable && watch?.slug
-    ? `<iframe src="${escapeHtml(clipEmbedUrl(watch.slug, false))}" title="${escapeHtml(watch.title)}" width="640" height="360" allowfullscreen loading="lazy"></iframe>`
-    : watch?.url && /^https:\/\/(?:clips\.|www\.)?twitch\.tv\//i.test(watch.url)
-      ? `<p><a href="${escapeHtml(watch.url)}">Open on Twitch</a></p>`
-      : ''
+  const twitchLink = watch?.url && /^https:\/\/(?:clips\.|www\.)?twitch\.tv\//i.test(watch.url)
+    ? `<p><a href="${escapeHtml(watch.url)}">Open on Twitch</a></p>`
+    : ''
   const heading = watch?.title ?? meta.title.split(/ [|—] /)[0]
   // React replaces #root's contents on boot; this is the no-JS / crawler-first view.
   const replay = meta.path === '/'
     ? `<p><a href="${pageUrl(base, '/clips')}">Browse recent Twitch clips</a> or <a href="/vod-checker/?sample=ranked">try a sample replay</a> and review the chat spike at 40:40.</p>`
     : ''
-  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${player}<p>${escapeHtml(meta.description)}</p>${replay}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${nav}</ul></nav></main>`
+  const offer = meta.path === '/pro'
+    ? `<p>${publicOffer.priceLabel} ${publicOffer.billing} for ${publicOffer.computers} computers. <a href="/windows.html">Download the free ${publicOffer.trialDays}-day Windows trial</a>.</p>` +
+      '<table><caption>Free vs. ClipSpike Pro</caption><thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead><tbody>' +
+      proComparison.map(([feature, free, pro]) => `<tr><th scope="row">${escapeHtml(feature)}</th><td>${escapeHtml(free)}</td><td>${escapeHtml(pro)}</td></tr>`).join('') +
+      '</tbody></table>'
+    : ''
+  const siteLinks = SITE_LINKS.map(([href, label]) => `<li><a href="${href}">${escapeHtml(label)}</a></li>`).join('')
+  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${twitchLink}<p>${escapeHtml(meta.description)}</p>${replay}${offer}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${siteLinks}${nav}</ul></nav></main>`
 
   return stripManagedHead(template)
     .replace('</head>', `${head}\n  </head>`)
@@ -80,6 +86,9 @@ export function renderSitemap(base: string, paths: string[], lastmod: string): s
   const urls = paths.map((p) => `  <url><loc>${pageUrl(base, p)}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
 }
+
+/** Each build archives this many of the most viewed clips, so their shared links keep working. */
+const ARCHIVE_TOP_CLIPS = 12
 
 interface RawRow { id: string }
 
@@ -93,13 +102,13 @@ function readRows(outDir: string, name: string): RawRow[] {
 }
 
 /**
- * A clip that has been in the sitemap keeps its page. `rows` is the archive to publish for the next
- * build: everything already archived plus this build's indexed clips. `clips` is what to render now;
+ * An archived clip keeps its page after it leaves the feed. `rows` is the archive to publish for the
+ * next build: everything already archived plus this build's top clips. `clips` is what to render now;
  * flagged clips lose their page but stay in `rows`, so a label that is later removed restores them.
  */
-export function buildArchive(archived: RawRow[], feed: RawRow[], indexedIds: Set<string>, streamers: string[]) {
+export function buildArchive(archived: RawRow[], feed: RawRow[], topIds: Set<string>, streamers: string[]) {
   const known = new Set(archived.map((row) => row.id))
-  const rows = [...archived, ...feed.filter((row) => indexedIds.has(row.id) && !known.has(row.id))]
+  const rows = [...archived, ...feed.filter((row) => topIds.has(row.id) && !known.has(row.id))]
   const ids = new Set(rows.map((row) => row.id))
   const inFeed = new Set(feed.map((row) => row.id))
   // Parse with the feed so scores stay relative to the current clips.
@@ -138,16 +147,12 @@ export function prerender(): Plugin {
       mkdirSync(join(outDir, 'data'), { recursive: true })
       writeFileSync(join(outDir, 'data', 'site-analytics.json'), JSON.stringify(analytics))
       writeFileSync(join(outDir, 'data', 'featured.json'), JSON.stringify(playable[0] ?? null))
-      const indexPilotSize = 12
-      const pilot = new Set(playable.slice(0, indexPilotSize).map((clip) => String(clip.id)))
-      const archive = buildArchive(readRows(outDir, 'clip-archive.json'), readRows(outDir, 'clips.json'), pilot, defaults.streamers)
+      const topIds = new Set(playable.slice(0, ARCHIVE_TOP_CLIPS).map((clip) => String(clip.id)))
+      const archive = buildArchive(readRows(outDir, 'clip-archive.json'), readRows(outDir, 'clips.json'), topIds, defaults.streamers)
       writeFileSync(join(outDir, 'data', 'clip-archive.json'), JSON.stringify({ clips: archive.rows }))
       const kept = watchClips({ ...defaults, clips: archive.clips })
       const keptIds = new Set(kept.map((clip) => clip.id))
-      const watchPages = [
-        ...kept.map((clip) => watchPageMeta(clip, base, true)),
-        ...playable.filter((clip) => !keptIds.has(clip.id)).map((clip) => watchPageMeta(clip, base, false)),
-      ]
+      const watchPages = [...kept, ...playable.filter((clip) => !keptIds.has(clip.id))].map(watchPageMeta)
       const pages = paths.map((path) => pageMeta(path, base, ctx))
       const watchCtx = { ...ctx, clips: [...kept, ...playable] }
       for (const meta of [...pages, ...watchPages]) {

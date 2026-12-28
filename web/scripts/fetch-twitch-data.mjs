@@ -15,7 +15,7 @@ const HELIX = 'https://api.twitch.tv/helix'
 // Get Streams, Get Users, Get Channels and Get Games each accept at most 100 ids.
 const HELIX_BATCH = 100
 const CLIP_CONCURRENCY = 5
-// Clip pages that were in the sitemap before the archive existed; restored if Twitch still has them.
+// Clip pages Google found before the archive existed; restored if Twitch still has them.
 const ARCHIVE_SEED = JSON.parse(await readFile(new URL('../../config/clip-archive-seed.json', import.meta.url), 'utf8'))
 // Get Clips returns 20 rows by default, so smaller id batches can never look truncated.
 const ARCHIVE_BATCH = 20
@@ -68,7 +68,7 @@ async function readPublishedSnapshot() {
 }
 
 /**
- * Clips whose pages have been in the sitemap. The published copy is the only record of them, so any
+ * Clips whose pages outlive the feed. The published copy is the only record of them, so any
  * failure other than "not published yet" must stop the build instead of deploying an empty archive.
  */
 export async function readPublishedArchive({ fetchImpl = fetch } = {}) {

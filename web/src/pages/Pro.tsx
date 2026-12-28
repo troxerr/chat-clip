@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import LiveAlertsSignup from '../components/LiveAlertsSignup'
 import { monetization } from '../monetization'
 import { track } from '../monetization/analytics'
-import { publicOffer } from '../monetization/offer'
+import { proComparison, publicOffer } from '../monetization/offer'
 import type { MonetizationConfig } from '../monetization/config'
 import { isEmail, joinWaitlist, mailtoHref, type WaitlistResult } from '../monetization/waitlist'
 
@@ -131,9 +131,9 @@ export default function Pro({ config = monetization, mac = false }: { config?: M
             <caption>Free vs. ClipSpike Pro</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Browse Twitch clips</th><td>Web, no license</td><td>Same free access</td></tr>
-              <tr><th scope="row">Save vertical clips from live chat spikes</th><td>Windows trial for {publicOffer.trialDays} days, no card</td><td>Keep capturing on Windows after the trial</td></tr>
-              <tr><th scope="row">Cost</th><td>$0</td><td>{publicOffer.priceLabel} once for {publicOffer.computers} computers</td></tr>
+              {proComparison.map(([feature, free, pro]) => (
+                <tr key={feature}><th scope="row">{feature}</th><td>{free}</td><td>{pro}</td></tr>
+              ))}
             </tbody>
           </table>
           <p>
