@@ -1,7 +1,7 @@
 // @vitest-environment node
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { refreshTwitchSnapshot, requestTwitch } from './fetch-twitch-data.mjs'
+import { readPublishedArchive, refreshArchive, refreshTwitchSnapshot, requestTwitch } from './fetch-twitch-data.mjs'
 
 test('Twitch requests honor the 429 reset and retry temporary server failures', async () => {
   const responses = [
@@ -33,6 +33,8 @@ test('a partial refresh keeps cached rows and classifications without marking th
     clientId: 'test',
     clientSecret: 'test',
     readPrevious: async () => previous,
+    readArchive: async () => [],
+    archiveSeeds: [],
     request: async (address) => {
       const url = new URL(address)
       switch (url.pathname.split('/').at(-1)) {
@@ -55,4 +57,39 @@ test('a partial refresh keeps cached rows and classifications without marking th
     { id: 'fresh', matureLabels: [] },
     { id: 'cached', matureLabels: ['SexualThemes'] },
   ])
+})
+
+test('the archive starts empty only when it was never published', async () => {
+  const read = (response) => readPublishedArchive({ fetchImpl: async () => response })
+  assert.deepEqual(await read(new Response(null, { status: 404 })), [])
+  assert.deepEqual(await read(Response.json({ clips: [{ id: 'old' }] })), [{ id: 'old' }])
+  await assert.rejects(read(new Response(null, { status: 503 })), /HTTP 503/)
+  await assert.rejects(read(Response.json({})), /invalid/)
+})
+
+test('archived clips update, survive a short absence, and retire after the grace period', async () => {
+  const now = Date.parse('2026-12-28T00:00:00Z')
+  const old = { streamer: 'xqc', game: 'Chess', matureLabels: [] }
+  const row = (id, broadcaster = '1') => ({ id, broadcaster_id: broadcaster, game_id: '9', title: id, created_at: '2026-12-01T00:00:00Z', duration: 20, view_count: 50 })
+  const options = {
+    now,
+    seeds: ['seed', 'unlabelled', 'deleted'],
+    loginById: new Map([['1', 'xqc'], ['2', 'ninja']]),
+    labelsFor: (login) => (login === 'xqc' ? ['Gambling'] : undefined),
+    helixMany: async (path) => path === 'games' ? [{ id: '9', name: 'Go' }] : [row('live'), row('seed'), row('unlabelled', '2')],
+  }
+  const archive = [
+    { ...old, id: 'live', views: 1 },
+    { ...old, id: 'missing' },
+    { ...old, id: 'gone', missingSince: '2026-12-20T00:00:00Z' },
+  ]
+  const result = await refreshArchive(archive, options)
+  assert.deepEqual(result.map((clip) => clip.id), ['live', 'missing', 'seed'])
+  assert.equal(result[0].views, 50)
+  assert.deepEqual(result[0].matureLabels, ['Gambling'])
+  assert.equal(result[1].missingSince, '2026-12-28T00:00:00.000Z')
+  assert.equal(result[2].game, 'Go')
+
+  const failed = await refreshArchive(archive, { ...options, helixMany: async () => { throw new Error('down') } })
+  assert.deepEqual(failed, archive)
 })

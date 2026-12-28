@@ -81,6 +81,32 @@ export function renderSitemap(base: string, paths: string[], lastmod: string): s
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
 }
 
+interface RawRow { id: string }
+
+function readRows(outDir: string, name: string): RawRow[] {
+  const file = join(outDir, 'data', name)
+  if (!existsSync(file)) return []
+  const rows = (JSON.parse(readFileSync(file, 'utf8')) as { clips?: unknown }).clips
+  // Publishing over an unreadable archive would lose every old clip page, so fail the build.
+  if (!Array.isArray(rows)) throw new Error(`${name} has no clips array`)
+  return rows as RawRow[]
+}
+
+/**
+ * A clip that has been in the sitemap keeps its page. `rows` is the archive to publish for the next
+ * build: everything already archived plus this build's indexed clips. `clips` is what to render now;
+ * flagged clips lose their page but stay in `rows`, so a label that is later removed restores them.
+ */
+export function buildArchive(archived: RawRow[], feed: RawRow[], indexedIds: Set<string>, streamers: string[]) {
+  const known = new Set(archived.map((row) => row.id))
+  const rows = [...archived, ...feed.filter((row) => indexedIds.has(row.id) && !known.has(row.id))]
+  const ids = new Set(rows.map((row) => row.id))
+  const inFeed = new Set(feed.map((row) => row.id))
+  // Parse with the feed so scores stay relative to the current clips.
+  const parsed = parseClips({ clips: [...feed, ...rows.filter((row) => !inFeed.has(row.id))] }, streamers) ?? []
+  return { rows, clips: parsed.filter((clip) => ids.has(String(clip.id)) && !clip.mature) }
+}
+
 export function loadClips(outDir: string, streamers: string[]): SeoClip[] {
   const file = join(outDir, 'data', 'clips.json')
   if (!existsSync(file)) return []
@@ -113,15 +139,26 @@ export function prerender(): Plugin {
       writeFileSync(join(outDir, 'data', 'site-analytics.json'), JSON.stringify(analytics))
       writeFileSync(join(outDir, 'data', 'featured.json'), JSON.stringify(playable[0] ?? null))
       const indexPilotSize = 12
-      const watchPages = playable.map((clip, index) => watchPageMeta(clip, base, index < indexPilotSize))
-      const pages = [...paths.map((path) => pageMeta(path, base, ctx)), ...watchPages]
-      for (const meta of pages) {
+      const pilot = new Set(playable.slice(0, indexPilotSize).map((clip) => String(clip.id)))
+      const archive = buildArchive(readRows(outDir, 'clip-archive.json'), readRows(outDir, 'clips.json'), pilot, defaults.streamers)
+      writeFileSync(join(outDir, 'data', 'clip-archive.json'), JSON.stringify({ clips: archive.rows }))
+      const kept = watchClips({ ...defaults, clips: archive.clips })
+      const keptIds = new Set(kept.map((clip) => clip.id))
+      const watchPages = [
+        ...kept.map((clip) => watchPageMeta(clip, base, true)),
+        ...playable.filter((clip) => !keptIds.has(clip.id)).map((clip) => watchPageMeta(clip, base, false)),
+      ]
+      const pages = paths.map((path) => pageMeta(path, base, ctx))
+      const watchCtx = { ...ctx, clips: [...kept, ...playable] }
+      for (const meta of [...pages, ...watchPages]) {
         const { path } = meta
         const dir = path === '/' ? outDir : join(outDir, ...path.split('/').filter(Boolean))
         mkdirSync(dir, { recursive: true })
-        writeFileSync(join(dir, 'index.html'), renderPage(template, meta, base, ctx))
+        writeFileSync(join(dir, 'index.html'), renderPage(template, meta, base, meta.ogType === 'video.other' ? watchCtx : ctx))
       }
-      writeFileSync(join(outDir, 'sitemap.xml'), renderSitemap(base, pages.filter((meta) => meta.indexable).map((meta) => meta.path), new Date().toISOString().slice(0, 10)))
+      // The app loads this when the clip is no longer in clips.json.
+      for (const clip of kept) writeFileSync(join(outDir, 'clips', String(clip.id), 'clip.json'), JSON.stringify(clip))
+      writeFileSync(join(outDir, 'sitemap.xml'), renderSitemap(base, [...pages, ...watchPages].filter((meta) => meta.indexable).map((meta) => meta.path), new Date().toISOString().slice(0, 10)))
     },
   }
 }

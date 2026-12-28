@@ -115,10 +115,10 @@ describe('routing', () => {
     expect(screen.getByRole('status')).toHaveTextContent('9 highlights')
   })
 
-  it('shows not found for an unknown clip', () => {
+  it('shows not found for an unknown clip', async () => {
     useClipStore.setState({ loadState: 'ready' })
     renderAt('/clips/999')
-    expect(screen.getByRole('heading', { name: 'Clip not found' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Clip not found' })).toBeInTheDocument()
   })
 
   it('renders About at /about', () => {
