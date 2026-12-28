@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipSpike · Blind review</title>
+<style>body{max-width:44rem;margin:5vh auto;background:#101014;color:white;font:17px/1.5 system-ui;padding:1rem}article{background:#211b2d;padding:1rem;margin:1rem 0;border-radius:12px}a{color:#cfafff}button{cursor:pointer;border:0;padding:.7rem;margin:4px;border-radius:8px;font:inherit}button[aria-pressed=true]{background:#b9ffbf}small{color:#cfafff}</style>
+<small>CLIPSPIKE / PRIVATE REVIEW</small><h1>Would you publish it?</h1>
+<p>Watch only the marked interval. Look for a clear setup and payoff, laughter, surprise or energy. Mark missing or inaccessible video unavailable. Export your votes before closing.</p>
+<div id="list"></div><button id="prev">Back</button><button id="next">Next four</button><button id="save">Export votes</button>
+<script>
+const cards=/*CARDS*/[], votes={}, list=document.querySelector('#list');
+let first=0;
+const time=s=>new Date(Math.floor(s)*1000).toISOString().slice(11,19);
+function render(){
+ list.replaceChildren();
+ for(const [i,c] of cards.slice(first,first+4).entries()){
+  const a=document.createElement('article'), link=document.createElement('a');
+  link.target='_blank'; link.rel='noopener noreferrer';
+  link.href='https://www.twitch.tv/videos/'+c.id+'?t='+Math.floor(c.start)+'s';
+  link.textContent='Watch '+time(c.start)+' – '+time(c.end);
+  a.append((first+i+1)+' / '+cards.length+' · ',link,document.createElement('br'));
+  for(const v of ['publish','skip','unavailable']){
+    const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed',votes[c.code]===v);
+    b.onclick=()=>{votes[c.code]=v;render()};a.append(b);
+  }
+  list.append(a);
+ }
+ document.querySelector('#prev').disabled=first===0;
+ document.querySelector('#next').disabled=first+4>=cards.length;
+}
+document.querySelector('#prev').onclick=()=>{first-=4;render()};
+document.querySelector('#next').onclick=()=>{first+=4;render()};
+document.querySelector('#save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(votes)],{type:'application/json'}));
+ a.download='votes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+render();
+</script></html>
