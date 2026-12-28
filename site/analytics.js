@@ -73,7 +73,7 @@
   };
 
   function countView() {
-    if (new URLSearchParams(location.search).get('qa') === '1') return;
+    if (location.search && new URLSearchParams(location.search).get('qa') === '1') return;
     count(location.pathname.startsWith('/vod-checker/') ? 'checker' : 'page');
   }
 
