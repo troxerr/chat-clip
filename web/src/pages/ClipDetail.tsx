@@ -5,6 +5,7 @@ import { formatOffset, formatViews, neighbors } from '../lib/clips'
 import ClipCard from '../components/ClipCard'
 import ClipPlayer from '../components/ClipPlayer'
 import VodCheckerCta from '../components/VodCheckerCta'
+import { useArchivedClip } from '../lib/useArchivedClip'
 import { useClipStore } from '../store/useClipStore'
 import SupportCard from '../monetization/SupportCard'
 import AffiliateCards from '../monetization/AffiliateCards'
@@ -17,7 +18,12 @@ export default function ClipDetail() {
   const navigate = useNavigate()
   const clips = useClipStore((s) => s.clips)
   const loadState = useClipStore((s) => s.loadState)
-  const clip = clips.find((c) => String(c.id) === id)
+  const current = clips.find((c) => String(c.id) === id)
+  const dismissed = useClipStore((s) => s.dismissed.some((d) => String(d) === id))
+  const feedLoading = loadState === 'idle' || loadState === 'loading'
+  // Older clips leave the feed but keep their page.
+  const archived = useArchivedClip(!current && !feedLoading && !dismissed ? id : undefined)
+  const clip = current ?? archived.clip
   const { toggleFavorite, removeClip } = useClipStore()
   const browse = useClipStore((s) => s.browse)
   const [toast, setToast] = useState('')
@@ -38,7 +44,7 @@ export default function ClipDetail() {
     else if (result === 'failed') setToast('Could not share — copy the link manually')
   }
 
-  if (!clip && (loadState === 'idle' || loadState === 'loading')) {
+  if (!clip && (feedLoading || archived.loading)) {
     return <p role="status">Loading highlight…</p>
   }
 
@@ -52,6 +58,7 @@ export default function ClipDetail() {
     )
   }
 
+  // An archived clip is in neither list, so it gets no previous/next links.
   const order = browse.ids.includes(clip.id) ? browse.ids : [...clips].sort((a, b) => b.score - a.score).map((c) => c.id)
   const { prev, next } = neighbors(order, clip.id)
   const backTo = browse.ids.includes(clip.id) && browse.search ? `/clips?${browse.search}` : '/clips'
@@ -106,18 +113,22 @@ export default function ClipDetail() {
             <button className="btn" onClick={onShare}>
               Share
             </button>
-            <button className="btn btn-ghost" onClick={() => toggleFavorite(clip.id)} aria-pressed={clip.favorite}>
-              {clip.favorite ? '★ Saved' : '☆ Save'}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                removeClip(clip.id)
-                navigate('/clips')
-              }}
-            >
-              Dismiss
-            </button>
+            {current && (
+              <>
+                <button className="btn btn-ghost" onClick={() => toggleFavorite(clip.id)} aria-pressed={clip.favorite}>
+                  {clip.favorite ? '★ Saved' : '☆ Save'}
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    removeClip(clip.id)
+                    navigate('/clips')
+                  }}
+                >
+                  Dismiss
+                </button>
+              </>
+            )}
           </div>
           <p className="toast" role="status" aria-live="polite">{toast}</p>
         </div>
