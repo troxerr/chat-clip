@@ -245,6 +245,29 @@ function metrics(n) {
     '</div>'
   )
 }
+function usersPanel() {
+  // Activation deduplicates each browser for 30 days, so only show that window.
+  const now = period(30),
+    users = now.sum('activation'),
+    from = '2026-12-28',
+    sources = new Map()
+  for (const r of now.list)
+    if (r.event === 'activation') {
+      const name = r.source.split(':')[0]
+      sources.set(name, (sources.get(name) || 0) + r.n)
+    }
+  return panel(
+    'Users · last 30 days',
+    '<div class="number">' + val(users) + ' of 100</div>' +
+      '<div class="bar"><span style="width:' + Math.min(100, users || 0) + '%"></span></div>' +
+      [...sources]
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, n]) => '<div class="row">' + esc(name) + '<strong>' + n + '</strong></div>')
+        .join('') +
+      '<p>Browsers that scanned a replay and opened a highlight, with analytics allowed. An estimate, not a count of people.' +
+      (now.keys[0] < from ? ' Measured since Dec 28, 2026 UTC.' : '') + '</p>',
+  )
+}
 function summaryRow({ r, posts, due }) {
   return `<a class="item" href="#calendar/${r.id}">${thumb(r)}<div class="grow"><h3>${title(r)}</h3><small>${when(due)} CT · ${posts.length === 3 ? 'All channels' : posts.map((p) => names[p.platform]).join(', ')}</small></div><div class="platforms">${posts.map((p) => icon(p.platform)).join('')}</div></a>`
 }
@@ -395,7 +418,7 @@ function pulse(){
   const counts={}
   for(const {p} of placements())if(p.insights?.views!=null)counts[p.platform]=(counts[p.platform]||0)+p.insights.views
   const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]
-  return head('Growth overview','Last 7 days · consented site activity','<a class="button" href="#analytics">Detailed analytics →</a>')+metrics(7)+
+  return head('Growth overview','Last 7 days · consented site activity','<a class="button" href="#analytics">Detailed analytics →</a>')+usersPanel()+metrics(7)+
     panel('What to try next','<p>'+(top?.[1]?names[top[0]]+' leads with '+val(top[1])+' reported views across tracked posts. ':'')+
     (week.scans==null?'Wait for the next traffic sync.':week.scans?'Check which sources led to completed scans.':'Try a direct invitation to scan a replay, then check completions.')+'</p><div class="tabs"><a class="button primary" href="#creators">'+(leads?'Review '+leads+' creators':'Creator reviews')+' →</a><a href="#community">Community drafts</a><a href="#seo">Search ideas</a></div>')+
     learningReport()+sprintSummary()+raw('Search Console',data.seo)
@@ -658,6 +681,7 @@ function analytics() {
         [7, 30, 90].map((n) => btn('range-' + n, n + ' days', days === n ? 'active' : '')).join('') +
         '</div>',
     ) +
+    usersPanel() +
     metrics(days) +
     `<div class="columns">` +
     panel(

@@ -1,5 +1,5 @@
 const events = new Set(['submitted_result','qualified','activation','page','checker','scan','complete','cached','failed','timestamp','copy','share','chart_download','download','checkout'])
-const sources = new Set(['direct','internal','google','bing','reddit','whop','creator','community','youtube','instagram','tiktok','discord','twitch','x','share','guide','other'])
+const sources = new Set(['direct','internal','google','bing','reddit','whop','email','creator','community','youtube','instagram','tiktok','discord','twitch','x','share','guide','other'])
 
 export class Counter {
   constructor(ctx) {

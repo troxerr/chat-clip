@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { socialPost } from './scheduling.mjs'
 
-for (const [utm, category] of [['creator', 'creator'], ['clipspike_share', 'share'], ['clipspike_chart', 'share']]) {
+for (const [utm, category] of [['creator', 'creator'], ['clipspike_share', 'share'], ['clipspike_chart', 'share'], ['email', 'email'], ['EMAIL', 'email'], ['email.example.com', 'other'], ['myemail', 'other']]) {
 test('only consenting pages send one anonymous count per stage for '+utm, async () => {
   const sent = []
   let analytics = false
@@ -122,7 +122,9 @@ test('counter accepts anonymous activation stages for approved sources only', as
   }
   for(const stage of ['activation','qualified','submitted_result'])
     assert.equal(await send('whop|'+stage),204)
+  assert.equal(await send('email|activation'),204)
+  assert.equal(await send('email.example.com|activation'),400)
   assert.equal(await send('whop|activation|id'),400)
   assert.equal(await send('unknown-user|activation'),400)
-  assert.equal(calls.length,3)
+  assert.equal(calls.length,4)
 })
