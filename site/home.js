@@ -1,8 +1,15 @@
+// The page ships with a loading placeholder; the "No featured clip" text appears only once loading has failed
+// or there is nothing to show.
+function showFallback() {
+  document.getElementById('featured-media').hidden = true;
+  document.getElementById('featured-fallback').hidden = false;
+}
+
 async function loadHighlight() {
   const response = await fetch('/app/data/featured.json');
-  if (!response.ok) return;
+  if (!response.ok) return showFallback();
   const clip = await response.json();
-  if (!clip || clip.mature || typeof clip.slug !== 'string' || !/^[a-z0-9_-]+$/i.test(clip.slug)) return;
+  if (!clip || clip.mature || typeof clip.slug !== 'string' || !/^[a-z0-9_-]+$/i.test(clip.slug)) return showFallback();
 
   const container = document.getElementById('featured-media');
   const link = document.getElementById('featured-link');
@@ -54,7 +61,7 @@ async function loadHighlight() {
     window.clipSpikeTrack?.('homepage_clip_play');
   });
   container.replaceChildren(play);
-  container.hidden = false;
+  container.setAttribute('aria-busy', 'false');
 }
 
-void loadHighlight().catch(() => {});
+void loadHighlight().catch(showFallback);
