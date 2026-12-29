@@ -93,3 +93,32 @@ test('archived clips update, survive a short absence, and retire after the grace
   const failed = await refreshArchive(archive, { ...options, helixMany: async () => { throw new Error('down') } })
   assert.deepEqual(failed, archive)
 })
+
+test('fetches the active Asmongold broadcaster while retaining its Twitch login', async () => {
+  const { clips } = await refreshTwitchSnapshot({
+    clientId: 'test',
+    clientSecret: 'test',
+    readArchive: async () => [],
+    archiveSeeds: [],
+    request: async (address) => {
+      const url = new URL(address)
+      switch (url.pathname.split('/').at(-1)) {
+        case 'token': return { access_token: 'test' }
+        case 'streams': return { data: [] }
+        case 'users': {
+          const logins = url.searchParams.getAll('login')
+          assert.ok(logins.includes('zackrawrr'))
+          assert.ok(!logins.includes('asmongold'))
+          return { data: [{ id: '42', login: 'zackrawrr' }] }
+        }
+        case 'channels': return { data: [{ broadcaster_id: '42', content_classification_labels: [] }] }
+        case 'clips':
+          assert.equal(url.searchParams.get('broadcaster_id'), '42')
+          return { data: [{ id: 'Highlight', created_at: new Date().toISOString(), duration: 30, view_count: 1 }] }
+        default: throw new Error(`Unexpected fixture request ${url.pathname}`)
+      }
+    },
+  })
+  assert.equal(clips.clipFetchedAt.zackrawrr, clips.generatedAt)
+  assert.equal(clips.clips[0].streamer, 'zackrawrr')
+})

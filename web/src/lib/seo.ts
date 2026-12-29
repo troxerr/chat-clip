@@ -1,7 +1,7 @@
 // Route metadata shared by the build-time prerenderer (scripts/prerender.ts) and the runtime
 // head updater (components/RouteHead.tsx), so crawlers and in-app navigation agree.
 import { publicOffer } from '../monetization/offer'
-import { allStreamers, DEFAULT_CONFIG } from './streamerConfig'
+import { allStreamers, DEFAULT_CONFIG, profileChannel, publicSlug } from './streamerConfig'
 
 export const SITE_ORIGIN = 'https://clipspike.com'
 export const CLIPS_HEADING = 'Best Twitch Clips by Streamer and Game'
@@ -54,14 +54,15 @@ export interface HeadTag {
 
 export const defaultContext = (): SeoContext => ({ streamers: allStreamers(DEFAULT_CONFIG), clips: [] })
 
-export const streamerPath = (login: string) => `/streamer/${login.toLowerCase()}`
+export const streamerPath = (login: string) => `/streamer/${publicSlug(login)}`
 
 /**
  * Streamer pages that search engines may index. The rest stay live for visitors but are noindex and
  * left out of the sitemap, because pages that differ only by a clip list read as thin and dilute a
  * young domain. Widen this list as Search Console shows which names actually get impressions.
  */
-export const INDEXED_STREAMERS = ['jynxzi', 'kaicenat', 'xqc', 'ishowspeed', 'pokimane', 'asmongold', 'shroud', 'ninja', 'ludwig', 'summit1g', 'ironmouse']
+// Keep Asmongold noindex pending explicit review of production clips.
+export const INDEXED_STREAMERS = ['jynxzi', 'kaicenat', 'xqc', 'ishowspeed', 'pokimane', 'shroud', 'ninja', 'ludwig', 'summit1g', 'ironmouse']
 
 interface StaticPage {
   path: string
@@ -202,9 +203,11 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
   }
 
   const m = /^\/streamer\/([^/]+)$/.exec(path)
-  if (m && ctx.streamers.some((s) => s.toLowerCase() === m[1].toLowerCase())) {
-    const login = m[1].toLowerCase()
-    const name = displayName(login, ctx.clips)
+  if (m && ctx.streamers.some((s) => publicSlug(s) === m[1].toLowerCase())) {
+    const slug = m[1].toLowerCase()
+    const channel = profileChannel(slug)
+    const login = channel.login
+    const name = channel.name ?? displayName(login, ctx.clips)
     const mine = ctx.clips.filter((c) => c.streamer.toLowerCase() === login).sort(byViews)
     const jsonLd: object[] = [breadcrumbs(base, [{ name: 'Streamers', path: '/streamers' }, { name, path }])]
     const list = clipItemList(mine)
@@ -215,7 +218,7 @@ export function pageMeta(rawPath: string, base: string, ctx: SeoContext = defaul
         ? 'Watch Ironmouse clips from Twitch. Start with the most viewed clip in the current collection or browse recent highlights ranked by views and chat activity.'
         : `Watch the best recent ${name} Twitch clips and highlights, ranked by views and chat activity on ${SITE_NAME}.`,
       path,
-      indexable: INDEXED_STREAMERS.includes(login),
+      indexable: INDEXED_STREAMERS.includes(slug),
       ogType: 'profile',
       jsonLd,
     }

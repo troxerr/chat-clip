@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageMeta, prerenderPaths, watchClips, watchPageMeta, type SeoContext } from '../src/lib/seo'
+import { defaultContext, pageMeta, prerenderPaths, watchClips, watchPageMeta, type SeoContext } from '../src/lib/seo'
 import { buildArchive, renderPage, renderSitemap } from './prerender'
 
 const template = `<!doctype html><html><head><title>Old</title>
@@ -11,6 +11,30 @@ const template = `<!doctype html><html><head><title>Old</title>
 const ctx: SeoContext = { streamers: ['xqc'], clips: [] }
 
 describe('prerender', () => {
+  it('tracks zackrawrr under the existing unindexed Asmongold URL even with playable clips', () => {
+    const profile = '/streamer/asmongold'
+    const data = defaultContext()
+    expect(data.streamers).toContain('zackrawrr')
+    expect(data.streamers).not.toContain('asmongold')
+    expect(prerenderPaths(data)).toContain(profile)
+    expect(prerenderPaths(data)).not.toContain('/streamer/zackrawrr')
+    const render = () => renderPage(template, pageMeta(profile, '/app/', data), '/app/', data)
+    expect(render()).toContain('https://www.twitch.tv/zackrawrr')
+    expect(render()).toContain('noindex,follow')
+    data.clips.push({
+      id: 'ExampleSlug', slug: 'ExampleSlug', title: 'New highlight', streamer: 'Zackrawrr',
+      thumbnailUrl: 'https://example.com/clip.jpg', createdAt: '2026-01-01T12:00:00Z',
+    })
+    const html = render()
+    expect(html).toContain('Asmongold Twitch Clips')
+    expect(html).toContain('href="https://clipspike.com/app/streamer/asmongold/"')
+    expect(html).toContain('href="https://clipspike.com/app/clips/ExampleSlug/"')
+    expect(html).toContain('@zackrawrr')
+    expect(html).toContain('noindex,follow')
+    const indexed = prerenderPaths(data).filter(path => pageMeta(path, '/app/', data).indexable)
+    expect(renderSitemap('/app/', indexed, '2026-01-01')).not.toMatch(/asmongold|zackrawrr/)
+  })
+
   it('replaces template head tags and fills the root with crawlable content', () => {
     const html = renderPage(template, pageMeta('/streamer/xqc', '/app/', ctx), '/app/', ctx)
     expect(html.match(/<title>/g)).toHaveLength(1)

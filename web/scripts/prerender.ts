@@ -3,6 +3,7 @@
 // head tags and JSON-LD, plus a sitemap listing them. The SPA still boots over the static body.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { profileChannel } from '../src/lib/streamerConfig'
 import { loadEnv, type Plugin } from 'vite'
 import { buildConfig } from '../src/monetization/config'
 import {
@@ -50,11 +51,16 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
     .map((p) => `<li><a href="${pageUrl(base, p)}">${escapeHtml(pageMeta(p, base, ctx).title.split(/ [|—] /)[0])}</a></li>`)
     .join('')
   const collection = meta.path === '/clips'
-  const ironmouse = meta.path === '/streamer/ironmouse'
-  const matches = ironmouse ? watchClips(ctx).filter(c => c.streamer.toLowerCase() === 'ironmouse') : collection ? watchClips(ctx) : ctx.clips.filter((c) => meta.path.endsWith(`/${c.streamer.toLowerCase()}`))
+  const profile = meta.ogType === 'profile' ? profileChannel(meta.path.slice('/streamer/'.length)) : undefined
+  const linked = profile?.login === 'ironmouse' || Boolean(profile?.name)
+  const matches = collection ? watchClips(ctx) : (linked ? watchClips(ctx) : ctx.clips)
+    .filter(c => c.streamer.toLowerCase() === profile?.login)
+  const source = profile?.name
+    ? `<p><a href="https://www.twitch.tv/${encodeURIComponent(profile.login)}">Watch @${escapeHtml(profile.login)} on Twitch</a></p>`
+    : ''
   const clips = matches.slice(0, 10).map((c) => {
     const title = escapeHtml(c.title)
-    const label = collection || ironmouse ? `<a href="${pageUrl(base, `/clips/${c.id}`)}">${title}</a>` : title
+    const label = collection || linked ? `<a href="${pageUrl(base, `/clips/${c.id}`)}">${title}</a>` : title
     return `<li>${label} — ${escapeHtml(c.streamer)}</li>`
   }).join('')
   const watch = meta.ogType === 'video.other'
@@ -75,7 +81,7 @@ export function renderPage(template: string, meta: PageMeta, base: string, ctx: 
       '</tbody></table>'
     : ''
   const siteLinks = SITE_LINKS.map(([href, label]) => `<li><a href="${href}">${escapeHtml(label)}</a></li>`).join('')
-  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${twitchLink}<p>${escapeHtml(meta.description)}</p>${replay}${offer}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${siteLinks}${nav}</ul></nav></main>`
+  const body = `<main class="prerendered"><h1>${escapeHtml(heading)}</h1>${twitchLink}<p>${escapeHtml(meta.description)}</p>${source}${replay}${offer}${clips ? `<ul>${clips}</ul>` : ''}<nav aria-label="Site"><ul>${siteLinks}${nav}</ul></nav></main>`
 
   return stripManagedHead(template)
     .replace('</head>', `${head}\n  </head>`)

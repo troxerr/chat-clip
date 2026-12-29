@@ -1,5 +1,16 @@
 import defaults from '../../../config/streamers.json' with { type: 'json' }
 
+// Keep the established public URL while preserving Twitch attribution in the feed.
+const asmon = { slug: 'asmongold', login: 'zackrawrr', name: 'Asmongold' }
+
+export function publicSlug(login: string) {
+  return login.toLowerCase() === asmon.login ? asmon.slug : login.toLowerCase()
+}
+
+export function profileChannel(slug: string) {
+  return slug.toLowerCase() === asmon.slug ? asmon : { login: slug.toLowerCase(), name: undefined }
+}
+
 export interface StreamerConfig {
   primary: string
   backups: string[]
