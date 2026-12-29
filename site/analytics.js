@@ -30,6 +30,7 @@
     if (!source) return 'direct';
     if (source === 'clipspike_share' || source === 'clipspike_chart') return 'share';
     if (/^creator(?:_|$)/.test(source)) return 'creator';
+    if (source === 'email') return 'email';
     if (source === 'twitter' || source === 't.co') return 'x';
     for (const name of ['internal','google','bing','whop','reddit','community','youtube','instagram','tiktok','discord','twitch','x','share','guide']) {
       if (source === name || source === name + '.com' || source.endsWith('.' + name + '.com') ||
