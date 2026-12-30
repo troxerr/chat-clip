@@ -78,7 +78,7 @@ return 1`, 2, limit, counter, hash(day + ':' + stage + ':' + token), qa ? 1800 :
       const limit = 'clipspike:feedback-limit:' + hash(day + ':' + ip);
       if (await run('EVAL', "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],86400) end; return n", 1, limit) > 100) return done(429);
       const scan = short ? vod + ':' + (start ?? 0) + ':15' : start === null ? vod : vod + ':' + start;
-      // Frozen fourth picks from complete 15-minute scans outlive the seven-day cache.
+      // Frozen fourth picks from complete 15-minute scans outlive the 90-day cache.
       const savedPick = req.body.beta === true && short && start === 1800 &&
         require('../server/vod-checker/beta').accepted.find(m => m.vod === vod && m.start === from && m.end === to);
       const result = savedPick ? {incomplete:false, spikes:[null,null,{score:savedPick.thirdScore},savedPick]}
