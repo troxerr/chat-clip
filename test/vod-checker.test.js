@@ -533,3 +533,37 @@ test('a failed scan does not use up a daily slot, up to three times, but a cance
   assert.equal(await request(20007, 'ok', '127.0.0.2'), 200);
   assert.equal(await request(20008, 'ok', '127.0.0.2'), 429);
 });
+
+test('saved scans last 90 days and partial scans last five minutes', async t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { createStore } = require('../server/vod-checker/store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipspike-retention-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
+  const day = 86_400_000;
+  const store = createStore({ VOD_CACHE_FILE: path.join(dir, 'cache.json') });
+  for (const [id, result] of [['1', { vodId: '1' }], ['2', { vodId: '2', replayFallback: {} }]]) {
+    assert.equal(store.claim(id, 'visitor', id, 60), 'claimed');
+    store.finish(id, id, result);
+    assert.deepEqual(store.get(id), result);
+  }
+  t.mock.timers.tick(300_001);
+  assert.equal(store.get('2'), null);
+  t.mock.timers.setTime(Date.UTC(2026, 0, 1) + 89 * day);
+  assert.deepEqual(store.get('1'), { vodId: '1' });
+  t.mock.timers.setTime(Date.UTC(2026, 0, 1) + 90 * day + 1);
+  assert.equal(store.get('1'), null);
+
+  const commands = [];
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    commands.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ result: 1 }) };
+  });
+  const redis = createStore({ UPSTASH_REDIS_REST_URL: 'https://redis.test', UPSTASH_REDIS_REST_TOKEN: 'test' });
+  await redis.finish('1', 'lease', { vodId: '1' });
+  await redis.finish('2', 'lease', { vodId: '2', replayFallback: {} });
+  // EVAL, script, key count, result key, lock key, lease, result, seconds, refund limit
+  assert.deepEqual(commands.map(command => command[7]), [90 * 86400, 300]);
+});

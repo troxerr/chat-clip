@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const cacheSeconds = 7 * 86400;
+const cacheSeconds = 90 * 86400;
 const fallbackCacheSeconds = 300;
 const lockSeconds = 75;
 // Failed scans give their slot back only this many times a day, so a replay that
