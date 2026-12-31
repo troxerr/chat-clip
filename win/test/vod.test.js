@@ -115,3 +115,40 @@ test("failed cancellation retains the transcript and a retry waits for the expor
   assert.equal(job.state.pending, null);
   assert.equal(job.state.status, "Export cancelled.");
 });
+
+test("top-moments export uses the selected folder and retains partial results on cancellation", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const batch = { ...input, mode: "moments", top: 3 };
+  assert.throws(() => vodArguments({ ...batch, top: 11 }), /1 and 10/);
+  const job = new VodExport({ root: "app", spawnImpl: (_exe, args, { env }) => {
+    assert.deepEqual(args.slice(1), ["2950929448", "--top", "3", "--mute", "manual", "--desktop", "--captions"]);
+    assert.equal(env.CLIPSPIKE_OUTPUT, "chosen");
+    return child;
+  } });
+  job.start(batch, "chosen");
+  job.handleEvent({ type: "vod-chat-progress", fraction: 0.5 });
+  assert.match(job.state.status, /50%/);
+  for (const id of ["first", "second"]) job.handleEvent({ type: "clip-saved", metadata: { id, file: id + ".mp4" } });
+  const stopped = job.stop();
+  child.emit("close", 130);
+  await stopped;
+  assert.deepEqual(job.state.savedClips.map(clip => clip.id), ["first", "second"]);
+  assert.equal(job.state.status, "Export cancelled.");
+});
+
+test("top-moments export reports review progress and clips that failed", async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough()
+  });
+  const job = new VodExport({ root: "app", spawnImpl: () => child });
+  job.start({ ...input, mode: "moments", top: 3 });
+  job.handleEvent({ type: "vod-review-progress", index: 2, total: 5 });
+  assert.equal(job.state.status, "Reviewing moment 2 of 5…");
+  job.handleEvent({ type: "clip-saved", metadata: { id: "first", file: "first.mp4" } });
+  job.handleEvent({ type: "clip-failed", error: "Download failed" });
+  job.handleEvent({ type: "clip-saved", metadata: { id: "third", file: "third.mp4" } });
+  child.emit("close", 0);
+  assert.equal(job.state.status, "Saved 2 clips. 1 clip could not be exported.");
+});

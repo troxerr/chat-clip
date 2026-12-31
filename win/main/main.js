@@ -104,6 +104,7 @@ function createServices() {
   const clips = createClips({
     jobStore, feedback, feedbackDir,
     openPath: (file) => shell.openPath(file),
+    openExternal: (url) => shell.openExternal(url),
     showItem: (file) => shell.showItemInFolder(file)
   });
   const core = createApp({
@@ -115,7 +116,11 @@ function createServices() {
     versions: { electron: process.versions.electron, node: process.versions.node },
     osVersion: process.getSystemVersion()
   });
-  return { core, license, engine, store, clips, vod };
+  const missedMoments = () => feedback.readEvents(feedbackDir)
+    .filter(event => event?.kind === "missed-moment")
+    .slice(-50).reverse()
+    .map(({ at, channel, mediaTime }) => ({ at, channel, mediaTime }));
+  return { core, license, engine, store, clips, vod, missedMoments };
 }
 
 function main() {
@@ -201,13 +206,15 @@ function main() {
         if (services.engine.running) throw new Error("Stop live capture before exporting a VOD clip.");
         const license = services.license.state();
         if (!license.valid) throw new Error(license.message);
-        return services.vod.start(input);
+        return services.vod.start(input, c.settings.get().outputFolder);
       },
       "vod.select": (requestId, indices) => services.vod.select(requestId, indices),
       "vod.stop": () => services.vod.stop(),
       stop: tracked("capture.stop", () => c.stop()),
       saveHighlight: tracked("capture.save_highlight", () => c.saveHighlight()),
       markMissed: () => c.markMissed(),
+      "monitor.missedMoments": () => services.missedMoments(),
+      "clips.openCloud": (id) => services.clips.openCloud(id),
       "clips.list": () => c.clips.list(),
       "clips.preview": (id) => previewUrl(services.clips.usable(id).id),
       "clips.open": (id) => c.clips.open(id),
@@ -267,6 +274,15 @@ function main() {
       "license.validate": tracked("license.validate", () => c.license.validate()),
       "license.deactivate": tracked("license.deactivate", () => c.license.deactivate()),
       "license.buy": () => c.license.buy(),
+      "settings.chooseOutput": async () => {
+        const result = await dialog.showOpenDialog(win, {
+          title: "Choose clip folder",
+          defaultPath: c.settings.get().outputFolder,
+          properties: ["openDirectory", "createDirectory"]
+        });
+        if (!result.canceled && result.filePaths[0]) c.settings.set({ outputFolder: result.filePaths[0] });
+      },
+      "settings.resetOutput": () => c.settings.set({ outputFolder: "" }),
       "settings.set": (changes) => c.settings.set(changes),
       "update.state": () => (updater ? updater.getState() : { status: "disabled", version: null, percent: null, error: null }),
       "update.check": () => (updater ? updater.check() : null),
@@ -315,6 +331,7 @@ function main() {
     services.engine.on("event", (event) => {
       const name = engineErrors.get(event.type);
       if (name) record(name, event.error || event.message || "");
+      if (event.type === "missed-moment") send("missed-moment", event);
       if (event.type === "clip-saved") {
         announceClip(event);
         if (firstCapturePending) {

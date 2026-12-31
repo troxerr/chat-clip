@@ -81,7 +81,7 @@
     ui.saveBtn = el("button", { class: "btn primary", type: "button", text: "Save a test clip", title: "Ctrl+S", onclick: () => guarded(() => hd.saveHighlight()) });
     ui.openLatest = el("button", { class: "btn", type: "button", text: "Open clip", hidden: true });
     ui.clipProgress = el("p", { class: "help", role: "status", hidden: true });
-    ui.missedBtn = el("button", { class: "btn", type: "button", text: "Mark missed moment", title: "Records this time for review. It does not save a clip.", onclick: () => guarded(async () => { await hd.markMissed(); notify("Marked this moment for review. It does not save a clip.", "info", 6000); }) });
+    ui.missedBtn = el("button", { class: "btn", type: "button", text: "Mark missed moment", title: "Records this time for review. It does not save a clip.", onclick: () => guarded(() => hd.markMissed()) });
     const form = el("form", { class: "console-form", novalidate: true, onsubmit: (event) => { event.preventDefault(); onStart(); } },
       el("label", { for: "channel", text: "Twitch channel" }),
       ui.channel,
@@ -117,7 +117,14 @@
 
     const vod = buildVodExport();
     const head = el("div", { class: "page-head" }, el("h1", { id: "h-capture", text: "Capture" }));
-    const live = el("div", { id: "panel-live" }, console_, ui.sample);
+    ui.monitorRows = el("ul", { "aria-label": "Missed moments" });
+    ui.monitorEmpty = el("p", { class: "help", role: "status" });
+    ui.monitorHealth = el("p", { class: "help" });
+    ui.monitorSummary = el("summary", { text: "Capture monitor" });
+    ui.monitor = hd.monitor && el("details", { class: "card", ontoggle: () => {
+      if (ui.monitor.open) loadMissedMoments();
+    } }, ui.monitorSummary, ui.monitorHealth, el("h2", { text: "Missed moments" }), ui.monitorEmpty, ui.monitorRows);
+    const live = el("div", { id: "panel-live" }, console_, ui.monitor, ui.sample);
     const main = el("div", { class: "capture-main" }, live);
     if (vod) {
       ui.panels = { live, vod: el("div", { id: "panel-vod", role: "tabpanel", "aria-labelledby": "tab-vod", hidden: true }, vod) };
@@ -136,6 +143,31 @@
       } }, ui.tabs.live, ui.tabs.vod));
     }
     root.replaceChildren(head, ui.banner, el("div", { class: "capture-grid" }, main, ui.side));
+  }
+
+  async function loadMissedMoments() {
+    try {
+      const events = await hd.monitor.missedMoments();
+      ui.monitorRows.replaceChildren(...events.map(event => el("li", {
+        text: [when(event.at), event.channel, Number.isFinite(event.mediaTime) ? `Stream time ${clock(event.mediaTime)}` : ""].filter(Boolean).join(" · ")
+      })));
+      ui.monitorEmpty.textContent = events.length ? "" : "No missed moments marked.";
+    } catch {
+      ui.monitorEmpty.textContent = "Could not load missed moments. Reopen Capture monitor to try again.";
+    }
+  }
+
+  function showMissedMomentNotice(event) {
+    notify(event.message, event.marked ? "info" : undefined);
+    if (!event.marked || !ui.monitor) return;
+    $("notice").append(" ", el("button", { class: "btn small", type: "button", text: "Review missed moments", onclick: () => {
+      show("capture");
+      if ($("page-capture").hidden || ui.vodDialog?.open) return;
+      if (ui.tabs) selectTab("live");
+      ui.monitor.open = true;
+      ui.monitorSummary.focus();
+    } }));
+    if (ui.monitor.open) loadMissedMoments();
   }
 
   function selectTab(name) {
@@ -179,19 +211,30 @@
       ...[["off", "Off"], ["auto", "Automatic (English profanity)"], ["manual", "Select words from transcript"]]
         .map(([value, text]) => el("option", { value, text })));
     const captions = el("input", { type: "checkbox" });
+    const mode = el("select", { id: "vod-mode", onchange: () => {
+      const batch = mode.value === "moments";
+      range.hidden = start.disabled = end.disabled = batch;
+      countRow.hidden = !batch;
+      top.disabled = !batch;
+      ui.vodStart.textContent = batch ? "Find top moments" : "Export clip";
+    } }, el("option", { value: "range", text: "Export time range" }), el("option", { value: "moments", text: "Find top moments" }));
+    const top = el("input", { id: "vod-top", type: "number", min: "1", max: "10", step: "1", value: "3", required: true, disabled: true });
+    const countRow = el("div", { hidden: true }, el("label", { for: "vod-top", text: "Number of clips" }), top);
+    const range = el("div", { class: "vod-range" },
+      el("div", {}, el("label", { for: "vod-start", text: "Start time" }), start),
+      el("div", {}, el("label", { for: "vod-end", text: "End time" }), end));
     const cancel = () => guarded(() => hd.vod.stop());
     ui.vodStart = el("button", { class: "btn primary", type: "submit", text: "Export clip" });
     ui.vodFields = el("fieldset", { class: "vod-fields" },
       el("label", { for: "vod-url", text: "Twitch VOD link or ID" }), url,
-      el("div", { class: "vod-range" },
-        el("div", {}, el("label", { for: "vod-start", text: "Start time" }), start),
-        el("div", {}, el("label", { for: "vod-end", text: "End time" }), end)),
+      el("label", { for: "vod-mode", text: "Mode" }), mode, range, countRow,
       el("label", { for: "vod-mute", text: "Mute spoken words" }), mute,
       el("label", { class: "check" }, captions, "Burn in captions"),
       ui.vodStart);
     ui.vodStatus = el("p", { class: "help", role: "status", hidden: true });
     ui.vodError = el("p", { class: "help", role: "alert", hidden: true });
     ui.vodCancel = el("button", { class: "btn", type: "button", text: "Cancel export", hidden: true, onclick: cancel });
+    ui.vodResults = el("ul", { "aria-label": "Earlier exports", hidden: true });
     ui.vodOpen = el("button", { class: "btn", type: "button", text: "Open exported clip", hidden: true,
       onclick: () => guarded(() => hd.clips.open(vodState.saved.id)) });
     ui.vodWords = el("div", { class: "vod-words", role: "group", "aria-label": "Transcript words" });
@@ -249,8 +292,8 @@
     ui.vodCard = el("div", { class: "card vod-export" }, el("h2", { text: "Export a Twitch VOD clip" }),
       el("form", { onsubmit: event => {
         event.preventDefault();
-        guarded(() => hd.vod.start({ url: url.value, start: start.value, end: end.value, mute: mute.value, captions: captions.checked }));
-      } }, ui.vodFields, ui.vodStatus, ui.vodError, el("div", { class: "row" }, ui.vodCancel, ui.vodOpen)),
+        guarded(() => hd.vod.start({ url: url.value, mode: mode.value, top: top.valueAsNumber, start: start.value, end: end.value, mute: mute.value, captions: captions.checked }));
+      } }, ui.vodFields, ui.vodStatus, ui.vodError, el("div", { class: "row" }, ui.vodCancel, ui.vodOpen), ui.vodResults),
       ui.vodDialog);
     return ui.vodCard;
   }
@@ -264,6 +307,14 @@
     ui.vodCancel.hidden = !vodState.running;
     ui.vodCancel.disabled = Boolean(vodState.cancelling);
     ui.vodOpen.hidden = !vodState.saved;
+    const earlier = (vodState.savedClips || []).slice(0, -1);
+    ui.vodOpen.textContent = earlier.length ? "Open latest export" : "Open exported clip";
+    while (ui.vodResults.childElementCount > earlier.length) ui.vodResults.lastElementChild.remove();
+    for (const clip of earlier.slice(ui.vodResults.childElementCount)) {
+      ui.vodResults.append(el("li", {}, el("button", { class: "btn small", type: "button",
+        text: `Open ${clip.file}`, onclick: () => guarded(() => hd.clips.open(clip.id)) })));
+    }
+    ui.vodResults.hidden = !earlier.length;
     ui.vodStatus.textContent = vodState.status || "";
     ui.vodStatus.hidden = !vodState.status;
     ui.vodError.textContent = vodState.error || "";
@@ -318,6 +369,8 @@
     const lastProblem = c.lastError && c.phase !== "error" ? ` Last problem: ${c.lastError}` : "";
     const message = c.message + lastProblem;
     if (ui.status.msg.textContent !== message) ui.status.msg.textContent = message;
+    const health = [PHASE_LABEL[c.phase] || c.phase, message].filter(Boolean).join(" · ");
+    if (ui.monitorHealth.textContent !== health) ui.monitorHealth.textContent = health;
     ui.status.channel.textContent = c.channel || "—";
     ui.status.buffered.textContent = c.phase === "idle" ? "—" : clock(c.mediaTime);
     ui.status.saved.textContent = String(c.clipsSaved);
@@ -446,7 +499,8 @@
       title: el("div", { class: "clip-title" }),
       channel: el("span", { class: "clip-channel" }),
       date: el("span", { class: "clip-date" }),
-      missing: el("span", { class: "badge error clip-missing", text: "File missing" })
+      missing: el("span", { class: "badge clip-missing" }),
+      cloud: el("button", { class: "btn small", type: "button", text: "Open cloud link", hidden: true, onclick: () => guarded(() => hd.clips.openCloud(id)) })
     };
     row.fileButtons = [
       el("button", { class: "btn small", type: "button", text: "Preview", "data-clip-preview": id, "aria-controls": "clip-preview", onclick: () => openPreview(row.clip) }),
@@ -460,7 +514,7 @@
     }
     const node = el("li", { class: "clip", "data-clip-id": id },
       el("div", {}, row.title, el("div", { class: "clip-meta" }, row.channel, row.date, row.missing)),
-      el("div", { class: "clip-actions" }, row.fileButtons, row.up, row.down));
+      el("div", { class: "clip-actions" }, row.fileButtons, row.cloud, row.up, row.down));
     clipRows.set(node, row);
     return node;
   }
@@ -484,8 +538,16 @@
       }
       if (!previous || previous.createdAt !== clip.createdAt) row.date.textContent = when(clip.createdAt);
       if (!previous || previous.available !== clip.available) {
-        row.missing.hidden = clip.available;
         for (const button of row.fileButtons) button.disabled = !clip.available;
+      }
+      if (!previous || previous.available !== clip.available || previous.status !== clip.status || previous.webLink !== clip.webLink) {
+        const badge = clip.status === "queued" ? "Upload queued"
+          : clip.status === "uploaded" || clip.webLink ? "Uploaded"
+          : clip.available ? "" : "File missing";
+        row.missing.textContent = badge;
+        row.missing.hidden = !badge;
+        row.missing.classList.toggle("error", badge === "File missing");
+        row.cloud.hidden = !clip.webLink || !hd.clips.openCloud;
       }
       if (!compact && (!previous || previous.rating !== clip.rating)) {
         row.up.setAttribute("aria-pressed", String(clip.rating === "up"));
@@ -501,10 +563,10 @@
     }
     for (const node of existingRows.values()) node.remove();
 
-    if (focusedRow && (document.activeElement !== focused || focused.disabled)) {
-      if (list.contains(focused) && !focused.disabled) focused.focus({ preventScroll: true });
+    if (focusedRow && (document.activeElement !== focused || focused.disabled || focused.hidden)) {
+      if (list.contains(focused) && !focused.disabled && !focused.hidden) focused.focus({ preventScroll: true });
       else {
-        const available = list.contains(focusedRow) ? focusedRow.querySelector("button:enabled") : null;
+        const available = list.contains(focusedRow) ? focusedRow.querySelector("button:enabled:not([hidden])") : null;
         (available || fallback).focus();
       }
     }
@@ -611,6 +673,15 @@
       el("option", { value: "crop", text: "Fill vertical frame (center crop)" }),
       el("option", { value: "split", text: "Gameplay and facecam" }));
     ui.folder = el("dd");
+    ui.resetFolder = el("button", { class: "btn", type: "button", text: "Reset to default", disabled: true, onclick: () => guarded(async () => {
+      await hd.settings.resetOutput();
+      if (document.activeElement === ui.resetFolder) chooseFolder.focus();
+      await refresh();
+    }) });
+    const chooseFolder = hd.settings.chooseOutput && el("button", { class: "btn", type: "button", text: "Choose folder", onclick: () => guarded(async () => {
+      await hd.settings.chooseOutput();
+      await refresh();
+    }) });
     ui.about = el("dl", { class: "kv" });
     ui.updText = el("p", { id: "update-status", role: "status" });
     ui.updBtn = el("button", { class: "btn", type: "button", id: "update-btn", onclick: () => guarded(async () => {
@@ -626,7 +697,8 @@
       group("General", [],
         el("label", { class: "check", for: "launch" }, ui.launch, el("span", { text: "Start ClipSpike when I sign in to Windows" })),
         el("dl", { class: "kv" }, el("dt", { text: "Clip folder" }), ui.folder),
-        el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) }))),
+        el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Open clip folder", onclick: () => guarded(() => hd.openClipFolder()) }), chooseFolder, chooseFolder && ui.resetFolder),
+        chooseFolder && el("p", { class: "help", text: "Folder changes apply to new captures and VOD exports." })),
       group("Vertical export", [],
         el("label", { for: "export-layout", text: "Layout" }), ui.layout,
         el("p", { class: "help", text: "The gameplay and facecam preset uses your configured camera crop, or the lower-left corner by default. Layout changes apply to the next capture." })),
@@ -713,6 +785,7 @@
     ui.layout.value = snap.settings.exportLayout || "blur";
     ui.launch.checked = snap.settings.launchAtLogin;
     ui.folder.textContent = snap.settings.outputFolder || "";
+    ui.resetFolder.disabled = !snap.settings.customOutputFolder;
     const v = snap.versions || {};
     ui.about.replaceChildren(
       ...[["Version", snap.version], ["Electron", v.electron], ["Node", v.node]].filter(([, x]) => x).flatMap(([k, x]) => [el("dt", { text: k }), el("dd", { text: x })]));
@@ -760,6 +833,7 @@
     hd.on("capture", (capture) => { if (snap) { snap = { ...snap, capture }; updateCapture(); } });
     hd.on("clips", () => loadClips());
     hd.on("vod", updateVod);
+    hd.on("missed-moment", showMissedMomentNotice);
     hd.on("navigate", (page) => { if (PAGES.includes(page)) show(page); });
     hd.on("notice", (message) => (message && typeof message === "object" ? notify(message.message, message.kind, message.clearAfterMs) : notify(message)));
     hd.on("update", (state) => { upd = state; updateUpdates(); });

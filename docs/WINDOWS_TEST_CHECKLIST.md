@@ -40,6 +40,14 @@ Build under test: version ____ (`win/package.json`), signed: yes / no.
 - [ ] Saved clips are still in the clips folder, and `%APPDATA%\ClipSpike` (settings, license) is still present (`deleteAppDataOnUninstall: false`).
 - [ ] Reinstall: previous settings and clips are picked up.
 
+## 7. Desktop layout and keyboard regression checks
+
+- [ ] Snap the packaged app into narrow Windows 11 zones at 125%, 150%, and 200%. Move it between displays with different scaling and check that Capture, Clips, Settings, and their dialogs remain reachable.
+- [ ] Use a Windows contrast theme and Narrator. Rate a clip while the list refreshes and verify focus stays on the rating. Force a transcript submit or cancel failure, retry with the same checked words, and verify the announced error and focus return.
+- [ ] In the installer and portable app, compare a local clip, a queued clip, an uploaded cloud-only clip with a usable link, and a missing local clip. Verify that cloud and file actions match what is available.
+- [ ] Choose a new clip folder, export both a live and a VOD clip, and check Open Clip Folder. Reset to default and verify that previous clips still open from history.
+- [ ] During a live capture, mark a missed moment and open Capture Monitor. Check channel, timestamp, and stream time. Export Top Moments from a VOD and cancel a second run after one clip saves. Confirm that the saved clips remain openable.
+
 ## Release notes template
 ```
 ClipSpike for Windows <version>

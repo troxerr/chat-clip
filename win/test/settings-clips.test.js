@@ -11,7 +11,7 @@ const feedback = require("../../lib/feedback.js");
 test("settings start empty, merge into the shared config, and keep unrelated sections", () => {
   let config = { reframe: { blur: 30 }, license: { instance: "i" } };
   const s = createSettings({ readConfig: () => JSON.parse(JSON.stringify(config)), writeConfig: (c) => { config = c; }, outputFolder: "C:\\Users\\a\\Videos\\ClipSpike", now: () => new Date("2026-11-18T10:00:00Z") });
-  assert.deepEqual(s.get(), { launchAtLogin: false, permissionAcknowledged: false, permissionAt: "", outputFolder: "C:\\Users\\a\\Videos\\ClipSpike" });
+  assert.deepEqual(s.get(), { launchAtLogin: false, permissionAcknowledged: false, permissionAt: "", outputFolder: "C:\\Users\\a\\Videos\\ClipSpike", customOutputFolder: false });
   assert.equal(s.set({ launchAtLogin: true }).launchAtLogin, true);
   assert.equal(config.reframe.blur, 30);
   assert.equal(config.license.instance, "i");
@@ -21,7 +21,7 @@ test("settings start empty, merge into the shared config, and keep unrelated sec
 test("only known, correctly typed settings are accepted", () => {
   let config = {};
   const s = createSettings({ readConfig: () => config, writeConfig: (c) => { config = c; }, outputFolder: "x" });
-  s.set({ launchAtLogin: "yes", evil: "../../x", outputFolder: "C:\\elsewhere" });
+  s.set({ launchAtLogin: "yes", evil: "../../x", outputFolder: 123 });
   assert.deepEqual(config, {});
   assert.equal(s.get().outputFolder, "x");
 });
@@ -96,4 +96,36 @@ test("ratings are recorded, shown, and cleared by pressing the same thumb again"
     assert.throws(() => clips.rate("zzz", "up"), /no longer in the library/);
     assert.equal(clips.list().find((c) => c.id === "b").rating, "");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the chosen output folder persists and can be reset", () => {
+  let config = { app: { launchAtLogin: true } };
+  const settings = createSettings({ readConfig: () => config, writeConfig: (value) => { config = value; }, outputFolder: "default" });
+  assert.equal(settings.set({ outputFolder: "chosen" }).outputFolder, "chosen");
+  assert.equal(settings.get().customOutputFolder, true);
+  assert.equal(settings.set({ outputFolder: "" }).outputFolder, "default");
+  assert.equal(settings.get().launchAtLogin, true);
+});
+
+test("cloud actions resolve stored HTTPS links and file actions remain local", async () => {
+  const entries = [
+    { id: "cloud", provider: "dropbox", deletedLocal: true, webLink: "https://example.com/clip" },
+    { id: "legacy", provider: "dropbox", deletedLocal: true },
+    { id: "queued", status: "queued", localPath: "clip.mp4", webLink: "file:///tmp/clip" },
+    { id: "unsafe", provider: "dropbox", webLink: "https://name:password@example.com/clip" },
+    { id: "vod", provider: "local", status: "local", localPath: "vod.mp4", webLink: "https://www.twitch.tv/videos/1" }
+  ];
+  const opened = [];
+  const clips = createClips({
+    jobStore: { listHistory: () => entries },
+    feedback: { readEvents: () => [], logClipAction() {} },
+    exists: () => true,
+    openExternal: async url => { opened.push(url); }
+  });
+  await clips.openCloud("cloud");
+  assert.deepEqual(opened, ["https://example.com/clip"]);
+  assert.equal(clips.usable("queued").status, "queued");
+  assert.equal(clips.list().find(clip => clip.id === "legacy").status, "uploaded");
+  assert.throws(() => clips.usable("cloud"), /missing/);
+  for (const id of ["legacy", "queued", "unsafe", "vod"]) await assert.rejects(clips.openCloud(id), /No cloud link/);
 });

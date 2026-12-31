@@ -21,13 +21,15 @@ function createSettings({ readConfig, writeConfig, now = () => new Date(), outpu
       launchAtLogin: s.launchAtLogin === true,
       permissionAcknowledged: s.permissionVersion === PERMISSION_VERSION && typeof s.permissionAt === "string",
       permissionAt: typeof s.permissionAt === "string" ? s.permissionAt : "",
-      outputFolder
+      outputFolder: typeof s.outputFolder === "string" && s.outputFolder ? s.outputFolder : outputFolder,
+      customOutputFolder: typeof s.outputFolder === "string" && Boolean(s.outputFolder)
     };
   }
 
   function set(changes = {}) {
     const next = {};
     if (typeof changes.launchAtLogin === "boolean") next.launchAtLogin = changes.launchAtLogin;
+    if (typeof changes.outputFolder === "string") next.outputFolder = changes.outputFolder;
     if (Object.keys(next).length) save(next);
     return get();
   }
